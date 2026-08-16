@@ -38,11 +38,14 @@ query ──▶ Stage 1: retrieval        CLIP ViT-B/32 text encoder → ChromaD
 pre-computed image embeddings with approximate nearest neighbours. Image embeddings are
 generated ahead of time in Colab, so a normal text search runs no image inference at all.
 
-**Stage 2 is a correctness pass, not a stronger model.** ChromaDB's HNSW index is
-approximate, so this stage re-scores the retrieved candidates with exact cosine
-similarity in the same ViT-B/32 space, which can reorder near-ties the index got
-slightly wrong. It reuses the query vector from stage 1, which is why it costs
-almost nothing.
+**Stage 2 is a correctness pass, not a stronger model — and at this index size it is
+very nearly a no-op.** ChromaDB's HNSW index is approximate, so this stage re-scores the
+retrieved candidates with exact cosine similarity in the same ViT-B/32 space, which can
+reorder near-ties the index got wrong. Measured over 5 000 queries, it changed the top 10
+for **1 of them**, and moved no metric at all (see below). At 5 000 images HNSW is
+already returning the exact order. Kept because it costs 0.2 ms — it reuses the query
+vector from stage 1 — and because it becomes load-bearing as the index grows and the
+approximation degrades.
 
 A genuinely stronger reranker is wired but not enabled: if a ChromaDB collection named
 `images_vitl14` exists, stage 2 switches to scoring against 768-D ViT-L/14 embeddings
@@ -106,11 +109,43 @@ A second, query-agnostic map is available via multi-layer Attention Rollout
 | Heatmap, cached | ~9 ms |
 | Engine startup (model load + DB open) | 2.3 s |
 
-Reproduce with the benchmark in `scripts/`, or read `/api/metrics` while the server runs.
+Read `/api/metrics` while the server runs for live figures.
 
-Retrieval **accuracy** (Recall@K, MRR) has not been measured yet —
-`notebooks/02_evaluate_pipeline.ipynb` exists for it but has not been run. No accuracy
-claim is made anywhere in this repo until it has.
+## Retrieval accuracy
+
+Text-to-image retrieval over all 5 000 indexed images. One randomly chosen COCO caption
+per image is used as the query, and the metric is where that image ranks:
+
+| Metric | Stage 1 | + Stage 2 |
+|---|---|---|
+| Recall@1 | 30.4 % | 30.4 % |
+| Recall@5 | 55.0 % | 55.0 % |
+| Recall@10 | 65.9 % | 65.9 % |
+| MRR | 0.421 | 0.421 |
+
+5 000 queries, seed 42, MRR over a 50-candidate pool (a miss scores 0). Reproduce:
+
+```powershell
+python scripts/evaluate_retrieval.py --n 0
+```
+
+Two things worth reading off this table.
+
+**The numbers are in the right place.** Zero-shot CLIP ViT-B/32 on COCO 5k text-to-image
+is reported at roughly 30 % R@1 and 66 % R@10 in the literature, and this index lands
+within about a point of that. That is a useful signal that indexing, storage and querying
+are wired correctly — an embedding pipeline with a subtle bug (wrong normalisation,
+mismatched preprocessing, drifted model) typically lands far below its published baseline
+rather than slightly off it.
+
+**Stage 2 does nothing measurable here.** It changed the top 10 for 1 query out of 5 000
+and moved no metric. Reporting it as a "reranking stage" that improves results would be
+false; it is retained as cheap insurance for larger indexes, where HNSW's approximation
+actually starts to cost recall. Whether ViT-L/14 reranking helps is a separate open
+question that needs the `images_vitl14` collection to answer.
+
+The evaluation runs entirely on CPU: only captions are encoded, and image embeddings are
+already indexed. No GPU or Colab session is needed.
 
 ## Quick start
 
@@ -194,16 +229,16 @@ backend/
     attention_viz.py      heatmap rendering and overlay
 frontend/src/             React 18 + Vite + Tailwind + TanStack Query
 notebooks/                Colab indexing and evaluation
-scripts/                  indexing, index maintenance, figure generation
+scripts/                  indexing, index maintenance, evaluation, figure generation
 tests/                    fast unit tests + slow model-backed tests
 reports/                  March 2026 stage-1 snapshot (historical)
 ```
 
 ## Roadmap
 
-- Run `02_evaluate_pipeline.ipynb` and publish Recall@1/5/10 and MRR.
 - Build the `images_vitl14` collection so stage 2 becomes a real reranker, and measure
-  whether it actually improves ranking.
+  whether it actually improves on the 30.4 % / 65.9 % baseline above. Currently the only
+  open question worth answering — stage 2 as it stands changes nothing.
 - Scale from val2017 (5 k) to train2017 (118 k) and re-measure latency.
 - Docker packaging.
 

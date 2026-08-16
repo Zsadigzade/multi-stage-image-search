@@ -27,6 +27,7 @@ data/thumbnails/
 data/chroma_db/
 data/embeddings/
 data/heatmap_cache/
+data/annotations_raw/
 
 # Local index snapshots kept for rollback — never committed
 data/*_backup_*/

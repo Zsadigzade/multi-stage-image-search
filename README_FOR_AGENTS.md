@@ -92,8 +92,9 @@ Both are covered by `tests/test_clip_attention.py` (marked `slow`; run `pytest -
 ---
 
 **Known Issues / TODOs**
-- Retrieval accuracy has never been measured. `notebooks/02_evaluate_pipeline.ipynb` is written but unrun; make no accuracy claims until it is.
-- Stage 2 is exact re-scoring in the retrieval space, not a stronger model. Genuine ViT-L/14 reranking activates only when a `images_vitl14` ChromaDB collection exists.
+- Retrieval accuracy measured 2026-08-16 with `scripts/evaluate_retrieval.py` over all 5000 images: R@1 30.4%, R@5 55.0%, R@10 65.9%, MRR 0.421. Runs on CPU in ~3.5 min; needs `data/annotations_raw/annotations/captions_val2017.json` (gitignored, 252MB source zip). Colab is not required — only captions are encoded.
+- Stage 2 is exact re-scoring in the retrieval space, not a stronger model, and it is measurably inert: it changed the top 10 for 1 query in 5000 and moved no metric. Do not describe it as improving results. Genuine ViT-L/14 reranking activates only when an `images_vitl14` ChromaDB collection exists.
+- `notebooks/02_evaluate_pipeline.ipynb` cell 6 reranks by scoring 512-D ViT-B/32 candidates against a 768-D ViT-L/14 query vector. Those spaces are not comparable; do not copy that cell.
 - CLIP models are large — CPU-only mode supported but slow; GPU recommended for bulk indexing.
 - Some attention handling depends on CLIP implementation details — confirm the model version in `requirements.txt` matches runtime.
 

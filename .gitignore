@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+env/
+.env
+
+# CLIP / model weights (downloaded at runtime, don't commit)
+*.pt
+*.pth
+*.bin
+*.safetensors
+models/__pycache__/
+
+# Data (too large for git — use LFS or cloud storage)
+data/images/
+data/thumbnails/
+data/chroma_db/
+data/embeddings/
+data/heatmap_cache/
+
+# Local index snapshots kept for rollback — never committed
+data/*_backup_*/
+data/*_imported_*/
+
+# Dataset archives downloaded from Drive
+*.zip
+ImageSearch-*/
+
+# Keep the empty data dirs
+!data/.gitkeep
+!data/images/.gitkeep
+!data/thumbnails/.gitkeep
+!data/embeddings/.gitkeep
+
+# Node / React
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/.env.local
+
+# Jupyter
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+
+# Test / runtime artifacts
+.pytest_cache/
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo

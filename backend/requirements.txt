@@ -1,0 +1,26 @@
+# torch + torchvision are installed by start_backend.bat (CPU-only wheel).
+# If running manually: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+# CLIP
+git+https://github.com/openai/CLIP.git
+
+# Vector DB
+chromadb>=0.5.3
+
+# Image processing
+Pillow>=10.0.0
+numpy>=1.24.0
+opencv-python>=4.8.0
+
+# Backend
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+pydantic>=2.4.0
+pydantic-settings>=2.1.0
+
+# Utilities
+python-dotenv>=1.0.0
+tqdm>=4.66.1
+aiofiles>=23.2.1
+pytest>=7.0.0

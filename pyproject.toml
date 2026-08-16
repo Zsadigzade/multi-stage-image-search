@@ -1,0 +1,9 @@
+[tool.pytest.ini_options]
+# Put the repo root on sys.path so `import backend.app` works under a bare
+# `pytest` invocation, not only under `python -m pytest`.
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "slow: needs the real CLIP weights (~338MB download) — excluded from CI",
+]

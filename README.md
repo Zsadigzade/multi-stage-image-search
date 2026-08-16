@@ -1,0 +1,214 @@
+# Multi-Stage Image Search
+
+Semantic image search over MS-COCO: type a description, get ranked images back, and
+ask the model *why* it picked any one of them. CLIP embeddings in ChromaDB for
+retrieval, exact re-scoring for ordering, and Grad-CAM over the vision transformer
+for a query-conditional explanation of each result.
+
+Runs on a laptop with no GPU. The 5 000-image index answers a text query in about
+**40 ms**.
+
+![Search results](media/results-page.png)
+
+---
+
+## What it does
+
+- **Text search** — "a red double decker bus" ranks 5 000 COCO images by CLIP similarity.
+- **Image search** — upload a photo or paste an image URL to find visually similar images.
+- **Explainability** — for any result, overlay a heatmap showing which regions drove the
+  match *for that specific query*.
+
+## How it works
+
+```
+query ──▶ Stage 1: retrieval        CLIP ViT-B/32 text encoder → ChromaDB (HNSW, cosine)
+          5 000 images → top 50                                          ~40 ms
+              │
+              ▼
+          Stage 2: re-scoring       exact cosine over the retrieved candidates
+          top 50 → top 10                                                <1 ms
+              │
+              ▼
+          Stage 3: explanation      Grad-CAM on the ViT, on demand per image
+          one image → heatmap                                    ~335 ms / 9 ms cached
+```
+
+**Stage 1** encodes the query once and hands it to ChromaDB, which searches 5 000
+pre-computed image embeddings with approximate nearest neighbours. Image embeddings are
+generated ahead of time in Colab, so a normal text search runs no image inference at all.
+
+**Stage 2 is a correctness pass, not a stronger model.** ChromaDB's HNSW index is
+approximate, so this stage re-scores the retrieved candidates with exact cosine
+similarity in the same ViT-B/32 space, which can reorder near-ties the index got
+slightly wrong. It reuses the query vector from stage 1, which is why it costs
+almost nothing.
+
+A genuinely stronger reranker is wired but not enabled: if a ChromaDB collection named
+`images_vitl14` exists, stage 2 switches to scoring against 768-D ViT-L/14 embeddings
+instead, and the ViT-L/14 model is loaded for it. Building that collection means
+re-indexing the corpus with ViT-L/14 in Colab. Until then the rerank model is not
+loaded, because a 600 MB model whose embedding space has nothing to compare against
+is just occupied RAM.
+
+**Stage 3** backpropagates the image-text similarity into an intermediate transformer
+block and weights each patch by gradient × activation. See below for why the layer
+choice matters.
+
+## Explainability
+
+Same image, two different queries. The map moves:
+
+![Query-conditional heatmaps](media/heatmap_examples.png)
+
+Left: the retrieved image. Middle: the heatmap for the query that retrieved it.
+Right: the heatmap for an unrelated query, as a control.
+
+Regenerate these yourself:
+
+```powershell
+python scripts/generate_heatmap_examples.py
+```
+
+Two implementation details that are easy to get wrong, both learned the hard way here:
+
+- **Attention hooks on CLIP capture nothing.** `ResidualAttentionBlock.attention()`
+  calls `nn.MultiheadAttention` with `need_weights=False`, so the module returns
+  `(output, None)` and a forward hook sees no weights. Reading attention requires
+  temporarily wrapping `attn.forward` to force `need_weights=True`. Without that, the
+  code silently falls through to whatever fallback exists and still returns a
+  plausible-looking image — which is exactly what happened in this project until the
+  behaviour was tested rather than eyeballed.
+- **Grad-CAM must read an intermediate block.** `VisionTransformer.forward` pools only
+  the CLS token, so at the final block the patch tokens feed nothing downstream and
+  their gradient is exactly zero. Grad-CAM there returns a blank map. This
+  implementation reads at 75 % of depth, which localised the queried object on every
+  sample tested; the last two blocks gave zero or inverted maps.
+
+**Limitations.** ViT-B/32 has a 7×7 patch grid, so a heatmap is 49 values upscaled to
+the full image — good enough to see *where*, too coarse for object boundaries. The map
+explains the retrieval model, not the reranker. For queries that match nothing in the
+image, the map is noise; that is honest behaviour, not a bug.
+
+A second, query-agnostic map is available via multi-layer Attention Rollout
+(`get_image_attention`), used when no query is supplied.
+
+## Measured performance
+
+5 000 COCO val2017 images, CPU only (no GPU), median of 10 queries after warm-up:
+
+| Stage | Time |
+|---|---|
+| Retrieval (encode + ANN search) | 39.6 ms |
+| Re-scoring | 0.2 ms |
+| **Total text search** | **39.9 ms** |
+| Heatmap, first request | ~335 ms |
+| Heatmap, cached | ~9 ms |
+| Engine startup (model load + DB open) | 2.3 s |
+
+Reproduce with the benchmark in `scripts/`, or read `/api/metrics` while the server runs.
+
+Retrieval **accuracy** (Recall@K, MRR) has not been measured yet —
+`notebooks/02_evaluate_pipeline.ipynb` exists for it but has not been run. No accuracy
+claim is made anywhere in this repo until it has.
+
+## Quick start
+
+Requires Python 3.10+ and Node 18+.
+
+```powershell
+.\start.ps1          # creates the venv, installs deps, starts backend + frontend
+```
+
+Then open <http://localhost:5173>. The backend serves on port 8000 and Vite proxies
+`/api` and `/media` to it.
+
+You need an index before searching. Either:
+
+- **Use the prepared COCO index** — run `notebooks/01_colab_index_coco.ipynb` in Colab
+  (T4 GPU, ~20 min for val2017), download the resulting `chroma_db` and `thumbnails`
+  into `data/`, and optionally the full-resolution images into `data/images/` for
+  sharper heatmaps.
+- **Index your own folder** — `python scripts/index_images.py <folder>`.
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/health` | liveness + index size |
+| `GET /api/stats` | index size, device, model names |
+| `GET /api/metrics` | rolling search and heatmap latencies |
+| `POST /api/search/text` | `{"query": "a dog", "top_k": 10}` |
+| `POST /api/search/image` | multipart upload |
+| `POST /api/search/image_url` | `{"url": "https://..."}` |
+| `GET /api/images/{id}/heatmap?query=...` | base64 JPEG overlay |
+
+Uploaded and fetched images are treated as **queries only** — they are never written
+into the index. An earlier version added every upload to ChromaDB, which meant any
+search could silently grow the corpus and invalidate accuracy measurements.
+`scripts/purge_stray_entries.py` removes entries left behind by that behaviour.
+
+`POST /api/search/image_url` makes the server fetch a URL you supply, so it resolves
+the host first and refuses private, loopback, link-local and metadata addresses, caps
+the download size, and accepts only `http`/`https`.
+
+## Configuration
+
+`backend/.env` (see `.env.example`):
+
+| Setting | Default | Notes |
+|---|---|---|
+| `CLIP_RETRIEVAL_MODEL` | `ViT-B/32` | must match the model that built the index |
+| `CLIP_RERANK_MODEL` | `ViT-L/14` | only loaded if `images_vitl14` exists |
+| `RETRIEVAL_TOP_K` | 50 | candidates pulled from ChromaDB |
+| `RERANK_TOP_K` | 10 | results returned |
+| `SKIP_RERANK_ON_CPU` | False | skip stage 2 entirely on CPU |
+| `MAX_IMAGE_UPLOAD_MB` | 10 | rejected above this |
+| `HEATMAP_CACHE_MAX_FILES` | 500 | on-disk LRU |
+
+## Tests
+
+```powershell
+pytest                  # everything
+pytest -m "not slow"    # what CI runs, ~0.4 s
+pytest -m slow          # loads real CLIP weights (~338 MB on first run)
+```
+
+The `slow` tests are the ones that matter for explainability: they assert that two
+different queries produce two different heatmaps, and that the map is not the
+degenerate fallback. Those are the assertions that would have caught the silent
+failure described above, and CI cannot run them without downloading the weights.
+
+CI runs the fast suite plus a frontend production build on every push.
+
+## Layout
+
+```
+backend/
+  app.py                  FastAPI routes, upload validation, SSRF guard
+  search_engine.py        three-stage orchestration, heatmap cache, metrics
+  config.py               pydantic-settings, reads backend/.env
+  models/
+    clip_encoder.py       CLIP wrapper, attention rollout, Grad-CAM
+    cross_encoder.py      stage-2 re-scoring, optional ViT-L/14 mode
+    attention_viz.py      heatmap rendering and overlay
+frontend/src/             React 18 + Vite + Tailwind + TanStack Query
+notebooks/                Colab indexing and evaluation
+scripts/                  indexing, index maintenance, figure generation
+tests/                    fast unit tests + slow model-backed tests
+reports/                  March 2026 stage-1 snapshot (historical)
+```
+
+## Roadmap
+
+- Run `02_evaluate_pipeline.ipynb` and publish Recall@1/5/10 and MRR.
+- Build the `images_vitl14` collection so stage 2 becomes a real reranker, and measure
+  whether it actually improves ranking.
+- Scale from val2017 (5 k) to train2017 (118 k) and re-measure latency.
+- Docker packaging.
+
+## Credits
+
+CLIP by OpenAI. Dataset: [MS-COCO](https://cocodataset.org) 2017. Attention Rollout
+follows Abnar & Zuidema (2020); the query-conditional map is Grad-CAM (Selvaraju et al.)
+applied to the vision transformer.

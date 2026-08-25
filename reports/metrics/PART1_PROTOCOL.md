@@ -75,13 +75,22 @@ near 0.5 on it.
 
 ### 3.3 Phrasing of pair queries
 
-Pair queries are phrased as a **conjunction** — `"a dog and a couch"` — not as a relation —
+Pair queries are phrased as a **conjunction** — `"dog and couch"` — not as a relation —
 `"a dog on a couch"`.
 
 The ground-truth rule tests co-occurrence, nothing more. A relational phrasing would assert
 a spatial relation that the truth set never checks, so an image with a dog and a couch in
 opposite corners would be scored as a hit. The phrasing is chosen to match what the rule can
 actually verify.
+
+Query text is stored **without articles** (`"dog and couch"`, not `"a dog and a couch"`).
+Two reasons, both decided before any measurement: the templating conditions in §5 wrap the
+query string in `"a photo of a {}"`, and an article in the stored text would produce
+`"a photo of a a dog and a couch"`; and a bare noun phrase is closer to what a person types
+into a search box than a grammatical sentence is. The cost is that a templated pair query
+reads slightly ungrammatically (`"a photo of a dog and couch"`). That wrinkle is identical
+across all three templating conditions, so it cannot bias the comparison, and it is repeated
+in the metrics file.
 
 ### 3.4 Metrics — and why not recall
 

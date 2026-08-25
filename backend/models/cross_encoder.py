@@ -105,7 +105,7 @@ class CrossEncoderReranker:
         """Score candidates in ViT-L/14 space, or None if the vectors are unavailable."""
         try:
             stored = self.rerank_collection.get(ids=candidate_ids, include=["embeddings"])
-            by_id = dict(zip(stored["ids"], stored["embeddings"]))
+            by_id = dict(zip(stored["ids"], stored["embeddings"], strict=True))
             if len(by_id) != len(candidate_ids):
                 logger.warning(
                     "Rerank collection is missing %d of %d candidates.",
@@ -123,7 +123,9 @@ class CrossEncoderReranker:
 
     @staticmethod
     def _rank(ids: list[str], scores: np.ndarray, top_k: int) -> list[dict]:
-        ranked = sorted(zip(ids, scores.tolist()), key=lambda x: x[1], reverse=True)
+        ranked = sorted(
+            zip(ids, scores.tolist(), strict=True), key=lambda x: x[1], reverse=True
+        )
         return [{"id": id_, "rerank_score": float(s)} for id_, s in ranked[:top_k]]
 
     @staticmethod

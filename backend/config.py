@@ -1,6 +1,7 @@
 import os
-from pydantic_settings import BaseSettings
+
 from pydantic import field_validator
+from pydantic_settings import BaseSettings
 
 
 class Settings(BaseSettings):
@@ -16,6 +17,15 @@ class Settings(BaseSettings):
     CLIP_RETRIEVAL_MODEL: str = "ViT-B/32"
     # Stage 2: reranking (larger, ~600MB) — set same as retrieval if RAM is tight
     CLIP_RERANK_MODEL: str = "ViT-L/14"
+
+    # Prompt templating for text queries: "off", "single", or "ensemble".
+    # CLIP was trained on captions rather than bare nouns, so wrapping a query
+    # in "a photo of a {}" and averaging several wordings is what the published
+    # zero-shot numbers do. Default off until measured on this index — see
+    # reports/metrics/prompt-template.md. Applied in CLIPEncoder.encode_text,
+    # so it reaches text search and stage-2 rerank scoring; Grad-CAM tokenizes
+    # the raw query separately and is unaffected.
+    PROMPT_TEMPLATE_MODE: str = "off"
 
     # Search settings
     RETRIEVAL_TOP_K: int = 50       # Candidates from ChromaDB
@@ -80,6 +90,14 @@ class Settings(BaseSettings):
     HEATMAP_CACHE_MAX_FILES: int = 500
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
+    @field_validator("PROMPT_TEMPLATE_MODE")
+    @classmethod
+    def check_template_mode(cls, v):
+        allowed = ("off", "single", "ensemble")
+        if v not in allowed:
+            raise ValueError(f"PROMPT_TEMPLATE_MODE must be one of {allowed}, got {v!r}")
+        return v
 
     @field_validator("IMAGES_DIR", mode="before")
     @classmethod

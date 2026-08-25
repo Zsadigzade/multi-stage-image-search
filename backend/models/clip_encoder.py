@@ -7,9 +7,9 @@ Stage 2 (reranking): ViT-L/14 — more accurate, ~600MB
 import logging
 from pathlib import Path
 
+import clip
 import numpy as np
 import torch
-import clip
 from PIL import Image
 
 logger = logging.getLogger(__name__)
@@ -25,6 +25,61 @@ PATCH_GRIDS = {
 # COCO samples: blocks around 0.75 depth localise the queried object, the last
 # blocks give a zero or inverted map, and early blocks are close to noise.
 GRADCAM_DEPTH = 0.75
+
+
+# Prompt templating. CLIP was trained on captions, not on bare nouns, so the
+# published zero-shot numbers wrap the class name in a sentence and average
+# several wordings. A subset of the OpenAI ImageNet prompt set, chosen to vary
+# framing and scale without asserting anything about the image.
+#
+# Off by default: whether it helps *this* index and *these* queries is a
+# measured question, not an assumption. See reports/metrics/prompt-template.md.
+PROMPT_TEMPLATES = (
+    "a photo of a {}.",
+    "a photo of the {}.",
+    "a close-up photo of a {}.",
+    "a bright photo of a {}.",
+    "a cropped photo of a {}.",
+    "a photo of a small {}.",
+    "a photo of a large {}.",
+)
+SINGLE_TEMPLATE = PROMPT_TEMPLATES[0]
+TEMPLATE_MODES = ("off", "single", "ensemble")
+
+
+def prompt_variants(text: str, mode: str) -> list[str]:
+    """
+    Expand a query into the strings that will actually be tokenized.
+
+    One source of truth for the backend and the evaluator: a templating result
+    measured offline has to describe the strings the served path really encodes.
+    """
+    if mode == "off":
+        return [text]
+    if mode == "single":
+        return [SINGLE_TEMPLATE.format(text)]
+    if mode == "ensemble":
+        return [t.format(text) for t in PROMPT_TEMPLATES]
+    raise ValueError(f"unknown template mode {mode!r}; expected one of {TEMPLATE_MODES}")
+
+
+def _configured_template_mode() -> str:
+    """
+    Read the default mode from settings.
+
+    `backend/` is on sys.path when the app runs but not when this module is
+    imported as `backend.models.clip_encoder`, so the fallback puts it there
+    rather than quietly defaulting -- a silent default here would mean the
+    served path stopped templating and no test would notice.
+    """
+    try:
+        from config import settings
+    except ImportError:
+        import sys
+
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from config import settings
+    return settings.PROMPT_TEMPLATE_MODE
 
 
 def _fallback_image_attention(image: Image.Image, model_name: str) -> np.ndarray:
@@ -46,9 +101,21 @@ def _fallback_image_attention(image: Image.Image, model_name: str) -> np.ndarray
 
 
 class CLIPEncoder:
-    def __init__(self, model_name: str = "ViT-B/32", device: str | None = None):
+    def __init__(
+        self,
+        model_name: str = "ViT-B/32",
+        device: str | None = None,
+        template_mode: str | None = None,
+    ):
         self.model_name = model_name
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+        # Explicit argument wins so the evaluator can sweep the three conditions
+        # in one process without mutating global settings.
+        if template_mode is None:
+            template_mode = _configured_template_mode()
+        if template_mode not in TEMPLATE_MODES:
+            raise ValueError(f"unknown template mode {template_mode!r}")
+        self.template_mode = template_mode
 
         logger.info(f"Loading CLIP {model_name} on {self.device} ...")
         self.model, self.preprocess = clip.load(model_name, device=self.device)
@@ -60,11 +127,22 @@ class CLIPEncoder:
     # ------------------------------------------------------------------
 
     def encode_text(self, text: str) -> np.ndarray:
-        """Return a normalised 512-D (ViT-B/32) or 768-D (ViT-L/14) vector."""
-        tokens = clip.tokenize([text], truncate=True).to(self.device)
+        """
+        Return a normalised 512-D (ViT-B/32) or 768-D (ViT-L/14) vector.
+
+        Under a templating mode the query is expanded into several sentences,
+        each encoded, and the unit vectors averaged before a final renormalise —
+        the standard CLIP prompt ensemble. With the mode off (the default) this
+        is one tokenize of the raw string, as it always was.
+        """
+        variants = prompt_variants(text, self.template_mode)
+        tokens = clip.tokenize(variants, truncate=True).to(self.device)
         with torch.no_grad():
             features = self.model.encode_text(tokens)
             features = features / features.norm(dim=-1, keepdim=True)
+            if features.shape[0] > 1:
+                features = features.mean(dim=0, keepdim=True)
+                features = features / features.norm(dim=-1, keepdim=True)
         return features.cpu().float().numpy()[0]
 
     # ------------------------------------------------------------------
@@ -168,12 +246,12 @@ class CLIPEncoder:
             return patched
 
         try:
-            for blk, original in zip(blocks, originals):
+            for blk, original in zip(blocks, originals, strict=True):
                 blk.attn.forward = _wrap(original)
             with torch.no_grad():
                 self.model.encode_image(tensor)
         finally:
-            for blk, original in zip(blocks, originals):
+            for blk, original in zip(blocks, originals, strict=True):
                 blk.attn.forward = original
 
         return attentions

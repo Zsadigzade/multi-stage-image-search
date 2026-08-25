@@ -41,6 +41,23 @@ export async function searchImageUrl(url, topK) {
   return data
 }
 
+/**
+ * Find images like one already in the index.
+ *
+ * Replaces the old approach of downloading the result's image into the browser
+ * and re-uploading it: the server has the embedding already, so this costs one
+ * Chroma lookup and no CLIP inference.
+ *
+ * @param {string} imageId
+ * @param {number} [topK]
+ */
+export async function searchSimilar(imageId, topK) {
+  const { data } = await client.get(`/similar/${encodeURIComponent(imageId)}`, {
+    params: topK ? { top_k: topK } : undefined,
+  })
+  return data
+}
+
 // ------------------------------------------------------------------
 // Heatmap
 // ------------------------------------------------------------------

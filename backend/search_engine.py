@@ -46,6 +46,10 @@ METRIC_SAMPLES = 200
 HEATMAP_SWEEP_INTERVAL = 50
 
 
+class UnknownImage(LookupError):
+    """Raised when a caller names an image id the index does not hold."""
+
+
 @dataclass
 class SearchResult:
     image_id: str
@@ -251,6 +255,76 @@ class SearchEngine:
         return self._finish(
             "image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
         )
+
+    async def search_similar(
+        self, image_id: str, top_k: int | None = None
+    ) -> SearchResponse:
+        """
+        Find images like one already in the index, by its id.
+
+        The frontend used to answer this by downloading the full image into the
+        browser, wrapping it in a File, and posting it back to /api/search/image
+        — a round trip carrying an image the server had indexed itself. The
+        embedding is already stored, so there is nothing to encode: this is the
+        only search mode that runs no CLIP inference at all.
+
+        Raises UnknownImage if the id is not in the collection.
+        """
+        top_k = self._effective_top_k(top_k)
+
+        t_start = time.time()
+
+        t1 = time.time()
+        stored = self.collection.get(ids=[image_id], include=["embeddings"])
+        embeddings = stored.get("embeddings")
+        if embeddings is None or len(embeddings) == 0:
+            raise UnknownImage(image_id)
+
+        query_emb = np.asarray(embeddings[0], dtype=np.float32)
+        # One candidate more than usual, because the query image is its own
+        # nearest neighbour and is about to be dropped. Without the extra slot a
+        # request for the maximum 50 results could only ever return 49.
+        raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K + 1)
+        raw = self._drop_candidate(raw, image_id)
+        retrieval_ms = (time.time() - t1) * 1000
+
+        if not raw["ids"][0]:
+            return SearchResponse()
+
+        t2 = time.time()
+        results = self._rerank_image(query_emb, raw, top_k=top_k)
+        rerank_ms = (time.time() - t2) * 1000
+
+        return self._finish(
+            "similar", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
+        )
+
+    @staticmethod
+    def _drop_candidate(raw: dict, image_id: str) -> dict:
+        """
+        Remove one id from a ChromaDB result, keeping the parallel lists aligned.
+
+        Every list here is indexed by the same position, so dropping from one
+        and not the others would silently pair each remaining id with its
+        neighbour's score and metadata. That is why this filters by index rather
+        than by value, once, for all four lists.
+        """
+        ids = list(raw["ids"][0])
+        keep = [i for i, candidate in enumerate(ids) if candidate != image_id]
+
+        def _take(key):
+            values = raw.get(key)
+            if values is None or values[0] is None:
+                return [None]
+            row = list(values[0])
+            return [[row[i] for i in keep]]
+
+        return {
+            "ids": [[ids[i] for i in keep]],
+            "metadatas": _take("metadatas"),
+            "distances": _take("distances"),
+            "embeddings": _take("embeddings"),
+        }
 
     def _finish(
         self,

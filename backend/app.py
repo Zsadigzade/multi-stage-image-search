@@ -34,6 +34,7 @@ from search_engine import (
     SearchEngine,
     SearchResponse,
     SearchResult,
+    UnknownImage,
 )
 
 logging.basicConfig(
@@ -338,6 +339,35 @@ async def search_image_url(body: ImageURLQuery):
     image = _load_and_prepare_image_from_bytes(data)
     resp = await eng.search_image(image, top_k=body.top_k)
     return _response_to_out(resp, body.url)
+
+
+@app.get("/api/similar/{image_id}", response_model=SearchResponseOut)
+async def search_similar(
+    image_id: str,
+    top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
+):
+    """
+    Find images like one already in the index, by id.
+
+    The frontend previously answered this by downloading the result's full image
+    into the browser, wrapping it in a File, and posting it back to
+    /api/search/image — a full round trip carrying an image this server had
+    indexed itself. The embedding is already stored, so this mode runs no CLIP
+    inference at all.
+
+    The query image is excluded from its own results: it is always its own
+    nearest neighbour, and returning it as the top match reads as a bug.
+    """
+    eng = _require_engine()
+    try:
+        resp = await eng.search_similar(image_id, top_k=top_k)
+    except UnknownImage:
+        raise HTTPException(404, f"Image {image_id} is not in the index.")
+
+    # A machine-readable marker rather than the filename. The filename would be
+    # a plausible-looking lie — nothing was searched for by name — and it would
+    # then be fed to the heatmap endpoint as if it were a user's text query.
+    return _response_to_out(resp, f"similar:{image_id}")
 
 
 @app.get("/api/images/{image_id}/heatmap")

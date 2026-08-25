@@ -181,6 +181,49 @@ def check_top_k_default_and_ceiling(base: str) -> None:
     )
 
 
+def check_similar(base: str, results: list[dict]) -> None:
+    """
+    /api/similar/{id} answers from the stored embedding, so it must return a
+    full page of *other* images.
+
+    The count assertion is the one that matters. The query image is always its
+    own nearest neighbour at cosine 1.0 and has to be dropped; dropping it after
+    truncation instead of before returns 4 results for a request of 5, and
+    nothing else in the response would say so.
+    """
+    image_id = results[0]["top"]["image_id"]
+    want = 5
+
+    body = _json(base, f"/api/similar/{urllib.parse.quote(image_id)}?top_k={want}")
+    got = body.get("results", [])
+    if len(got) != want:
+        raise SmokeFailure(
+            f"similar/{image_id}?top_k={want} returned {len(got)} results, expected {want}"
+        )
+    returned_ids = [r["image_id"] for r in got]
+    if image_id in returned_ids:
+        raise SmokeFailure(f"similar/{image_id} returned the query image among its own results")
+    print(f"  similar/{image_id} -> {want} results, query image excluded")
+
+    try:
+        _json(base, "/api/similar/definitely-not-an-id")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise SmokeFailure(f"unknown id returned HTTP {exc.code}, expected 404")
+        print("  unknown id rejected with 404")
+    else:
+        raise SmokeFailure("an unknown image id was accepted")
+
+    try:
+        _json(base, f"/api/similar/{urllib.parse.quote(image_id)}?top_k=5000")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 422:
+            raise SmokeFailure(f"top_k=5000 returned HTTP {exc.code}, expected 422")
+        print("  top_k=5000 rejected with 422")
+    else:
+        raise SmokeFailure("top_k=5000 was accepted; the pipeline cannot supply that many")
+
+
 def check_media(base: str, results: list[dict]) -> None:
     """Every URL the API hands the browser must resolve to real bytes."""
     for entry in results:
@@ -315,6 +358,7 @@ def main() -> int:
     if results:
         for name, fn in (
             ("top_k default and ceiling", lambda: check_top_k_default_and_ceiling(base)),
+            ("similar", lambda: check_similar(base, results)),
             ("media", lambda: check_media(base, results)),
             ("heatmaps", lambda: check_heatmaps_are_query_conditional(base, results)),
         ):

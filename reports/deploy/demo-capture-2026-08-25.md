@@ -11,6 +11,11 @@ imagination is a demo that flops in front of a supervisor.
 Capture script: `scripts/capture_demo.py` (added by this part; stdlib only, so
 it never touches the project venv or triggers a CLIP download).
 
+**The `/api/metrics` block at the end is in the old shape.** Part 2 replaced
+`search.avg_ms` with nearest-rank p50/p95 split across `retrieval`, `rerank`,
+`total` and `heatmap`, plus a `modes` counter, after this capture was taken. The
+block below is preserved as it was recorded; a fresh run will not look like it.
+
 ## What to read out of this
 
 1. **`retrieval` and `rerank` are identical on all 40 results.** The `(same)`

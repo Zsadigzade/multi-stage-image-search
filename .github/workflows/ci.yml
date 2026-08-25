@@ -27,6 +27,30 @@ jobs:
       - name: Install backend deps
         run: pip install -r backend/requirements.txt
 
+      - name: Install ruff
+        # Pinned to match pyproject's dev extra. A floated ruff adds rules on its
+        # own schedule and turns CI red on a day nobody changed any code, which
+        # is how teams learn to ignore a lint step.
+        run: pip install ruff==0.16.0
+
+      - name: Run ruff
+        # Scoped rather than repo-wide on purpose: a bare `ruff check .` reports
+        # findings in files this list omits, and gating on those would mean a red
+        # CI for reasons unrelated to the change being tested.
+        #
+        # WIDEN THIS once the repo-wide `ruff format` + `--fix` pass has landed.
+        # Replace the whole list with `.` — pyproject already excludes notebooks/
+        # and the vendored ImageSearch-*/ tree. Leaving the list here afterwards
+        # means the repo is lint-clean and CI only knows about part of it.
+        run: >-
+          ruff check
+          backend/app.py
+          backend/search_engine.py
+          backend/ratelimit.py
+          backend/pipeline.py
+          backend/models/attention_viz.py
+          tests/
+
       - name: Run tests
         # `slow` tests download the 338MB CLIP weights; run those locally.
         run: pytest -m "not slow"
@@ -47,6 +71,15 @@ jobs:
       - name: Install
         working-directory: ./frontend
         run: npm ci
+
+      - name: Frontend tests
+        working-directory: ./frontend
+        # `--run` is not optional: vitest defaults to watch mode, and without it
+        # the step hangs until the job timeout rather than failing.
+        #
+        # Before Build, so a failing test stops the job rather than spending time
+        # on a bundle nobody will look at.
+        run: npm run test -- --run
 
       - name: Build
         working-directory: ./frontend

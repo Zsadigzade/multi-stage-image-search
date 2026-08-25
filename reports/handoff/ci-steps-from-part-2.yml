@@ -1,0 +1,100 @@
+# CI steps requested by Part 2, to be applied by Part 3
+#
+# .github/workflows/ci.yml is owned by Part 3. This file is the request, not the
+# edit. Nothing here has been written into the workflow.
+#
+# APPLY ONLY AFTER Part 2's final commit lands. The frontend test step depends on
+# the vitest devDependencies and frontend/src/lib/search.test.js, which arrive in
+# Part 2's last commit; applying earlier turns CI red for a reason that has
+# nothing to do with Part 3.
+#
+# Verified locally on 2026-08-25 against ruff 0.16.0 and node 20:
+#   ruff check <the six paths below>   -> All checks passed!
+#   pytest -m "not slow"               -> 143 passed
+#   npm run test -- --run              -> see Part 2's final commit message
+
+# ---------------------------------------------------------------------------
+# 1. Lint — add to the existing `tests` job, AFTER "Install backend deps"
+# ---------------------------------------------------------------------------
+#
+# Scoped to Part 2's owned paths on purpose. A repo-wide `ruff check` currently
+# reports 33 findings in files owned by Parts 1 and 3 (backend/config.py,
+# backend/models/clip_encoder.py, backend/models/cross_encoder.py, scripts/),
+# measured with this exact rule set. Gating on those would mean either a red CI
+# for the whole sprint or Part 2 editing files it does not own.
+#
+# WIDEN THIS AFTER §4. The final solo pass runs a repo-wide `ruff format` and
+# `ruff check --fix`. Once that lands, delete the path list and let this step
+# read `.` — the config in pyproject.toml already excludes notebooks/ and the
+# vendored ImageSearch-*/ directory. Leaving the list in place after §4 means the
+# repo is lint-clean and CI only knows about a third of it.
+
+- name: Lint (ruff)
+  # Pinned to match pyproject's [project.optional-dependencies] dev. A floated
+  # ruff adds rules on its own schedule and turns CI red on a day nobody
+  # changed any code, which is how teams learn to ignore a lint step.
+  run: pip install ruff==0.16.0
+
+- name: Run ruff
+  run: >-
+    ruff check
+    backend/app.py
+    backend/search_engine.py
+    backend/ratelimit.py
+    backend/pipeline.py
+    backend/models/attention_viz.py
+    tests/
+
+# ---------------------------------------------------------------------------
+# 2. Frontend tests — add to the existing `frontend` job, BETWEEN "Install" and
+#    "Build"
+# ---------------------------------------------------------------------------
+#
+# Before Build, so a failing test stops the job before spending time on a bundle
+# nobody is going to look at.
+#
+# `--run` is not optional: vitest defaults to watch mode, and without it the
+# step hangs until the job timeout rather than failing.
+
+- name: Frontend tests
+  working-directory: ./frontend
+  run: npm run test -- --run
+
+# ---------------------------------------------------------------------------
+# 3. NOT a CI step — a request for scripts/smoke_deploy.py
+# ---------------------------------------------------------------------------
+#
+# Part 2 added GET /api/similar/{image_id}. The vault's standing rule 4 says
+# smoke_deploy.py is the only accepted gate for claiming a deployment works, and
+# that script is owned by Part 3, so this endpoint is currently proven only
+# in-process against DummyEngine — which is exactly the kind of green that has
+# already lied about this deployment once.
+#
+# Requested probe, to be added before the §4 container re-run:
+#
+#   1. GET /api/search/text with any query, take results[0].image_id -> ID
+#   2. GET /api/similar/{ID}?top_k=5
+#      - status 200
+#      - len(results) == 5            (not 4 — the query image is excluded, and
+#                                      the candidate pool is over-fetched by one
+#                                      precisely so the count survives that)
+#      - ID not in [r.image_id for r in results]
+#   3. GET /api/similar/definitely-not-an-id -> status 404
+#   4. GET /api/similar/{ID}?top_k=5000    -> status 422
+#
+# Step 2's count assertion is the one that matters. Dropping the query image
+# after truncation instead of before returns 4 results for a request of 5, and
+# nothing else in the response would say so.
+
+# ---------------------------------------------------------------------------
+# 4. Note for the §4 fill-in pass
+# ---------------------------------------------------------------------------
+#
+# /api/metrics changed shape. It no longer reports `search.avg_ms`; it now
+# reports count/p50_ms/p95_ms for `retrieval`, `rerank`, `total` and `heatmap`
+# separately, plus a `modes` counter. If smoke_deploy.py or the supervisor
+# report reads `search` or `avg_ms` from that endpoint, both are gone.
+#
+# Percentiles are nearest-rank, so every figure is an observed latency rather
+# than an interpolation between two. Worth stating wherever the report quotes
+# one.

@@ -11,6 +11,7 @@ import os
 import pytest
 
 import backend.app as appmod
+
 # `settings` via backend.app: app.py imports the bare `config` module, so
 # backend.config would be a different Settings instance and patching it would
 # have no effect on the code under test.

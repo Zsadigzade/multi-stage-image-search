@@ -12,6 +12,9 @@ import math
 import os
 import socket
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -19,16 +22,13 @@ from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-import urllib.error
-import urllib.parse
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
-from config import settings
 # Imported as a module, not as names: the limiter keeps its state in a
 # module-level singleton, and `import backend.ratelimit` elsewhere would create a
 # second, unrelated copy of it. Everything must reach the same object.
 import ratelimit
+from config import settings
 from search_engine import (
     METRIC_SAMPLES,
     SearchEngine,
@@ -243,7 +243,10 @@ def _load_and_prepare_image_from_bytes(data: bytes):
     try:
         img = PILImage.open(io.BytesIO(data)).convert("RGB")
     except Exception:
-        raise HTTPException(400, "Invalid image file.")
+        # `from None`: the PIL traceback describes the caller's malformed upload,
+        # not a fault in this server, and chaining it onto the HTTP error only
+        # makes the log noisier.
+        raise HTTPException(400, "Invalid image file.") from None
 
     # Downscale very large images to a reasonable max dimension
     max_dim = getattr(settings, "MAX_IMAGE_DIMENSION", None)
@@ -295,7 +298,7 @@ def _assert_fetchable_url(url: str) -> None:
     try:
         infos = socket.getaddrinfo(parsed.hostname, parsed.port or 0, proto=socket.IPPROTO_TCP)
     except socket.gaierror:
-        raise HTTPException(400, "Could not resolve host.")
+        raise HTTPException(400, "Could not resolve host.") from None
 
     for info in infos:
         address = ipaddress.ip_address(info[4][0])
@@ -329,9 +332,11 @@ async def search_image_url(body: ImageURLQuery):
     except HTTPException:
         raise
     except urllib.error.HTTPError as e:
-        raise HTTPException(status_code=e.code, detail=f"Could not fetch image: {e}")
+        raise HTTPException(
+            status_code=e.code, detail=f"Could not fetch image: {e}"
+        ) from e
     except Exception as e:
-        raise HTTPException(400, f"Could not fetch image: {e}")
+        raise HTTPException(400, f"Could not fetch image: {e}") from e
 
     if len(data) > max_bytes:
         raise HTTPException(413, "Image too large.")
@@ -362,7 +367,7 @@ async def search_similar(
     try:
         resp = await eng.search_similar(image_id, top_k=top_k)
     except UnknownImage:
-        raise HTTPException(404, f"Image {image_id} is not in the index.")
+        raise HTTPException(404, f"Image {image_id} is not in the index.") from None
 
     # A machine-readable marker rather than the filename. The filename would be
     # a plausible-looking lie — nothing was searched for by name — and it would
@@ -383,10 +388,12 @@ async def get_heatmap(
     try:
         heatmap_b64 = eng.get_heatmap(image_id, query)
     except FileNotFoundError:
-        raise HTTPException(404, f"Image {image_id} not found on disk.")
+        raise HTTPException(404, f"Image {image_id} not found on disk.") from None
     except Exception as exc:
         logger.error(f"Heatmap error: {exc}")
-        raise HTTPException(500, "Could not generate heatmap.")
+        # Chained: a 500 here is this server's fault and the cause belongs in
+        # the traceback, unlike the client-error cases above.
+        raise HTTPException(500, "Could not generate heatmap.") from exc
 
     return {"heatmap_base64": heatmap_b64, "image_id": image_id}
 

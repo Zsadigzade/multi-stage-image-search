@@ -12,7 +12,6 @@ matter as much as the happy path.
 import io
 
 import pytest
-from PIL import Image
 
 import backend.app as appmod
 from backend.app import settings

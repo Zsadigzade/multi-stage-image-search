@@ -20,16 +20,14 @@ import os
 import time
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Optional
 
 import chromadb
 import numpy as np
-from PIL import Image
-
 from config import settings
-from models.attention_viz import generate_heatmap, generate_heatmap_base64
+from models.attention_viz import generate_heatmap_base64
 from models.clip_encoder import CLIPEncoder
 from models.cross_encoder import CrossEncoderReranker
+from PIL import Image
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +88,7 @@ class SearchEngine:
         # 768-D image embeddings exists; otherwise its vectors have nothing to be
         # compared against and it would sit in RAM unused.
         rerank_collection = self._get_rerank_collection()
-        rerank_encoder: Optional[CLIPEncoder] = None
+        rerank_encoder: CLIPEncoder | None = None
         if (
             rerank_collection is not None
             and settings.LOAD_RERANK_MODEL
@@ -164,8 +162,8 @@ class SearchEngine:
         """
         try:
             from pathlib import Path
+
             from PIL import Image
-            import numpy as np
 
             p = Path(image_path)
             if not p.is_file():
@@ -509,7 +507,7 @@ class SearchEngine:
         scores = [1.0 - d for d in raw["distances"][0]]
         return [
             self._build_result(i, m, s, s)
-            for i, m, s in list(zip(ids, metas, scores))[:top_k]
+            for i, m, s in list(zip(ids, metas, scores, strict=True))[:top_k]
         ]
 
     def _chroma_query(self, embedding: np.ndarray, n: int) -> dict:
@@ -566,9 +564,12 @@ class SearchEngine:
         to a score.
         """
         ids = raw["ids"][0]
-        meta_by_id = dict(zip(ids, raw["metadatas"][0]))
+        meta_by_id = dict(zip(ids, raw["metadatas"][0], strict=True))
         # ChromaDB cosine distance → similarity.
-        retrieval_by_id = {i: 1.0 - d for i, d in zip(ids, raw["distances"][0])}
+        retrieval_by_id = {
+            i: 1.0 - d
+            for i, d in zip(ids, raw["distances"][0], strict=True)
+        }
 
         return [
             self._build_result(

@@ -1,3 +1,21 @@
+[project]
+name = "multi-stage-image-search"
+version = "1.0.0"
+description = "Multi-stage CLIP image search: retrieval, re-scoring, Grad-CAM explainability."
+requires-python = ">=3.10"
+# Runtime dependencies deliberately live in backend/requirements.txt, which is
+# what the Dockerfile and CI both install. This table exists for the dev tools
+# only; nothing builds this project as a package.
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    # Pinned rather than floated: a ruff minor release can add rules, and a lint
+    # step that starts failing on a day nobody changed any code is a lint step
+    # people learn to ignore. CI installs this exact version.
+    "ruff==0.16.0",
+]
+
 [tool.pytest.ini_options]
 # Put the repo root on sys.path so `import backend.app` works under a bare
 # `pytest` invocation, not only under `python -m pytest`.
@@ -7,3 +25,35 @@ addopts = "-q"
 markers = [
     "slow: needs the real CLIP weights (~338MB download) — excluded from CI",
 ]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = ["notebooks", "ImageSearch-20260510T085641Z-3-001"]
+
+[tool.ruff.lint]
+# Chosen for defects, not for style.
+#
+#   E4/E7/E9  import and statement errors, syntax-level problems
+#   F         pyflakes: unused imports, unused variables, undefined names
+#   I         import sorting
+#   UP        pyupgrade: constructs this project's Python floor makes obsolete
+#   B         bugbear: raise-without-from, zip without strict, mutable defaults
+#
+# Deliberately absent:
+#
+#   E501 (line too long) — 63 occurrences, all pure formatting. Reflowing them
+#   would collide with the other two agents working in this tree; the repo-wide
+#   format pass happens once, solo, after all three parts land.
+#
+#   BLE001 (blind except) and S110 (try-except-pass) — 24 occurrences, and every
+#   one is a deliberate best-effort guard around metrics, caching, or file
+#   logging, where failing the request would be worse than losing the sample.
+#   Adding them would mean either 24 noqa comments or a behaviour-change sweep
+#   dressed up as a lint config.
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests reach into private engine internals on purpose — that is where the
+# mapping logic being characterized lives.
+"tests/*" = ["E402"]

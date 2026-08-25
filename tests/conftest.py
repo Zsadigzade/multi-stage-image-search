@@ -13,7 +13,15 @@ class DummyEngine:
     """Stand-in for SearchEngine so API tests don't load 338MB of weights."""
 
     def __init__(self):
-        self.metrics = {"search_times_ms": [12.0], "heatmap_times_ms": []}
+        # Deliberately uneven sample counts: a bucket with no samples and a
+        # bucket with several are different code paths in /api/metrics.
+        self.metrics = {
+            "retrieval_ms": [40.0, 12.0, 38.0, 41.0],
+            "rerank_ms": [0.2, 0.1, 0.3, 0.2],
+            "total_ms": [41.0, 12.5, 38.5, 41.5],
+            "heatmap_ms": [],
+            "modes": {"text": 3, "image": 1, "similar": 0},
+        }
         self.added_images = []
 
     def get_index_size(self):

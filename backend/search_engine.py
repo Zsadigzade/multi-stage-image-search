@@ -13,23 +13,37 @@ Design principles (laptop-friendly):
   encoder (query-side only), which is lightweight.
 - Heatmaps are generated on-demand per image click, not for all results.
 """
+import base64
+import hashlib
 import logging
 import os
+import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Optional
-import hashlib
-import base64
 
 import chromadb
 import numpy as np
 from PIL import Image
 
 from config import settings
+from models.attention_viz import generate_heatmap, generate_heatmap_base64
 from models.clip_encoder import CLIPEncoder
 from models.cross_encoder import CrossEncoderReranker
-from models.attention_viz import generate_heatmap_base64, generate_heatmap
 
 logger = logging.getLogger(__name__)
+
+# How many recent samples each latency bucket keeps. Percentiles over fewer than
+# a handful of these mean very little, which is why the API reports the count
+# alongside them.
+METRIC_SAMPLES = 200
+
+# Heatmap cache eviction used to list the whole cache directory on every single
+# request, just to find out whether it needed to do anything. It now sweeps once
+# per this many writes. The counter is per-process and resets on restart, so the
+# cache can briefly sit above HEATMAP_CACHE_MAX_FILES — acceptable for a JPEG
+# cache, which this is, rather than a quota, which it is not.
+HEATMAP_SWEEP_INTERVAL = 50
 
 
 @dataclass
@@ -53,8 +67,6 @@ class SearchResponse:
 
 class SearchEngine:
     def __init__(self):
-        import time
-
         t0 = time.time()
 
         # --- CLIP retrieval encoder (always loaded) ---
@@ -104,11 +116,42 @@ class SearchEngine:
             f"SearchEngine ready in {time.time()-t0:.1f}s. "
             f"Index has {self.collection.count()} images."
         )
-        # Simple in-memory metrics (recent timings)
-        self.metrics = {
-            "search_times_ms": [],
-            "heatmap_times_ms": [],
+        self.metrics = self._new_metrics()
+        self._heatmap_writes = 0
+
+    @staticmethod
+    def _new_metrics() -> dict:
+        """
+        Recent latencies, per stage rather than per request.
+
+        A single mean over whole-request times hid the two things worth knowing:
+        which stage the time went to, and what the slow end of the distribution
+        looks like. Stage 2 costing 0.2 ms against stage 1's 40 ms is the
+        headline measurement of this pipeline, and it is invisible in a total.
+
+        `modes` counts how the samples were produced, so a percentile can be read
+        with the knowledge that, say, most of it came from text search.
+        """
+        return {
+            "retrieval_ms": deque(maxlen=METRIC_SAMPLES),
+            "rerank_ms": deque(maxlen=METRIC_SAMPLES),
+            "total_ms": deque(maxlen=METRIC_SAMPLES),
+            "heatmap_ms": deque(maxlen=METRIC_SAMPLES),
+            "modes": {"text": 0, "image": 0, "similar": 0},
         }
+
+    def _record_search(
+        self, mode: str, retrieval_ms: float, rerank_ms: float, total_ms: float
+    ) -> None:
+        """Best effort: a metrics failure must never fail a search."""
+        try:
+            self.metrics["retrieval_ms"].append(retrieval_ms)
+            self.metrics["rerank_ms"].append(rerank_ms)
+            self.metrics["total_ms"].append(total_ms)
+            if mode in self.metrics["modes"]:
+                self.metrics["modes"][mode] += 1
+        except Exception:
+            logger.debug("Could not record search metrics")
 
     def add_image(self, image_path: str) -> str:
         """Index a single image file into ChromaDB and generate thumbnail.
@@ -160,8 +203,6 @@ class SearchEngine:
         given — so it is clamped to RETRIEVAL_TOP_K rather than silently
         promising more than the pipeline can produce.
         """
-        import time
-
         if not query.strip():
             return SearchResponse()
 
@@ -183,29 +224,14 @@ class SearchEngine:
         results = self._rerank_text(query, raw, query_emb, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
-        total_ms = (time.time() - t_start) * 1000
-        # Record metric
-        try:
-            self.metrics["search_times_ms"].append(total_ms)
-            if len(self.metrics["search_times_ms"]) > 200:
-                self.metrics["search_times_ms"].pop(0)
-        except Exception:
-            pass
-
-        return SearchResponse(
-            results=results,
-            total_candidates=len(raw["ids"][0]),
-            retrieval_ms=round(retrieval_ms, 1),
-            rerank_ms=round(rerank_ms, 1),
-            total_ms=round((time.time() - t_start) * 1000, 1),
+        return self._finish(
+            "text", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
         )
 
     async def search_image(
         self, image: Image.Image, top_k: int | None = None
     ) -> SearchResponse:
         """Full three-stage image-similarity search. See search_text re: top_k."""
-        import time
-
         top_k = self._effective_top_k(top_k)
 
         t_start = time.time()
@@ -222,20 +248,35 @@ class SearchEngine:
         results = self._rerank_image(query_emb, raw, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
-        total_ms = (time.time() - t_start) * 1000
-        try:
-            self.metrics["search_times_ms"].append(total_ms)
-            if len(self.metrics["search_times_ms"]) > 200:
-                self.metrics["search_times_ms"].pop(0)
-        except Exception:
-            pass
+        return self._finish(
+            "image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
+        )
 
+    def _finish(
+        self,
+        mode: str,
+        results: list[SearchResult],
+        total_candidates: int,
+        retrieval_ms: float,
+        rerank_ms: float,
+        t_start: float,
+    ) -> SearchResponse:
+        """
+        Stamp the timings, record them, and build the response.
+
+        The reported `total_ms` and the recorded one are now the same reading.
+        They used to be two separate `time.time()` calls a few microseconds
+        apart, which meant the metric and the response could never quite be
+        reconciled.
+        """
+        total_ms = (time.time() - t_start) * 1000
+        self._record_search(mode, retrieval_ms, rerank_ms, total_ms)
         return SearchResponse(
             results=results,
-            total_candidates=len(raw["ids"][0]),
+            total_candidates=total_candidates,
             retrieval_ms=round(retrieval_ms, 1),
             rerank_ms=round(rerank_ms, 1),
-            total_ms=round((time.time() - t_start) * 1000, 1),
+            total_ms=round(total_ms, 1),
         )
 
     def get_heatmap(self, image_id: str, query: str) -> str:
@@ -268,8 +309,7 @@ class SearchEngine:
                 return base64.b64encode(raw).decode("utf-8")
         except Exception:
             logger.debug("Heatmap cache read failed; regenerating")
-        
-        import time
+
         t0 = time.time()
 
         # Use query-conditional attention if query provided, fallback to image attention
@@ -293,36 +333,53 @@ class SearchEngine:
             logger.error(f"Heatmap generation failed: {exc}")
             raise
 
+        wrote = False
         try:
             raw = base64.b64decode(b64)
             with open(cache_path, "wb") as f:
                 f.write(raw)
+            wrote = True
         except Exception:
             logger.debug("Failed to write heatmap cache; continuing without caching")
 
-        # Evict old cache entries if exceeding limit
-        try:
-            max_files = getattr(settings, "HEATMAP_CACHE_MAX_FILES", 500)
-            files = [os.path.join(settings.HEATMAP_CACHE_DIR, fn) for fn in os.listdir(settings.HEATMAP_CACHE_DIR) if fn.endswith('.jpg')]
-            if len(files) > max_files:
-                files_sorted = sorted(files, key=lambda p: os.path.getmtime(p))
-                for old in files_sorted[: len(files_sorted) - max_files]:
-                    try:
-                        os.remove(old)
-                    except Exception:
-                        pass
-        except Exception:
-            logger.debug("Heatmap cache eviction failed")
+        if wrote:
+            self._heatmap_writes = getattr(self, "_heatmap_writes", 0) + 1
+            if self._heatmap_writes % HEATMAP_SWEEP_INTERVAL == 0:
+                self._sweep_heatmap_cache()
 
-        # Record heatmap generation time
         try:
-            self.metrics["heatmap_times_ms"].append((time.time() - t0) * 1000)
-            if len(self.metrics["heatmap_times_ms"]) > 200:
-                self.metrics["heatmap_times_ms"].pop(0)
+            self.metrics["heatmap_ms"].append((time.time() - t0) * 1000)
         except Exception:
-            pass
+            logger.debug("Could not record heatmap metric")
 
         return b64
+
+    def _sweep_heatmap_cache(self) -> None:
+        """
+        Drop the oldest cached heatmaps back down to the configured ceiling.
+
+        Called once per HEATMAP_SWEEP_INTERVAL writes rather than on every
+        request. The old code ran this listdir-and-stat sweep on every heatmap
+        call, including the overwhelming majority that were nowhere near the
+        limit — an O(cache size) scan to answer "no".
+        """
+        try:
+            max_files = getattr(settings, "HEATMAP_CACHE_MAX_FILES", 500)
+            files = [
+                os.path.join(settings.HEATMAP_CACHE_DIR, fn)
+                for fn in os.listdir(settings.HEATMAP_CACHE_DIR)
+                if fn.endswith(".jpg")
+            ]
+            if len(files) <= max_files:
+                return
+            files_sorted = sorted(files, key=os.path.getmtime)
+            for old in files_sorted[: len(files_sorted) - max_files]:
+                try:
+                    os.remove(old)
+                except OSError:
+                    pass
+        except Exception:
+            logger.debug("Heatmap cache eviction failed")
 
     def get_image_path(self, image_id: str) -> str | None:
         return self._get_filepath(image_id)
@@ -399,30 +456,14 @@ class SearchEngine:
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k=top_k)
 
-        ids = raw["ids"][0]
-        metas = raw["metadatas"][0]
-        embeddings = np.array(raw["embeddings"][0], dtype=np.float32)
-        # ChromaDB cosine distance → similarity
-        distances = raw["distances"][0]
-        retrieval_scores = [1.0 - d for d in distances]
-
         reranked = self.reranker.rerank_by_text(
             query=query,
-            candidate_embeddings=embeddings,
-            candidate_ids=ids,
+            candidate_embeddings=np.array(raw["embeddings"][0], dtype=np.float32),
+            candidate_ids=raw["ids"][0],
             top_k=top_k,
             query_embedding=query_emb,
         )
-
-        # Map rerank scores back to full result objects
-        score_map = {r["id"]: r["rerank_score"] for r in reranked}
-        ret_score_map = dict(zip(ids, retrieval_scores))
-
-        return [
-            self._build_result(r["id"], metas[ids.index(r["id"])],
-                               ret_score_map[r["id"]], r["rerank_score"])
-            for r in reranked
-        ]
+        return self._assemble(raw, reranked)
 
     def _rerank_image(
         self, query_emb: np.ndarray, raw: dict, top_k: int | None = None
@@ -431,25 +472,37 @@ class SearchEngine:
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k=top_k)
 
-        ids = raw["ids"][0]
-        metas = raw["metadatas"][0]
-        embeddings = np.array(raw["embeddings"][0], dtype=np.float32)
-        distances = raw["distances"][0]
-        retrieval_scores = [1.0 - d for d in distances]
-
         reranked = self.reranker.rerank_by_image(
             query_image_embedding=query_emb,
-            candidate_embeddings=embeddings,
-            candidate_ids=ids,
+            candidate_embeddings=np.array(raw["embeddings"][0], dtype=np.float32),
+            candidate_ids=raw["ids"][0],
             top_k=top_k,
         )
+        return self._assemble(raw, reranked)
 
-        score_map = {r["id"]: r["rerank_score"] for r in reranked}
-        ret_score_map = dict(zip(ids, retrieval_scores))
+    def _assemble(self, raw: dict, reranked: list[dict]) -> list[SearchResult]:
+        """
+        Pair each reranked id with its metadata and its stage-1 score.
+
+        The candidate lists are still in stage-1 order while `reranked` is in
+        stage-2 order, so every lookup here has to go through the id. The
+        previous version did that with `metas[ids.index(r["id"])]` inside a
+        comprehension — a linear scan per result, so O(n²) over the candidate
+        pool, and one subscript away from silently attaching the wrong filename
+        to a score.
+        """
+        ids = raw["ids"][0]
+        meta_by_id = dict(zip(ids, raw["metadatas"][0]))
+        # ChromaDB cosine distance → similarity.
+        retrieval_by_id = {i: 1.0 - d for i, d in zip(ids, raw["distances"][0])}
 
         return [
-            self._build_result(r["id"], metas[ids.index(r["id"])],
-                               ret_score_map[r["id"]], r["rerank_score"])
+            self._build_result(
+                r["id"],
+                meta_by_id[r["id"]],
+                retrieval_by_id[r["id"]],
+                r["rerank_score"],
+            )
             for r in reranked
         ]
 

@@ -8,6 +8,7 @@ Start with:
 import io
 import ipaddress
 import logging
+import math
 import os
 import socket
 import sys
@@ -28,7 +29,12 @@ from config import settings
 # module-level singleton, and `import backend.ratelimit` elsewhere would create a
 # second, unrelated copy of it. Everything must reach the same object.
 import ratelimit
-from search_engine import SearchEngine, SearchResponse, SearchResult
+from search_engine import (
+    METRIC_SAMPLES,
+    SearchEngine,
+    SearchResponse,
+    SearchResult,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -367,20 +373,54 @@ async def get_stats():
     }
 
 
+def _nearest_rank(samples: list[float], percentile: float) -> float:
+    """
+    Nearest-rank percentile: the smallest observed value at or above the given
+    rank, with no interpolation.
+
+    Chosen over `statistics.quantiles` deliberately. An interpolated p95 is a
+    number between two samples — a latency that was never measured — and these
+    figures go into a report whose argument is that every number traces to a
+    run. Nearest-rank always returns a reading that actually happened.
+    """
+    ordered = sorted(samples)
+    rank = math.ceil(percentile * len(ordered))
+    return round(ordered[min(len(ordered) - 1, max(0, rank - 1))], 1)
+
+
 @app.get("/api/metrics")
 async def get_metrics():
-    eng = _require_engine()
-    # Compute simple aggregates
-    def _agg(lst):
-        if not lst:
-            return {"count": 0, "avg_ms": None}
-        return {"count": len(lst), "avg_ms": sum(lst) / len(lst)}
+    """
+    Recent latency, per pipeline stage.
 
-    metrics = {
-        "search": _agg(getattr(eng, "metrics", {}).get("search_times_ms", [])),
-        "heatmap": _agg(getattr(eng, "metrics", {}).get("heatmap_times_ms", [])),
+    Previously a single mean over whole-request times, which hid both the stage
+    split — stage 1 dominates, stage 2 is a rounding error — and the tail, which
+    is the only part of a latency distribution worth discussing.
+    """
+    eng = _require_engine()
+    metrics = getattr(eng, "metrics", {}) or {}
+
+    def _bucket(name: str) -> dict:
+        samples = list(metrics.get(name, []))
+        if not samples:
+            return {"count": 0, "p50_ms": None, "p95_ms": None}
+        return {
+            "count": len(samples),
+            "p50_ms": _nearest_rank(samples, 0.50),
+            "p95_ms": _nearest_rank(samples, 0.95),
+        }
+
+    return {
+        "retrieval": _bucket("retrieval_ms"),
+        "rerank": _bucket("rerank_ms"),
+        "total": _bucket("total_ms"),
+        "heatmap": _bucket("heatmap_ms"),
+        # How the samples were produced. A p95 read without this cannot tell an
+        # upload, which encodes an image, from a similar-search, which encodes
+        # nothing at all.
+        "modes": dict(metrics.get("modes", {})),
+        "window": METRIC_SAMPLES,
     }
-    return metrics
 
 
 # ---------------------------------------------------------------------------

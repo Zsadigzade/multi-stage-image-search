@@ -21,10 +21,49 @@ def test_stats(client):
     assert "gpu_available" in body
 
 
-def test_metrics(client):
+def test_metrics_reports_each_stage_separately(client):
+    """
+    The endpoint used to report one mean over whole-request times. Stage 1 costs
+    ~40 ms and stage 2 ~0.2 ms; a single average states neither.
+    """
     resp = client.get("/api/metrics")
     assert resp.status_code == 200
-    assert resp.json()["search"]["count"] == 1
+    body = resp.json()
+
+    assert set(body) >= {"retrieval", "rerank", "total", "heatmap", "modes"}
+    assert body["retrieval"]["count"] == 4
+    assert body["rerank"]["count"] == 4
+    assert body["modes"] == {"text": 3, "image": 1, "similar": 0}
+
+
+def test_metrics_percentiles_are_observed_values(client):
+    """
+    Nearest-rank, not interpolated: every reported figure is a latency that was
+    actually measured. Samples are [12.0, 38.0, 40.0, 41.0] sorted; p50 lands on
+    index ceil(0.5*4)-1 = 1 and p95 on index ceil(0.95*4)-1 = 3.
+    """
+    body = client.get("/api/metrics").json()
+
+    assert body["retrieval"]["p50_ms"] == 38.0
+    assert body["retrieval"]["p95_ms"] == 41.0
+
+
+def test_metrics_empty_bucket_reports_no_percentiles(client):
+    """An empty bucket must say so rather than inventing a zero."""
+    body = client.get("/api/metrics").json()
+
+    assert body["heatmap"] == {"count": 0, "p50_ms": None, "p95_ms": None}
+
+
+def test_metrics_mean_is_gone(client):
+    """
+    Removed on purpose. Nothing in frontend/ ever read it, and a mean latency is
+    the one number this project's report must not quote.
+    """
+    body = client.get("/api/metrics").json()
+
+    assert "avg_ms" not in body["retrieval"]
+    assert "search" not in body
 
 
 def test_search_text(client):

@@ -112,3 +112,43 @@ def test_encode_image_still_works_after_attention_extraction(encoder, image):
     embedding = encoder.encode_image(image)
     assert embedding.shape == (512,)
     assert np.isclose(np.linalg.norm(embedding), 1.0, atol=1e-3)
+
+
+# ----------------------------------------------------------------------
+# Prompt templating reaches the embedding, not only the config
+# ----------------------------------------------------------------------
+# Standing rule: a parameter in the schema is not a parameter in the behaviour.
+# `top_k` was accepted, documented, and silently discarded. These assert that
+# PROMPT_TEMPLATE_MODE actually changes the vector a query produces.
+
+
+def test_templating_changes_the_query_embedding():
+    plain = CLIPEncoder("ViT-B/32", template_mode="off")
+    single = CLIPEncoder("ViT-B/32", template_mode="single")
+
+    a = plain.encode_text("dog")
+    b = single.encode_text("dog")
+
+    assert not np.allclose(a, b, atol=1e-4), (
+        "templating produced an identical vector -- the mode is not reaching "
+        "clip.tokenize"
+    )
+    # Same query, different wording: related, not unrelated.
+    assert 0.5 < float(a @ b) < 0.999
+
+
+def test_ensemble_differs_from_the_single_template():
+    single = CLIPEncoder("ViT-B/32", template_mode="single")
+    ensemble = CLIPEncoder("ViT-B/32", template_mode="ensemble")
+
+    a = single.encode_text("dog")
+    b = ensemble.encode_text("dog")
+    assert not np.allclose(a, b, atol=1e-4)
+
+
+def test_every_mode_returns_one_unit_vector():
+    """Averaging seven templates must still yield a single normalised vector."""
+    for mode in ("off", "single", "ensemble"):
+        embedding = CLIPEncoder("ViT-B/32", template_mode=mode).encode_text("dog")
+        assert embedding.shape == (512,)
+        assert np.isclose(np.linalg.norm(embedding), 1.0, atol=1e-3)

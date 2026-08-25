@@ -97,6 +97,33 @@ COPY --chown=user:user backend/ ./backend/
 COPY --chown=user:user data/chroma_db/ ./data/chroma_db/
 COPY --chown=user:user data/thumbnails/ ./data/thumbnails/
 
+# Fail the build if the index arrived as git-lfs pointer files rather than data.
+#
+# On Hugging Face the index lives in the Space repo under git-lfs, and the build
+# context is that repo. If lfs has not smudged — a missing .gitattributes, a
+# checkout that skipped lfs, a quota problem — then chroma.sqlite3 is ~130 bytes
+# of pointer text and the thumbnail directory is a pile of the same. Chroma opens
+# it without complaint, the container starts, the healthcheck passes, and the
+# Space serves an empty index to everyone who visits.
+#
+# That failure has no symptom until someone searches, so it is caught here where
+# it is loud. Thresholds are deliberately far below the real sizes (5 000
+# thumbnails, ~15 MB of sqlite) so growing the corpus never trips them.
+RUN set -eu; \
+    db="$HOME/app/data/chroma_db/chroma.sqlite3"; \
+    bytes=$(wc -c < "$db"); \
+    if [ "$bytes" -lt 1048576 ]; then \
+      echo "FATAL: $db is ${bytes} bytes."; \
+      echo "That is a git-lfs pointer, not a database. The build context has no index."; \
+      exit 1; \
+    fi; \
+    count=$(find "$HOME/app/data/thumbnails" -type f -name '*.jpg' | wc -l); \
+    if [ "$count" -lt 1000 ]; then \
+      echo "FATAL: only ${count} thumbnails in the build context."; \
+      exit 1; \
+    fi; \
+    echo "index check: ${bytes} bytes of sqlite, ${count} thumbnails"
+
 COPY --from=frontend --chown=user:user /build/dist ./frontend/dist
 
 # PORT is what the platform sets; 7860 is the Spaces default.

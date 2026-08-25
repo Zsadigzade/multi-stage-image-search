@@ -19,12 +19,23 @@ Stage 1 built a system and asserted it worked. Stage 2 measured it, and the
 measuring changed several of the claims.
 
 **What was confirmed.** Retrieval accuracy over all 5 000 COCO val2017 images is
-R@1 30.4 %, R@5 55.0 %, R@10 65.9 %, MRR 0.421. That lands on the published
-zero-shot CLIP ViT-B/32 COCO 5k baseline, which is the evidence that the
-pipeline is wired correctly end to end. The explainability feature is genuinely
-query-conditional, proved by byte-diffing two queries against one image rather
-than by looking at an overlay. The container builds, boots, and passes an
-external HTTP smoke test against the real index.
+R@1 30.4 %, R@5 55.0 %, R@10 65.9 %, MRR 0.4210 — reproduced exactly this stage,
+inside a 0.1 pp drift gate. That lands on the published zero-shot CLIP ViT-B/32
+COCO 5k baseline, which is the evidence that the pipeline is wired correctly end
+to end. The explainability feature is genuinely query-conditional, proved by
+byte-diffing two queries against one image rather than by looking at an overlay.
+The container builds, boots, and passes an external HTTP smoke test against the
+real index.
+
+**What was measured for the first time.** Two numbers that did not exist before
+this stage and that change what should happen next. **R@50 = 89.0 %** is the
+candidate-pool ceiling: the correct image is retrievable for 89 % of queries but
+ranked first for 30.4 %, so there is 58.6 pp of headroom a stronger second stage
+could win, and 11 % that no reranker can reach without widening the pool. And on
+the short phrases users actually type — a workload never previously measured —
+**hit@1 is 40.6 %**, which decomposes into 90.5 % for single-category phrases
+and 25.4 % for two-category phrases. Compositional queries are where this system
+is weak, and now that is a number rather than an impression.
 
 **What was corrected.** Stage 1 described a three-stage pipeline whose second
 stage improved results. It does not. Stage 2 is exact re-scoring in the same
@@ -109,15 +120,34 @@ project needs to demonstrate.
 
 Caption queries, all 5 000 images, measured 2026-08-16:
 
-| Metric | Value |
-|---|---|
-| R@1 | 30.4 % |
-| R@5 | 55.0 % |
-| R@10 | 65.9 % |
-| MRR | 0.421 |
+| Metric | Stage 1 | + Stage 2 |
+|---|---|---|
+| R@1 | 30.4 % | 30.4 % |
+| R@5 | 55.0 % | 55.0 % |
+| R@10 | 65.9 % | 65.9 % |
+| R@50 | 89.0 % | 89.0 % |
+| MRR | 0.4210 | 0.4210 |
 
-Re-confirmed as the stage-2 baseline: `<<TBD-P1: baseline re-run confirmation>>`,
-recorded in `reports/metrics/baseline-caption-eval.md`.
+Re-run for this stage and **reproduced exactly**, inside the 0.1 pp drift gate.
+Nothing about the index, the weights or the encoder has moved, so every
+comparison built on this baseline is valid
+(`reports/metrics/baseline-caption-eval.md`).
+
+### R@50 = 89.0 % — the number that governs the reranker question
+
+This is the first measurement of the **candidate-pool ceiling**, and it is the
+most decision-relevant number produced this stage. Stage 1 retrieves 50
+candidates; any second stage can only reorder them. Therefore:
+
+- the correct image is somewhere in the pool for **89.0 %** of queries
+- stage 1 puts it first for **30.4 %**
+- the **58.6 pp gap** is what a perfect reranker over this pool could win
+- the remaining **11.0 %** is unreachable without widening the pool
+
+There is real headroom, so the ViT-L/14 experiment is worth its GPU time. Had
+R@1 sat close to R@50 the question would have been answered here for free, at no
+cost — which is exactly why the ceiling is worth measuring before building the
+thing that targets it.
 
 ### 2.2 Short-phrase queries — a benchmark that did not exist
 
@@ -126,20 +156,50 @@ sentences. The product's users type short phrases. Nobody had ever measured
 phrase-to-image retrieval, which meant no proposed improvement could be shown to
 help the queries a demo actually uses.
 
-A ~300-query short-phrase set with a stated, seeded, reproducible relevance rule
-was built for this stage.
+A 318-query short-phrase set was built for this stage, seeded, committed, and
+regenerable from `scripts/build_query_set.py`. Relevance comes from COCO
+instance annotations: an image is relevant when its annotations contain the
+queried category.
 
-| Metric | Caption set | Phrase set |
+**Recall@K is deliberately not reported on this set, and the reason is worth a
+paragraph.** Relevance here is set-valued rather than a single correct image.
+The median category covers 127 of the 5 000 indexed images; `person` covers
+2 693. Recall@10 for a median query therefore has a ceiling of 10/127 = **7.9 %
+even for a flawless ranker**. Reporting it would produce a number that reads as
+catastrophic failure while describing perfect behaviour. Precision@K and hit@1
+are reported instead.
+
+| Metric | Stage 1 | + Stage 2 |
 |---|---|---|
-| R@1 | 30.4 % | `<<TBD-P1: phrase-set R@1>>` |
-| R@5 | 55.0 % | `<<TBD-P1: phrase-set R@5>>` |
-| R@10 | 65.9 % | `<<TBD-P1: phrase-set R@10>>` |
-| MRR | 0.421 | `<<TBD-P1: phrase-set MRR>>` |
+| P@5 | 33.8 % | 33.8 % |
+| P@10 | 31.5 % | 31.5 % |
+| hit@1 | 40.6 % | 40.6 % |
 
-Relevance on the phrase set is set-valued rather than a single correct image, so
-the R@K and MRR variants differ from the caption set and are defined in
-`reports/metrics/baseline-phrase-eval.md`. The two columns are therefore not
-directly comparable to each other; each is a baseline for its own set.
+**hit@1 of 40.6 % is the headline for the queries the product actually
+receives** — a relevant image first, four times in ten, from a 5 000-image
+corpus with no training.
+
+Results are reported per stratum and never pooled, because with relevant-set
+sizes spanning 8 to 2 693 a pooled mean tracks query difficulty rather than
+ranking quality:
+
+```
+stratum       n  mean |R|       p@5      p@10     hit@1
+-------------------------------------------------------
+head         15       483     68.0%     63.3%     73.3%
+pair        240        18     17.2%     15.1%     25.4%
+single       63       117     88.9%     86.3%     90.5%
+```
+
+The stratification is the finding. Single-category phrases ("a dog") are handled
+very well — hit@1 90.5 %. Two-category phrases ("dog on a couch") drop sharply
+to hit@1 25.4 %, which is where compositional understanding is genuinely weak
+and where a stronger second stage would have to earn its cost. That distinction
+was invisible in the caption-set numbers.
+
+The two sets are not comparable to each other; each is a baseline for its own
+set. Full method, seed and verbatim output in
+`reports/metrics/baseline-phrase-eval.md`.
 
 ### 2.3 Prompt templating
 
@@ -167,10 +227,15 @@ to retrieve them**. It corrects for approximation in the ANN index. It cannot
 change a ranking that the index got right, and the index gets it right almost
 always.
 
-Measured: it changed the top 10 for **1 query in 5 000**, and moved no metric.
-In the 2026-08-25 deployment capture, all 40 returned results across 8 queries
-had `retrieval_score == rerank_score` to four decimals
-(`reports/deploy/demo-capture-2026-08-25.md`).
+Three independent measurements now agree:
+
+1. On the caption set it changed the top 10 for **1 query in 5 000** and moved no
+   metric — every stage-1 and stage-2 column is identical, including MRR to four
+   decimal places.
+2. On the phrase set, P@5, P@10 and hit@1 are identical with and without it, in
+   every stratum.
+3. In the deployment capture, all 40 returned results across 8 queries had
+   `retrieval_score == rerank_score` to four decimals.
 
 **It is therefore described in this report as a correctness pass, never as a
 reranker.** The project has a standing rule against the latter word, because the
@@ -334,16 +399,20 @@ contradicted the code were retired rather than annotated again.
    fit that shape; they need a mounted volume or object storage, which the free
    tier does not provide. This is a genuine architectural fork, not a to-do item.
 3. **Stage 2 does not improve results** and is not described as doing so.
-4. **No live deployment exists.** The artifact is proved locally; nothing has run
+4. **Compositional queries are weak.** Two-category phrases ("dog on a couch")
+   score hit@1 25.4 % against 90.5 % for single-category phrases. A demo that
+   only shows single-subject queries would be hiding this; the demo script in §8
+   deliberately includes compositional ones.
+5. **No live deployment exists.** The artifact is proved locally; nothing has run
    on a public URL.
-5. **CI cannot catch an explainability regression.**
-6. **Heatmaps are coarse** — a 7×7 grid over a 256 px thumbnail localises a
+6. **CI cannot catch an explainability regression.**
+7. **Heatmaps are coarse** — a 7×7 grid over a 256 px thumbnail localises a
    region, not an object. ViT-B/16 would give 14×14 but would explain a model
    that did not produce the ranking, which is worse than coarse.
-7. **`TRUSTED_PROXY_HOPS=1` is a guess** at how many proxies sit in front of a
+8. **`TRUSTED_PROXY_HOPS=1` is a guess** at how many proxies sit in front of a
    Space. If wrong, the limiter treats every visitor as one client and throttles
    the whole demo at once.
-8. **Latency figures are host- and load-dependent** and this report gives ranges
+9. **Latency figures are host- and load-dependent** and this report gives ranges
    with their conditions rather than a single headline number.
 
 ---
@@ -395,11 +464,6 @@ this report says if the number never arrives.
 
 | Marker | Owner | Source file | Fallback if not delivered |
 |---|---|---|---|
-| `<<TBD-P1: baseline re-run confirmation>>` | Part 1 | `reports/metrics/baseline-caption-eval.md` | "The 2026-08-16 figures stand; they were not re-run this stage." |
-| `<<TBD-P1: phrase-set R@1>>` | Part 1 | `reports/metrics/baseline-phrase-eval.md` | Delete §2.2's table column and state that short-phrase retrieval remains unmeasured. |
-| `<<TBD-P1: phrase-set R@5>>` | Part 1 | as above | as above |
-| `<<TBD-P1: phrase-set R@10>>` | Part 1 | as above | as above |
-| `<<TBD-P1: phrase-set MRR>>` | Part 1 | as above | as above |
 | `<<TBD-P1: prompt template effect>>` | Part 1 | `reports/metrics/prompt-template.md` | "Prompt templating was implemented behind a flag and left off; its effect was not measured." |
 | `<<TBD-P1: ViT-L/14 rerank outcome>>` | Part 1 | `reports/metrics/vitl14-rerank.md` | "The ViT-L/14 collection was not built this stage. Stage 2 remains a correctness pass and the question remains open." |
 | `<<TBD-P1: clean interleaved container-vs-host latency>>` | Part 1 | `reports/metrics/` | "Container latency was measured only under concurrent load and is reported as a bound, not a figure." |

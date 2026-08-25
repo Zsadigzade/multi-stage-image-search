@@ -1,29 +1,53 @@
 import { useState, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { searchText, searchImage, getStats } from './services/api'
-import { searchImageUrl } from './services/api'
+import { searchText, searchImage, searchImageUrl, searchSimilar, getStats } from './services/api'
+import {
+  MODES,
+  buildSearchQueryKey,
+  canSearch,
+  describeError,
+  describeQuery,
+  heatmapQueryFor,
+  looksLikeImageUrl,
+} from './lib/search'
 import SearchBar from './components/SearchBar'
 import ResultsGrid from './components/ResultsGrid'
+import SkeletonGrid from './components/SkeletonGrid'
+import PipelineStats from './components/PipelineStats'
 import HeatmapModal from './components/HeatmapModal'
-import { BarChart2 } from 'lucide-react'
-import clsx from 'clsx'
+import { BarChart2, AlertTriangle, Type, Upload, Link2, Images } from 'lucide-react'
 
 // Offered result counts. Capped at 50 because stage 1 retrieves 50 candidates
 // and stage 2 can only order what it was given; the API rejects anything higher.
 const RESULT_COUNTS = [10, 24, 50]
 
+// What each mode is called, and its icon. The app used to switch between text
+// and image search silently — pasting a URL ending in .jpg rerouted the query to
+// a different endpoint with no indication that anything had changed.
+const MODE_LABELS = {
+  [MODES.TEXT]: { label: 'text query', Icon: Type },
+  [MODES.UPLOAD]: { label: 'uploaded image', Icon: Upload },
+  [MODES.URL]: { label: 'image URL', Icon: Link2 },
+  [MODES.SIMILAR]: { label: 'similar to result', Icon: Images },
+}
+
 export default function App() {
   // --- Search state ---
   const [textQuery, setTextQuery] = useState('')
   const [imageFile, setImageFile] = useState(null)
-  const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
-  const [searchMode, setSearchMode] = useState('text')   // 'text' | 'image'
+  const [imageUrl, setImageUrl] = useState(null)
+  const [similarToId, setSimilarToId] = useState(null)
+  const [previewUrl, setPreviewUrl] = useState(null)
+  const [searchMode, setSearchMode] = useState(MODES.TEXT)
   const [triggered, setTriggered] = useState(false)
   const [topK, setTopK] = useState(24)
 
+  // The exact string that was auto-detected as a URL, so the switch can be
+  // undone. Null whenever the mode was chosen deliberately.
+  const [autoSwitchedFrom, setAutoSwitchedFrom] = useState(null)
+
   // --- Heatmap modal state ---
   const [heatmapTarget, setHeatmapTarget] = useState(null)
-  // { imageId, filename, thumbnailUrl, query }
 
   // --- Stats ---
   const { data: stats } = useQuery({
@@ -32,12 +56,8 @@ export default function App() {
     refetchInterval: 30_000,
   })
 
-  // --- Search query ---
-  const searchQueryKey = searchMode === 'text'
-    ? ['search', 'text', textQuery, topK]
-    : imageFile
-    ? ['search', 'image', imageFile?.name, topK]
-    : ['search', 'image', imagePreviewUrl, topK]
+  // --- Search ---
+  const searchState = { mode: searchMode, textQuery, imageFile, imageUrl, similarToId, topK }
 
   const {
     data: searchResults,
@@ -45,84 +65,112 @@ export default function App() {
     isError,
     error,
   } = useQuery({
-    queryKey: searchQueryKey,
-    queryFn: () =>
-      searchMode === 'text'
-        ? searchText(textQuery, topK)
-        : (imageFile
-            ? searchImage(imageFile, topK)
-            : searchImageUrl(imagePreviewUrl, topK)),
-    enabled: triggered && (
-      searchMode === 'text' ? textQuery.trim().length > 0 : imageFile != null
-    ),
+    queryKey: buildSearchQueryKey(searchState),
+    queryFn: () => {
+      switch (searchMode) {
+        case MODES.SIMILAR:
+          return searchSimilar(similarToId, topK)
+        case MODES.URL:
+          return searchImageUrl(imageUrl, topK)
+        case MODES.UPLOAD:
+          return searchImage(imageFile, topK)
+        default:
+          return searchText(textQuery, topK)
+      }
+    },
+    enabled: triggered && canSearch(searchState),
     staleTime: 1000 * 60,
+    retry: false,
   })
 
   // --- Handlers ---
+  const resetQueryInputs = useCallback(() => {
+    setImageFile(null)
+    setImageUrl(null)
+    setSimilarToId(null)
+    setAutoSwitchedFrom(null)
+  }, [])
+
   const handleTextSearch = useCallback((query) => {
-    // If user pasted an image URL, treat as image search
-    const isImageUrl = /https?:\/\/.+\.(jpg|jpeg|png|webp|bmp|gif)(\?.*)?$/i.test(query.trim())
-    if (isImageUrl) {
-      setImagePreviewUrl(query.trim())
-      setImageFile(null)
-      setSearchMode('image')
-      setTriggered(true)
+    const trimmed = query.trim()
+
+    // A pasted image URL is treated as an image query. The mode chip below says
+    // so and offers a way back — this used to happen silently.
+    if (looksLikeImageUrl(trimmed)) {
+      resetQueryInputs()
+      setImageUrl(trimmed)
+      setPreviewUrl(trimmed)
+      setAutoSwitchedFrom(trimmed)
+      setSearchMode(MODES.URL)
       setTextQuery('')
+      setTriggered(true)
       return
     }
 
-    setTextQuery(query)
-    setSearchMode('text')
+    resetQueryInputs()
+    setPreviewUrl(null)
+    setTextQuery(trimmed)
+    setSearchMode(MODES.TEXT)
     setTriggered(true)
-  }, [])
+  }, [resetQueryInputs])
 
-  const handleImageSearch = useCallback((file, previewUrl) => {
-    setImageFile(file)
-    setImagePreviewUrl(previewUrl)
-    setSearchMode('image')
+  const handleSearchAsTextInstead = useCallback(() => {
+    const query = autoSwitchedFrom
+    resetQueryInputs()
+    setPreviewUrl(null)
+    setTextQuery(query)
+    setSearchMode(MODES.TEXT)
     setTriggered(true)
+  }, [autoSwitchedFrom, resetQueryInputs])
+
+  const handleImageSearch = useCallback((file, objectUrl) => {
+    resetQueryInputs()
+    setImageFile(file)
+    setPreviewUrl(objectUrl)
+    setSearchMode(MODES.UPLOAD)
     setTextQuery('')
-  }, [])
+    setTriggered(true)
+  }, [resetQueryInputs])
+
+  const handleSimilarSearch = useCallback((result) => {
+    // Asks the server for neighbours of an image it already indexed. This used
+    // to download the full image into the browser, wrap it in a File, and
+    // re-upload it — a round trip carrying an image the server had itself.
+    resetQueryInputs()
+    setSimilarToId(result.image_id)
+    setPreviewUrl(result.thumbnail_url)
+    setSearchMode(MODES.SIMILAR)
+    setTextQuery('')
+    setTriggered(true)
+  }, [resetQueryInputs])
 
   const handleClear = useCallback(() => {
+    resetQueryInputs()
     setTextQuery('')
-    setImageFile(null)
-    setImagePreviewUrl(null)
+    setPreviewUrl(null)
+    setSearchMode(MODES.TEXT)
     setTriggered(false)
-  }, [])
+  }, [resetQueryInputs])
 
   const handleOpenHeatmap = useCallback((result) => {
-    // Store the actual query that was used (text or image filename)
-    const queryForHeatmap = searchMode === 'text' 
-      ? textQuery 
-      : (imageFile?.name || 'image-query')
-    
     setHeatmapTarget({
       imageId: result.image_id,
       filename: result.filename,
       thumbnailUrl: result.thumbnail_url,
       fullUrl: result.full_url,
-      query: queryForHeatmap,
+      // Null for every non-text mode: there are no words to condition on, and a
+      // filename here would produce a real overlay computed from a meaningless
+      // query.
+      query: heatmapQueryFor({ mode: searchMode, textQuery }),
     })
-  }, [textQuery, searchMode, imageFile?.name])
-
-  const handleSimilarSearch = useCallback(async (result) => {
-    // Load the image from its URL and use it as an image query
-    try {
-      const res = await fetch(result.full_url)
-      const blob = await res.blob()
-      const file = new File([blob], result.filename, { type: blob.type })
-      const previewUrl = URL.createObjectURL(blob)
-      handleImageSearch(file, previewUrl)
-    } catch {
-      // Fallback: do a text search with the filename (stripped of extension)
-      handleTextSearch(result.filename.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '))
-    }
-  }, [handleImageSearch, handleTextSearch])
+  }, [searchMode, textQuery])
 
   // --- Derived ---
   const hasResults = searchResults?.results?.length > 0
   const showEmpty = triggered && !isLoading && !isError && !hasResults
+  const mode = MODE_LABELS[searchMode]
+  const described = describeQuery(searchState)
+  const failure = isError ? describeError(error) : null
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -141,7 +189,7 @@ export default function App() {
               onTextSearch={handleTextSearch}
               onImageSearch={handleImageSearch}
               onClear={handleClear}
-              imagePreviewUrl={imagePreviewUrl}
+              imagePreviewUrl={previewUrl}
               isLoading={isLoading}
             />
           </div>
@@ -157,54 +205,63 @@ export default function App() {
 
       {/* Main */}
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
-        {/* Timing info */}
-        {searchResults && (
-          <div className="flex flex-wrap gap-3 mb-4 text-xs text-gray-500 font-mono">
-            <span>
-              {searchResults.results?.length} results
-              {searchResults.total_candidates
-                ? ` from ${searchResults.total_candidates} candidates`
-                : ''}
+        {/* Which mode is running, and what it is searching for. */}
+        {triggered && (
+          <div
+            className="flex flex-wrap items-center gap-2 mb-3 text-xs"
+            data-testid="mode-chip"
+          >
+            <span className="inline-flex items-center gap-1.5 bg-gray-800/80 border border-gray-700
+                             rounded-full px-2.5 py-1 text-gray-300">
+              <mode.Icon size={12} className="text-primary-400" />
+              Searching by {mode.label}
             </span>
-            <span>retrieval {searchResults.retrieval_ms}ms</span>
-            <span>rerank {searchResults.rerank_ms}ms</span>
-            <span className="text-gray-400 font-semibold">
-              total {searchResults.total_ms}ms
+            <span className="text-gray-500 truncate max-w-md" title={described}>
+              {described}
             </span>
 
-            {/* Result count. Lives with the counts rather than in the header:
-                it is a property of the results, and it only means anything
-                once there are some. Changing it is part of the query key, so
-                the refetch happens on its own. */}
-            <label className="ml-auto flex items-center gap-1.5 font-sans">
-              <span>show</span>
-              <select
-                value={topK}
-                onChange={(e) => setTopK(Number(e.target.value))}
-                className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5
-                           text-gray-300 font-mono focus:outline-none
-                           focus:border-gray-500 cursor-pointer"
-                aria-label="Number of results to show"
+            {autoSwitchedFrom && (
+              <button
+                onClick={handleSearchAsTextInstead}
+                className="text-primary-400 hover:text-primary-300 underline underline-offset-2"
               >
-                {RESULT_COUNTS.map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
-            </label>
+                search this as text instead
+              </button>
+            )}
           </div>
+        )}
+
+        {/* Stage timings, and the result-count picker. */}
+        {searchResults && !isLoading && (
+          <PipelineStats
+            results={searchResults}
+            topK={topK}
+            counts={RESULT_COUNTS}
+            onTopKChange={setTopK}
+          />
         )}
 
         {/* Error */}
-        {isError && (
-          <div className="card p-6 text-center text-red-400">
-            {error?.response?.data?.detail || 'Search failed. Is the backend running?'}
+        {failure && (
+          <div
+            className="card p-5 flex items-start gap-3 border-red-900/50"
+            data-testid={`error-${failure.kind}`}
+          >
+            <AlertTriangle size={18} className="text-red-400 flex-shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-red-300">{failure.title}</p>
+              <p className="text-xs text-gray-400 mt-1">{failure.detail}</p>
+            </div>
           </div>
         )}
+
+        {/* Loading */}
+        {isLoading && <SkeletonGrid count={topK} />}
 
         {/* Empty */}
         {showEmpty && (
           <div className="text-center text-gray-500 py-20">
-            No results found for &quot;{textQuery}&quot;
+            No results for {described ? <span className="text-gray-400">{described}</span> : 'that query'}.
           </div>
         )}
 
@@ -215,16 +272,16 @@ export default function App() {
               Search your image gallery
             </p>
             <p className="text-sm">
-              Type a description or upload a photo to find similar images.
+              Type a description, paste an image URL, or upload a photo.
             </p>
           </div>
         )}
 
         {/* Results */}
-        {hasResults && (
+        {hasResults && !isLoading && (
           <ResultsGrid
             results={searchResults.results}
-            query={searchMode === 'text' ? textQuery : (imageFile?.name || 'image')}
+            query={heatmapQueryFor({ mode: searchMode, textQuery })}
             onOpenHeatmap={handleOpenHeatmap}
             onSimilarSearch={handleSimilarSearch}
           />
@@ -235,6 +292,7 @@ export default function App() {
       {heatmapTarget && (
         <HeatmapModal
           target={heatmapTarget}
+          stats={stats}
           onClose={() => setHeatmapTarget(null)}
         />
       )}

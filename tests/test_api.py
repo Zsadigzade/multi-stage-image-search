@@ -21,6 +21,23 @@ def test_stats(client):
     assert "gpu_available" in body
 
 
+def test_stats_reports_how_heatmaps_are_made(client):
+    """
+    The UI prints "Grad-CAM at N% of ViT depth, M×M patch grid" under every
+    overlay. That is a claim about the method, so it is served from the same
+    constants the method uses rather than hardcoded in the frontend, where it
+    would keep asserting an old number after someone retuned GRADCAM_DEPTH.
+    """
+    body = client.get("/api/stats").json()
+
+    from backend.models.clip_encoder import GRADCAM_DEPTH
+
+    assert body["heatmap"]["method"] == "Grad-CAM"
+    assert body["heatmap"]["depth_fraction"] == GRADCAM_DEPTH
+    assert body["heatmap"]["patch_grid"] == [7, 7]  # ViT-B/32: 224/32
+    assert body["heatmap"]["conditioned_on"] == "text query"
+
+
 def test_metrics_reports_each_stage_separately(client):
     """
     The endpoint used to report one mean over whole-request times. Stage 1 costs

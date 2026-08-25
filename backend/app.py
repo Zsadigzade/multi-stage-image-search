@@ -400,13 +400,35 @@ async def get_heatmap(
 
 @app.get("/api/stats")
 async def get_stats():
+    """
+    What the pipeline is made of, including how the heatmaps are produced.
+
+    The explainability parameters are served rather than written into the UI on
+    purpose. The frontend states a method next to every overlay — Grad-CAM at a
+    given fraction of ViT depth, on a given patch grid — and a hardcoded "75 %"
+    would keep asserting itself after someone retuned the constant. The caption
+    is a claim about how the picture was made, so it reads from the same source
+    the picture does.
+    """
     size = engine.get_index_size() if engine else 0
+
     import torch
+    from models.attention_viz import PATCH_GRID
+    from models.clip_encoder import GRADCAM_DEPTH
+
+    grid = PATCH_GRID.get(settings.CLIP_RETRIEVAL_MODEL, (7, 7))
+
     return {
         "indexed_images": size,
         "gpu_available": torch.cuda.is_available(),
         "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
         "rerank_model": settings.CLIP_RERANK_MODEL,
+        "heatmap": {
+            "method": "Grad-CAM",
+            "depth_fraction": GRADCAM_DEPTH,
+            "patch_grid": list(grid),
+            "conditioned_on": "text query",
+        },
     }
 
 

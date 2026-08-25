@@ -5,7 +5,8 @@ import { getHeatmap } from '../services/api'
 import { useState } from 'react'
 import clsx from 'clsx'
 
-export default function HeatmapModal({ target, onClose }) {
+export default function HeatmapModal({ target, stats, onClose }) {
+  const method = stats?.heatmap
   const [showHeatmap, setShowHeatmap] = useState(true)
 
   // Fetch heatmap on open (only if we have a text query)
@@ -129,11 +130,28 @@ export default function HeatmapModal({ target, onClose }) {
           />
         </div>
 
-        {/* Footer explanation */}
+        {/* Footer explanation.
+            The method is read from /api/stats rather than written here: the
+            depth fraction and the patch grid live in the encoder, and a
+            hardcoded caption would keep asserting a number after someone
+            retuned it. A caption that names a method is a claim. */}
         {showHeatmap && heatmapSrc && (
-          <div className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500">
-            Attention heatmap: warmer colours (red/yellow) indicate regions the model
-            focused on when matching this image to your query.
+          <div
+            className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500 space-y-1"
+            data-testid="heatmap-method"
+          >
+            <p>
+              Warmer colours mark the regions that pushed this image&apos;s similarity to
+              your query up. The overlay is conditioned on the query text, so the same
+              image produces a different map for a different query.
+            </p>
+            {method && (
+              <p className="font-mono text-[11px] text-gray-600">
+                {method.method} at {Math.round((method.depth_fraction ?? 0) * 100)}% of ViT
+                depth · {method.patch_grid?.[0]}×{method.patch_grid?.[1]} patch grid, upscaled
+                {stats?.retrieval_model ? ` · ${stats.retrieval_model}` : ''}
+              </p>
+            )}
           </div>
         )}
       </div>

@@ -42,6 +42,12 @@ PROBE_QUERIES = [
 MIN_TOP_SCORE = 0.20
 MAX_SEARCH_MS = 5000
 
+# Result counts to probe. Exercises the caller-chosen top_k end to end, and the
+# ceiling: the API rejects anything above 50 because stage 1 only retrieves that
+# many candidates.
+PROBE_TOP_K = [10, 24, 50]
+MAX_TOP_K = 50
+
 
 class SmokeFailure(Exception):
     pass
@@ -122,11 +128,14 @@ def check_spa(base: str) -> None:
 def check_text_search(base: str) -> list[dict]:
     """Run the probe queries and keep the results for the heatmap checks."""
     kept: list[dict] = []
-    for query in PROBE_QUERIES:
-        body = _json(base, "/api/search/text", "POST", {"query": query, "top_k": 10})
+    for query, requested in zip(PROBE_QUERIES, PROBE_TOP_K):
+        body = _json(base, "/api/search/text", "POST", {"query": query, "top_k": requested})
         results = body.get("results", [])
-        if len(results) != 10:
-            raise SmokeFailure(f"'{query}' returned {len(results)} results, expected 10")
+        if len(results) != requested:
+            raise SmokeFailure(
+                f"'{query}' asked for {requested} results and got {len(results)}; "
+                "top_k is not being honoured"
+            )
 
         top = results[0]
         if top["retrieval_score"] < MIN_TOP_SCORE:
@@ -143,11 +152,33 @@ def check_text_search(base: str) -> list[dict]:
             raise SmokeFailure(f"'{query}' took {body['total_ms']:.0f} ms")
 
         print(
-            f"  '{query}' -> {top['filename']} "
-            f"score {top['retrieval_score']:.3f}, {body['total_ms']:.0f} ms"
+            f"  '{query}' (top_k={requested}) -> {len(results)} results, "
+            f"{top['filename']} score {top['retrieval_score']:.3f}, "
+            f"{body['total_ms']:.0f} ms"
         )
         kept.append({"query": query, "top": top})
     return kept
+
+
+def check_top_k_default_and_ceiling(base: str) -> None:
+    """Omitting top_k must still return results; exceeding the cap must not."""
+    body = _json(base, "/api/search/text", "POST", {"query": "a dog"})
+    default_count = len(body.get("results", []))
+    if default_count < 1:
+        raise SmokeFailure("a request without top_k returned no results")
+    print(f"  no top_k -> server default of {default_count} results")
+
+    try:
+        _json(base, "/api/search/text", "POST",
+              {"query": "a dog", "top_k": MAX_TOP_K + 1})
+    except urllib.error.HTTPError as exc:
+        if exc.code != 422:
+            raise SmokeFailure(f"top_k={MAX_TOP_K + 1} returned HTTP {exc.code}, expected 422")
+        print(f"  top_k={MAX_TOP_K + 1} rejected with 422")
+        return
+    raise SmokeFailure(
+        f"top_k={MAX_TOP_K + 1} was accepted; the pipeline cannot supply that many"
+    )
 
 
 def check_media(base: str, results: list[dict]) -> None:
@@ -283,6 +314,7 @@ def main() -> int:
 
     if results:
         for name, fn in (
+            ("top_k default and ceiling", lambda: check_top_k_default_and_ceiling(base)),
             ("media", lambda: check_media(base, results)),
             ("heatmaps", lambda: check_heatmaps_are_query_conditional(base, results)),
         ):

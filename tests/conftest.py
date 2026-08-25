@@ -40,10 +40,10 @@ class DummyEngine:
             total_ms=15,
         )
 
-    async def search_image(self, image):
+    async def search_image(self, image, top_k=None):
         return self._response()
 
-    async def search_text(self, query):
+    async def search_text(self, query, top_k=None):
         return self._response()
 
     def get_heatmap(self, image_id, query):

@@ -111,6 +111,16 @@ A second, query-agnostic map is available via multi-layer Attention Rollout
 
 Read `/api/metrics` while the server runs for live figures.
 
+The result count does not move these numbers. Stage 1 always retrieves
+`RETRIEVAL_TOP_K` candidates regardless of how many results are asked for, so
+returning 50 instead of 10 costs **+0.5 ms** — measured interleaved, 30 queries
+per condition, because a naive sequential run showed a spurious +18.7 ms that
+was entirely drift.
+
+Inside the container on this Windows/Docker host the same queries run at about
+77 ms rather than 40 ms. That gap is virtualisation overhead, not a regression:
+it is present at every result count.
+
 ## Retrieval accuracy
 
 Text-to-image retrieval over all 5 000 indexed images. One randomly chosen COCO caption
@@ -247,15 +257,21 @@ python scripts/smoke_deploy.py https://<owner>-<space>.hf.space
 | `GET /api/health` | liveness + index size |
 | `GET /api/stats` | index size, device, model names |
 | `GET /api/metrics` | rolling search and heatmap latencies |
-| `POST /api/search/text` | `{"query": "a dog", "top_k": 10}` |
-| `POST /api/search/image` | multipart upload |
-| `POST /api/search/image_url` | `{"url": "https://..."}` |
+| `POST /api/search/text` | `{"query": "a dog", "top_k": 24}` |
+| `POST /api/search/image` | multipart upload; `?top_k=` in the query string |
+| `POST /api/search/image_url` | `{"url": "https://...", "top_k": 24}` |
 | `GET /api/images/{id}/heatmap?query=...` | base64 JPEG overlay |
 
 Uploaded and fetched images are treated as **queries only** — they are never written
 into the index. An earlier version added every upload to ChromaDB, which meant any
 search could silently grow the corpus and invalidate accuracy measurements.
 `scripts/purge_stray_entries.py` removes entries left behind by that behaviour.
+
+`top_k` selects how many results come back, from 1 to 50, and defaults to
+`RERANK_TOP_K`. The ceiling is not arbitrary: stage 1 retrieves `RETRIEVAL_TOP_K`
+candidates and stage 2 can only order what it was given, so a larger request is
+rejected with a 422 rather than quietly returning fewer results than asked for.
+The UI exposes 10 / 24 / 50 next to the result count.
 
 `POST /api/search/image_url` makes the server fetch a URL you supply, so it resolves
 the host first and refuses private, loopback, link-local and metadata addresses, caps
@@ -273,7 +289,7 @@ budget the response is `429` with a `Retry-After` header. See Configuration.
 | `CLIP_RETRIEVAL_MODEL` | `ViT-B/32` | must match the model that built the index |
 | `CLIP_RERANK_MODEL` | `ViT-L/14` | only loaded if `images_vitl14` exists |
 | `RETRIEVAL_TOP_K` | 50 | candidates pulled from ChromaDB |
-| `RERANK_TOP_K` | 10 | results returned |
+| `RERANK_TOP_K` | 24 | results returned when a request omits `top_k` |
 | `SKIP_RERANK_ON_CPU` | False | skip stage 2 entirely on CPU |
 | `MAX_IMAGE_UPLOAD_MB` | 10 | rejected above this |
 | `HEATMAP_CACHE_MAX_FILES` | 500 | on-disk LRU |

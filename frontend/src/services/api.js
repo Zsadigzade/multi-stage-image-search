@@ -8,25 +8,36 @@ const client = axios.create({ baseURL: BASE })
 // Search
 // ------------------------------------------------------------------
 
-/** @param {string} query */
-export async function searchText(query) {
-  const { data } = await client.post('/search/text', { query, top_k: 10 })
+/**
+ * @param {string} query
+ * @param {number} [topK] - how many results to return; server default if omitted
+ */
+export async function searchText(query, topK) {
+  const { data } = await client.post('/search/text', { query, top_k: topK })
   return data
 }
 
-/** @param {File} file */
-export async function searchImage(file) {
+/**
+ * @param {File} file
+ * @param {number} [topK]
+ */
+export async function searchImage(file, topK) {
   const form = new FormData()
   form.append('file', file)
+  // top_k goes in the query string: the body is multipart form data.
   const { data } = await client.post('/search/image', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
+    params: topK ? { top_k: topK } : undefined,
   })
   return data
 }
 
-/** @param {string} url */
-export async function searchImageUrl(url) {
-  const { data } = await client.post('/search/image_url', { url })
+/**
+ * @param {string} url
+ * @param {number} [topK]
+ */
+export async function searchImageUrl(url, topK) {
+  const { data } = await client.post('/search/image_url', { url, top_k: topK })
   return data
 }
 

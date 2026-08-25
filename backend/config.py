@@ -19,7 +19,9 @@ class Settings(BaseSettings):
 
     # Search settings
     RETRIEVAL_TOP_K: int = 50       # Candidates from ChromaDB
-    RERANK_TOP_K: int = 10          # Final results after reranking
+    # Default results returned when a request does not ask for a specific count.
+    # Callers override it per request with top_k (see app.MAX_TOP_K for the cap).
+    RERANK_TOP_K: int = 24          # Final results after reranking
     RERANK_BATCH_SIZE: int = 8      # Lower = less RAM, 8 safe for CPU
 
     # ChromaDB collection holding 768-D ViT-L/14 image embeddings. When this

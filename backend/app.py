@@ -17,7 +17,7 @@ from typing import Annotated
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -108,9 +108,23 @@ _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 # ---------------------------------------------------------------------------
 
 
+# Upper bound on any result count a caller may ask for. Stage 1 retrieves
+# RETRIEVAL_TOP_K candidates and stage 2 can only order what it was given, so
+# promising more than that would be a promise the pipeline cannot keep.
+MAX_TOP_K = 50
+
+TopK = Field(
+    default=None,
+    ge=1,
+    le=MAX_TOP_K,
+    description=f"How many results to return (1-{MAX_TOP_K}). "
+                "Omit for the server default.",
+)
+
+
 class TextQuery(BaseModel):
     query: str
-    top_k: int = 10
+    top_k: int | None = TopK
 
 
 class SearchResultOut(BaseModel):
@@ -200,12 +214,13 @@ async def health():
 @app.post("/api/search/text", response_model=SearchResponseOut)
 async def search_text(body: TextQuery):
     eng = _require_engine()
-    resp = await eng.search_text(body.query)
+    resp = await eng.search_text(body.query, top_k=body.top_k)
     return _response_to_out(resp, body.query)
 
 
 class ImageURLQuery(BaseModel):
     url: str
+    top_k: int | None = TopK
 
 
 def _load_and_prepare_image_from_bytes(data: bytes):
@@ -232,9 +247,16 @@ def _load_and_prepare_image_from_bytes(data: bytes):
 
 
 @app.post("/api/search/image", response_model=SearchResponseOut)
-async def search_image(file: Annotated[UploadFile, File()]):
+async def search_image(
+    file: Annotated[UploadFile, File()],
+    top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
+):
     """
     Accept a multipart file upload and run image-based search.
+
+    `top_k` rides in the query string rather than the body, because the body is
+    multipart form data and mixing a JSON field into it would be worse than the
+    small inconsistency of reading it from the URL.
 
     The upload is a *query*, not a corpus addition: it is never written into the
     index. Indexing it would let any search silently mutate the benchmark set and
@@ -245,7 +267,7 @@ async def search_image(file: Annotated[UploadFile, File()]):
     data = await file.read()
     image = _load_and_prepare_image_from_bytes(data)
 
-    resp = await eng.search_image(image)
+    resp = await eng.search_image(image, top_k=top_k)
     return _response_to_out(resp, "image-query")
 
 
@@ -308,7 +330,7 @@ async def search_image_url(body: ImageURLQuery):
         raise HTTPException(413, "Image too large.")
 
     image = _load_and_prepare_image_from_bytes(data)
-    resp = await eng.search_image(image)
+    resp = await eng.search_image(image, top_k=body.top_k)
     return _response_to_out(resp, body.url)
 
 

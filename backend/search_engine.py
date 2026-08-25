@@ -151,12 +151,21 @@ class SearchEngine:
     # Public API
     # ------------------------------------------------------------------
 
-    async def search_text(self, query: str) -> SearchResponse:
-        """Full three-stage text search."""
+    async def search_text(self, query: str, top_k: int | None = None) -> SearchResponse:
+        """
+        Full three-stage text search.
+
+        `top_k` is how many results the caller wants back. It cannot exceed the
+        candidate pool stage 1 retrieves — stage 2 can only order what it was
+        given — so it is clamped to RETRIEVAL_TOP_K rather than silently
+        promising more than the pipeline can produce.
+        """
         import time
 
         if not query.strip():
             return SearchResponse()
+
+        top_k = self._effective_top_k(top_k)
 
         t_start = time.time()
 
@@ -171,7 +180,7 @@ class SearchEngine:
 
         # Stage 2 — Reranking
         t2 = time.time()
-        results = self._rerank_text(query, raw, query_emb)
+        results = self._rerank_text(query, raw, query_emb, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
         total_ms = (time.time() - t_start) * 1000
@@ -191,9 +200,13 @@ class SearchEngine:
             total_ms=round((time.time() - t_start) * 1000, 1),
         )
 
-    async def search_image(self, image: Image.Image) -> SearchResponse:
-        """Full three-stage image-similarity search."""
+    async def search_image(
+        self, image: Image.Image, top_k: int | None = None
+    ) -> SearchResponse:
+        """Full three-stage image-similarity search. See search_text re: top_k."""
         import time
+
+        top_k = self._effective_top_k(top_k)
 
         t_start = time.time()
 
@@ -206,7 +219,7 @@ class SearchEngine:
             return SearchResponse()
 
         t2 = time.time()
-        results = self._rerank_image(query_emb, raw)
+        results = self._rerank_image(query_emb, raw, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
         total_ms = (time.time() - t_start) * 1000
@@ -344,14 +357,28 @@ class SearchEngine:
             logger.warning(f"Could not open rerank collection: {exc}")
             return None
 
-    def _retrieval_order(self, raw: dict) -> list[SearchResult]:
+    @staticmethod
+    def _effective_top_k(top_k: int | None) -> int:
+        """
+        Resolve the requested result count against what stage 1 will retrieve.
+
+        Kept in one place because three call sites need the same answer and a
+        drift between them would show up as "the picker works for text search
+        but not for image search".
+        """
+        if top_k is None:
+            top_k = settings.RERANK_TOP_K
+        return max(1, min(int(top_k), settings.RETRIEVAL_TOP_K))
+
+    def _retrieval_order(self, raw: dict, top_k: int | None = None) -> list[SearchResult]:
         """Stage-1 order, used when stage 2 is disabled."""
+        top_k = self._effective_top_k(top_k)
         ids = raw["ids"][0]
         metas = raw["metadatas"][0]
         scores = [1.0 - d for d in raw["distances"][0]]
         return [
             self._build_result(i, m, s, s)
-            for i, m, s in list(zip(ids, metas, scores))[: settings.RERANK_TOP_K]
+            for i, m, s in list(zip(ids, metas, scores))[:top_k]
         ]
 
     def _chroma_query(self, embedding: np.ndarray, n: int) -> dict:
@@ -362,10 +389,15 @@ class SearchEngine:
         )
 
     def _rerank_text(
-        self, query: str, raw: dict, query_emb: np.ndarray | None = None
+        self,
+        query: str,
+        raw: dict,
+        query_emb: np.ndarray | None = None,
+        top_k: int | None = None,
     ) -> list[SearchResult]:
+        top_k = self._effective_top_k(top_k)
         if self.skip_rerank:
-            return self._retrieval_order(raw)
+            return self._retrieval_order(raw, top_k=top_k)
 
         ids = raw["ids"][0]
         metas = raw["metadatas"][0]
@@ -378,7 +410,7 @@ class SearchEngine:
             query=query,
             candidate_embeddings=embeddings,
             candidate_ids=ids,
-            top_k=settings.RERANK_TOP_K,
+            top_k=top_k,
             query_embedding=query_emb,
         )
 
@@ -392,9 +424,12 @@ class SearchEngine:
             for r in reranked
         ]
 
-    def _rerank_image(self, query_emb: np.ndarray, raw: dict) -> list[SearchResult]:
+    def _rerank_image(
+        self, query_emb: np.ndarray, raw: dict, top_k: int | None = None
+    ) -> list[SearchResult]:
+        top_k = self._effective_top_k(top_k)
         if self.skip_rerank:
-            return self._retrieval_order(raw)
+            return self._retrieval_order(raw, top_k=top_k)
 
         ids = raw["ids"][0]
         metas = raw["metadatas"][0]
@@ -406,7 +441,7 @@ class SearchEngine:
             query_image_embedding=query_emb,
             candidate_embeddings=embeddings,
             candidate_ids=ids,
-            top_k=settings.RERANK_TOP_K,
+            top_k=top_k,
         )
 
         score_map = {r["id"]: r["rerank_score"] for r in reranked}

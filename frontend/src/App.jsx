@@ -8,6 +8,10 @@ import HeatmapModal from './components/HeatmapModal'
 import { BarChart2 } from 'lucide-react'
 import clsx from 'clsx'
 
+// Offered result counts. Capped at 50 because stage 1 retrieves 50 candidates
+// and stage 2 can only order what it was given; the API rejects anything higher.
+const RESULT_COUNTS = [10, 24, 50]
+
 export default function App() {
   // --- Search state ---
   const [textQuery, setTextQuery] = useState('')
@@ -15,6 +19,7 @@ export default function App() {
   const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
   const [searchMode, setSearchMode] = useState('text')   // 'text' | 'image'
   const [triggered, setTriggered] = useState(false)
+  const [topK, setTopK] = useState(24)
 
   // --- Heatmap modal state ---
   const [heatmapTarget, setHeatmapTarget] = useState(null)
@@ -29,10 +34,10 @@ export default function App() {
 
   // --- Search query ---
   const searchQueryKey = searchMode === 'text'
-    ? ['search', 'text', textQuery]
+    ? ['search', 'text', textQuery, topK]
     : imageFile
-    ? ['search', 'image', imageFile?.name]
-    : ['search', 'image', imagePreviewUrl]
+    ? ['search', 'image', imageFile?.name, topK]
+    : ['search', 'image', imagePreviewUrl, topK]
 
   const {
     data: searchResults,
@@ -43,8 +48,10 @@ export default function App() {
     queryKey: searchQueryKey,
     queryFn: () =>
       searchMode === 'text'
-        ? searchText(textQuery)
-        : (imageFile ? searchImage(imageFile) : searchImageUrl(imagePreviewUrl)),
+        ? searchText(textQuery, topK)
+        : (imageFile
+            ? searchImage(imageFile, topK)
+            : searchImageUrl(imagePreviewUrl, topK)),
     enabled: triggered && (
       searchMode === 'text' ? textQuery.trim().length > 0 : imageFile != null
     ),
@@ -164,6 +171,26 @@ export default function App() {
             <span className="text-gray-400 font-semibold">
               total {searchResults.total_ms}ms
             </span>
+
+            {/* Result count. Lives with the counts rather than in the header:
+                it is a property of the results, and it only means anything
+                once there are some. Changing it is part of the query key, so
+                the refetch happens on its own. */}
+            <label className="ml-auto flex items-center gap-1.5 font-sans">
+              <span>show</span>
+              <select
+                value={topK}
+                onChange={(e) => setTopK(Number(e.target.value))}
+                className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5
+                           text-gray-300 font-mono focus:outline-none
+                           focus:border-gray-500 cursor-pointer"
+                aria-label="Number of results to show"
+              >
+                {RESULT_COUNTS.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
 

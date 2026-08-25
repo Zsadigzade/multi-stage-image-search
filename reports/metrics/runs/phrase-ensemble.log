@@ -1,0 +1,26 @@
+index: 5000 images, sha256 3b4ea1d567a37f2d
+phrase mode: 318 queries from eval/phrase_queries_v1.json
+template: ensemble
+
+CLIP ViT-B/32 on cpu
+  encoded 256/2226  encoded 512/2226  encoded 768/2226  encoded 1024/2226  encoded 1280/2226  encoded 1536/2226  encoded 1792/2226  encoded 2048/2226  encoded 2226/2226
+encoded 318 queries in 108.7s
+
+  100/318  200/318  300/318
+queried in 1.6s (5.0 ms/query)
+
+metric           stage 1   + stage 2
+------------------------------------
+p@5                33.9%       33.9%
+p@10               31.0%       31.0%
+hit@1              41.2%       41.2%
+
+stratum       n  mean |R|       p@5      p@10     hit@1
+-------------------------------------------------------
+head         15       483     72.0%     68.0%     66.7%
+pair        240        18     17.3%     14.5%     25.4%
+single       63       117     87.9%     85.2%     95.2%
+
+stage 2 changed the top 10 for 1/318 queries (0.3%)
+
+per-query scores written to reports/metrics/runs/phrase-ensemble.json

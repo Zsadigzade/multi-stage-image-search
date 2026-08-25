@@ -1,0 +1,25 @@
+index: 5000 images, sha256 3b4ea1d567a37f2d
+caption mode: 50 caption-image pairs (seed 42)
+template: off
+
+CLIP ViT-B/32 on cpu
+  encoded 50/50
+encoded 50 queries in 7.7s
+
+
+queried in 0.5s (9.3 ms/query)
+
+metric           stage 1   + stage 2
+------------------------------------
+recall@1           32.0%       32.0%
+recall@5           54.0%       54.0%
+recall@10          68.0%       68.0%
+recall@50          90.0%       90.0%
+mrr               0.4274      0.4274
+
+stage 2 changed the top 10 for 0/50 queries (0.0%)
+MRR is computed over a 50-candidate pool; misses score 0. recall@50 is the pool ceiling -- no reranking over this pool can exceed it.
+
+parity check: 50 queries through SearchEngine.search_text
+
+OK — top 10 identical on all 50 queries

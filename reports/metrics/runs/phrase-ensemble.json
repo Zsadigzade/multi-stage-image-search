@@ -1,0 +1,1937 @@
+{
+ "mode": "phrase",
+ "template": "ensemble",
+ "seed": 42,
+ "pool": 50,
+ "queries_file": "eval/phrase_queries_v1.json",
+ "n": 318,
+ "index_size": 5000,
+ "index_sha256": "3b4ea1d567a37f2d71549dd28f1783abf45270b84cffcee2acb008006fdf9d7f",
+ "clip_model": "ViT-B/32",
+ "device": "cpu",
+ "torch": "2.12.0+cpu",
+ "python": "3.13.0",
+ "encode_seconds": 108.7,
+ "query_seconds": 1.6,
+ "stage1_mean": {
+  "p@5": 0.3389937106918239,
+  "p@10": 0.310377358490566,
+  "hit@1": 0.4119496855345912
+ },
+ "stage2_mean": {
+  "p@5": 0.3389937106918239,
+  "p@10": 0.310377358490566,
+  "hit@1": 0.4119496855345912
+ },
+ "stage2_reordered_top10": 1,
+ "per_query": {
+  "single:airplane": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:apple": {
+   "stratum": "single",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "single:banana": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:baseball bat": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:baseball glove": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:bear": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:bed": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:bicycle": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:bird": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:boat": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:broccoli": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:bus": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:cake": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:carrot": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.7,
+   "hit@1": 1.0
+  },
+  "single:cat": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:couch": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:cow": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:dog": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:donut": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:elephant": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:fire hydrant": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:fork": {
+   "stratum": "single",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "single:frisbee": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:giraffe": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:horse": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "single:hot dog": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:keyboard": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:kite": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:knife": {
+   "stratum": "single",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "single:laptop": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:microwave": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "single:motorcycle": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:mouse": {
+   "stratum": "single",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "single:orange": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:oven": {
+   "stratum": "single",
+   "p@5": 0.6,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "single:parking meter": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "single:pizza": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:potted plant": {
+   "stratum": "single",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "single:refrigerator": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:remote": {
+   "stratum": "single",
+   "p@5": 0.6,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "single:sandwich": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:scissors": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:sheep": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:sink": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:skateboard": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:skis": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:snowboard": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "single:spoon": {
+   "stratum": "single",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "single:sports ball": {
+   "stratum": "single",
+   "p@5": 0.4,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "single:stop sign": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:suitcase": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "single:surfboard": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:teddy bear": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.9,
+   "hit@1": 0.0
+  },
+  "single:tennis racket": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:tie": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:toilet": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:toothbrush": {
+   "stratum": "single",
+   "p@5": 0.8,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "single:traffic light": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:train": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:umbrella": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:vase": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "single:wine glass": {
+   "stratum": "single",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "single:zebra": {
+   "stratum": "single",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "head:backpack": {
+   "stratum": "head",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "head:bench": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "head:book": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "head:bottle": {
+   "stratum": "head",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "head:bowl": {
+   "stratum": "head",
+   "p@5": 0.8,
+   "p@10": 0.7,
+   "hit@1": 1.0
+  },
+  "head:car": {
+   "stratum": "head",
+   "p@5": 0.6,
+   "p@10": 0.6,
+   "hit@1": 0.0
+  },
+  "head:cell phone": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 0.9,
+   "hit@1": 1.0
+  },
+  "head:chair": {
+   "stratum": "head",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "head:clock": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "head:cup": {
+   "stratum": "head",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 0.0
+  },
+  "head:dining table": {
+   "stratum": "head",
+   "p@5": 0.8,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "head:handbag": {
+   "stratum": "head",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "head:person": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 1.0,
+   "hit@1": 1.0
+  },
+  "head:truck": {
+   "stratum": "head",
+   "p@5": 1.0,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "head:tv": {
+   "stratum": "head",
+   "p@5": 0.8,
+   "p@10": 0.7,
+   "hit@1": 1.0
+  },
+  "pair:airplane+car": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:apple+banana": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:apple+bowl": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:apple+cup": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:apple+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:apple+oven": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:apple+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+boat": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:backpack+bottle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+car": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+chair": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:backpack+couch": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:backpack+skateboard": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+snowboard": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:backpack+suitcase": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:backpack+tennis racket": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:backpack+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:banana+chair": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:banana+cup": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:banana+knife": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:banana+person": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:banana+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:baseball bat+baseball glove": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:baseball bat+bench": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:baseball bat+car": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:bed+book": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:bed+bottle": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bed+chair": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:bed+cup": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:bed+dog": {
+   "stratum": "pair",
+   "p@5": 1.0,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "pair:bed+remote": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:bed+suitcase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bed+teddy bear": {
+   "stratum": "pair",
+   "p@5": 0.8,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:bench+bicycle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bench+boat": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:bench+bus": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bench+car": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bench+cat": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:bench+cup": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bench+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bench+handbag": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bench+laptop": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bench+motorcycle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bench+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:bench+tennis racket": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bench+train": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:bench+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bicycle+boat": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bicycle+bottle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bicycle+cell phone": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bicycle+dog": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:bicycle+suitcase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bicycle+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:bird+boat": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:bird+truck": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:boat+chair": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:boat+dog": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:boat+kite": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:boat+truck": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:boat+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:book+bottle": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:book+car": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:book+couch": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:book+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:book+microwave": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:book+mouse": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:book+vase": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:bottle+carrot": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bottle+handbag": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bottle+hot dog": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:bottle+microwave": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:bottle+mouse": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bottle+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bottle+remote": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bottle+sandwich": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bottle+teddy bear": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:bottle+toilet": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bottle+toothbrush": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bottle+truck": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bottle+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:bowl+cake": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bowl+cat": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:bowl+cell phone": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bowl+fork": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bowl+handbag": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bowl+laptop": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bowl+oven": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bowl+pizza": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bowl+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bowl+sandwich": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:bowl+tie": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:broccoli+carrot": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:broccoli+person": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:broccoli+sandwich": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bus+handbag": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:bus+motorcycle": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:bus+stop sign": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bus+tie": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:bus+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:bus+truck": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:cake+chair": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cake+cup": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:cake+donut": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:cake+tie": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:car+cell phone": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:car+chair": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:car+dog": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:car+fire hydrant": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 0.0
+  },
+  "pair:car+horse": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:car+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:car+stop sign": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:carrot+dining table": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:carrot+fork": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cat+cell phone": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cat+chair": {
+   "stratum": "pair",
+   "p@5": 1.0,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "pair:cat+couch": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:cat+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cat+laptop": {
+   "stratum": "pair",
+   "p@5": 1.0,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "pair:cat+remote": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:cat+sink": {
+   "stratum": "pair",
+   "p@5": 1.0,
+   "p@10": 0.8,
+   "hit@1": 1.0
+  },
+  "pair:cat+teddy bear": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:cell phone+clock": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cell phone+fork": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cell phone+handbag": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:cell phone+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cell phone+tie": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:cell phone+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:chair+clock": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+fork": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+handbag": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+hot dog": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:chair+orange": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:chair+sink": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+sports ball": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+suitcase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:chair+teddy bear": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:chair+train": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:clock+dining table": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:clock+laptop": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:clock+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:clock+remote": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:clock+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:couch+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:couch+suitcase": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:cow+horse": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cow+sheep": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:cup+hot dog": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:cup+keyboard": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:cup+motorcycle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cup+orange": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:cup+sink": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:cup+sports ball": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cup+toilet": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:cup+toothbrush": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:dining table+dog": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:dining table+donut": {
+   "stratum": "pair",
+   "p@5": 0.8,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:dining table+hot dog": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 0.0
+  },
+  "pair:dining table+laptop": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:dining table+motorcycle": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:dining table+mouse": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:dining table+oven": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:dining table+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:dining table+sink": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:dining table+tie": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:dog+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:dog+tv": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:donut+fork": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:donut+knife": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:donut+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:fire hydrant+handbag": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:fork+orange": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:fork+pizza": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:fork+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:fork+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:giraffe+zebra": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:handbag+hot dog": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:handbag+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:handbag+train": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:handbag+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:horse+truck": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.3,
+   "hit@1": 1.0
+  },
+  "pair:keyboard+person": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.4,
+   "hit@1": 0.0
+  },
+  "pair:keyboard+teddy bear": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 1.0
+  },
+  "pair:kite+surfboard": {
+   "stratum": "pair",
+   "p@5": 0.6,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:knife+microwave": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:knife+oven": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:knife+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:knife+tie": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:knife+tv": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:laptop+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:laptop+remote": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:laptop+tv": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:microwave+oven": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:microwave+person": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:microwave+sink": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:motorcycle+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:motorcycle+truck": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.4,
+   "hit@1": 1.0
+  },
+  "pair:mouse+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:mouse+remote": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:orange+person": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:orange+potted plant": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:orange+sink": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:orange+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:oven+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:person+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:person+sandwich": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:pizza+spoon": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:pizza+tv": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:pizza+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.8,
+   "p@10": 0.6,
+   "hit@1": 1.0
+  },
+  "pair:potted plant+refrigerator": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:potted plant+tv": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:potted plant+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:refrigerator+spoon": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:refrigerator+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:remote+tv": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:remote+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:remote+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:sandwich+spoon": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:sandwich+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.3,
+   "hit@1": 0.0
+  },
+  "pair:sink+spoon": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 0.0
+  },
+  "pair:sink+toothbrush": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.5,
+   "hit@1": 1.0
+  },
+  "pair:sink+tv": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:skis+snowboard": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:spoon+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:sports ball+truck": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:stop sign+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:suitcase+train": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:suitcase+tv": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:suitcase+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  },
+  "pair:surfboard+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:teddy bear+tv": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:tie+traffic light": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:tie+wine glass": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:toilet+vase": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:traffic light+train": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.0,
+   "hit@1": 0.0
+  },
+  "pair:traffic light+umbrella": {
+   "stratum": "pair",
+   "p@5": 0.0,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:train+truck": {
+   "stratum": "pair",
+   "p@5": 0.2,
+   "p@10": 0.1,
+   "hit@1": 0.0
+  },
+  "pair:tv+vase": {
+   "stratum": "pair",
+   "p@5": 0.4,
+   "p@10": 0.2,
+   "hit@1": 1.0
+  }
+ }
+}

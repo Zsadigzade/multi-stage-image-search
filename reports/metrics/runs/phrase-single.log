@@ -1,0 +1,26 @@
+index: 5000 images, sha256 3b4ea1d567a37f2d
+phrase mode: 318 queries from eval/phrase_queries_v1.json
+template: single
+
+CLIP ViT-B/32 on cpu
+  encoded 256/318  encoded 318/318
+encoded 318 queries in 17.3s
+
+  100/318  200/318  300/318
+queried in 1.6s (5.0 ms/query)
+
+metric           stage 1   + stage 2
+------------------------------------
+p@5                33.5%       33.5%
+p@10               30.7%       30.7%
+hit@1              41.8%       41.8%
+
+stratum       n  mean |R|       p@5      p@10     hit@1
+-------------------------------------------------------
+head         15       483     69.3%     63.3%     66.7%
+pair        240        18     17.5%     14.6%     26.7%
+single       63       117     85.7%     84.3%     93.7%
+
+stage 2 changed the top 10 for 0/318 queries (0.0%)
+
+per-query scores written to reports/metrics/runs/phrase-single.json

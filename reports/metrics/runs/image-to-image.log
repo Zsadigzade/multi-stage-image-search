@@ -1,0 +1,14 @@
+index: 5000 images, sha256 3b4ea1d567a37f2d
+head categories excluded from relevance: backpack, bench, book, bottle, bowl, car, cell phone, chair, clock, cup, dining table, handbag, person, truck, tv
+eligible query images: 4634/5000
+
+queries: 500 (seed 42), K = 10, pool = 50
+condition                   P@10
+--------------------------------
+image search               72.2%
+random ranking              3.9%
+ratio                      18.3x
+
+relevance = shares at least one non-head COCO category with the query image.
+This ground truth is derived, not authored: it is weaker evidence than the
+text benchmarks, and the random control is what makes the number readable.

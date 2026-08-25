@@ -266,7 +266,7 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
             print(f"  engine   : {theirs}")
         return 1
 
-    print(f"OK — top 10 identical on all {n} queries")
+    print(f"OK -- top 10 identical on all {n} queries")
     return 0
 
 
@@ -280,6 +280,47 @@ def query_pool(collection, embedding, pool):
         n_results=pool,
         include=["embeddings"],
     )
+
+
+def load_rerank_space(client, device, texts, template):
+    """
+    Open the ViT-L/14 collection and encode every query in its 768-D space.
+
+    Stage 1 still retrieves in ViT-B/32 — the pool is unchanged — so this measures
+    exactly what the served path would do: reorder the same 50 candidates using a
+    stronger model, bounded above by the pool ceiling recall@50.
+    """
+    name = settings.RERANK_COLLECTION_NAME
+    if name not in {c.name for c in client.list_collections()}:
+        raise SystemExit(
+            f"collection {name!r} does not exist.\n"
+            "Build it with notebooks/03_colab_index_vitl14.ipynb, then import it "
+            "with scripts/import_vitl14.py"
+        )
+    collection = client.get_collection(name)
+    print(f"rerank space: {name}, {collection.count()} embeddings")
+
+    stored = collection.get(include=["embeddings"])
+    vectors = np.asarray(stored["embeddings"], dtype=np.float32)
+    vectors /= np.linalg.norm(vectors, axis=1, keepdims=True) + 1e-8
+    by_id = dict(zip(stored["ids"], vectors, strict=True))
+
+    print(f"loading CLIP {settings.CLIP_RERANK_MODEL} for the query side ...")
+    model, _ = clip.load(settings.CLIP_RERANK_MODEL, device=device)
+    model.eval()
+
+    t0 = time.time()
+    query_embeddings = encode_queries(model, device, texts, template)
+    print(f"encoded {len(texts)} queries in ViT-L/14 space in {time.time() - t0:.1f}s\n")
+
+    return {"by_id": by_id, "queries": query_embeddings}
+
+
+def rescore_vitl14(rerank, ids, i):
+    """Reorder one candidate pool by ViT-L/14 similarity."""
+    vectors = np.stack([rerank["by_id"][candidate] for candidate in ids])
+    scores = vectors @ rerank["queries"][i]
+    return [ids[j] for j in np.argsort(-scores)]
 
 
 def rescore(raw, embedding=None):
@@ -307,6 +348,10 @@ def main() -> int:
         help="also run N queries through SearchEngine and compare top 10",
     )
     parser.add_argument("--pool", type=int, default=CANDIDATE_POOL)
+    parser.add_argument(
+        "--rerank", default="none", choices=["none", "vit-l14"],
+        help="stage 2 to measure; vit-l14 needs the images_vitl14 collection",
+    )
     args = parser.parse_args()
 
     client = chromadb.PersistentClient(path=settings.DB_PATH)
@@ -341,6 +386,12 @@ def main() -> int:
     encode_s = time.time() - t0
     print(f"encoded {len(queries)} queries in {encode_s:.1f}s\n")
 
+    rerank = None
+    if args.rerank == "vit-l14":
+        rerank = load_rerank_space(
+            client, device, [q["text"] for q in queries], args.template
+        )
+
     stage1_rows, stage2_rows = [], []
     per_query = {}
     rows_by_stratum = defaultdict(list)
@@ -348,10 +399,16 @@ def main() -> int:
     reordered = 0
     t0 = time.time()
 
+    rerank_ms = []
     for i, query in enumerate(queries):
         raw = query_pool(collection, embeddings[i], args.pool)
         ids = raw["ids"][0]
-        rescored = rescore(raw, embeddings[i])
+        if rerank is None:
+            rescored = rescore(raw, embeddings[i])
+        else:
+            t_rerank = time.time()
+            rescored = rescore_vitl14(rerank, ids, i)
+            rerank_ms.append((time.time() - t_rerank) * 1000)
 
         s1 = scorer(ids, query["relevant"])
         s2 = scorer(rescored, query["relevant"])
@@ -370,7 +427,8 @@ def main() -> int:
     print(f"\nqueried in {elapsed:.1f}s ({elapsed / len(queries) * 1000:.1f} ms/query)\n")
 
     stage1, stage2 = summarise(stage1_rows), summarise(stage2_rows)
-    print_table(metric_keys, stage1, stage2)
+    label = "+ vit-l14" if rerank else "+ stage 2"
+    print_table(metric_keys, stage1, stage2, label=label)
 
     if args.queries:
         print()
@@ -387,10 +445,20 @@ def main() -> int:
             "can exceed it."
         )
 
+    if rerank_ms:
+        rerank_ms.sort()
+        print(
+            f"vit-l14 rerank cost: {statistics.mean(rerank_ms):.1f} ms/query mean, "
+            f"{rerank_ms[len(rerank_ms) // 2]:.1f} ms median, "
+            f"{rerank_ms[int(len(rerank_ms) * 0.95)]:.1f} ms p95 "
+            "(excludes the one-off query encode)"
+        )
+
     if args.save_scores:
         payload = {
             "mode": "phrase" if args.queries else "caption",
             "template": args.template,
+            "rerank": args.rerank,
             "seed": args.seed,
             "pool": args.pool,
             "queries_file": args.queries,

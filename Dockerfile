@@ -41,8 +41,14 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # CPU wheels, explicitly. The default index resolves torch to the CUDA build:
 # several GB of libraries for a container that has no GPU.
+#
+# Pinned because the image is a deployment artifact: an unpinned rebuild months
+# from now silently ships a different inference stack than the one the accuracy
+# numbers in README.md were measured on. These are the versions the smoke test
+# passed against.
 RUN pip install --upgrade pip \
- && pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+ && pip install torch==2.13.0 torchvision==0.28.0 \
+      --index-url https://download.pytorch.org/whl/cpu
 
 COPY backend/requirements.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt

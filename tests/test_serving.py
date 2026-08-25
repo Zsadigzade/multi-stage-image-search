@@ -90,6 +90,38 @@ def test_thumbnail_url_falls_back_to_full_image(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
+# Media mounts
+# ---------------------------------------------------------------------------
+
+
+def test_missing_media_directory_does_not_raise(tmp_path, caplog):
+    """
+    StaticFiles validates its directory in the constructor and raises
+    RuntimeError. Mounting unconditionally therefore turns a media folder that
+    could not be created — a read-only filesystem, say — into a backend that
+    refuses to start at import time.
+    """
+    missing = str(tmp_path / "nope")
+
+    with caplog.at_level("WARNING"):
+        appmod._mount_media("/media/probe-missing", missing, "probe_missing")
+
+    assert not [r for r in appmod.app.routes if getattr(r, "name", None) == "probe_missing"]
+    assert any("does not exist" in rec.message for rec in caplog.records)
+
+
+def test_existing_media_directory_is_mounted(tmp_path):
+    present = tmp_path / "present"
+    present.mkdir()
+
+    appmod._mount_media("/media/probe-present", str(present), "probe_present")
+
+    mounted = [r for r in appmod.app.routes if getattr(r, "name", None) == "probe_present"]
+    assert len(mounted) == 1
+    appmod.app.routes.remove(mounted[0])
+
+
+# ---------------------------------------------------------------------------
 # SPA mount
 # ---------------------------------------------------------------------------
 

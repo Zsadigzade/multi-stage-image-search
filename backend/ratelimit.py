@@ -121,7 +121,7 @@ def classify_path(path: str) -> str | None:
     return "search"
 
 
-def client_key(request, trust_forwarded_for: bool) -> str:
+def client_key(request, trust_forwarded_for: bool, trusted_hops: int = 1) -> str:
     """
     Identify the caller.
 
@@ -129,13 +129,25 @@ def client_key(request, trust_forwarded_for: bool) -> str:
     the forwarded header is the only thing that distinguishes clients — but that
     header is caller-controlled and trivially spoofed when there is no proxy in
     front. Hence the explicit flag rather than "use it if present".
+
+    Read from the *right*, not the left. Proxies append, so the header arrives as
+    `spoofed…, real-client, proxy1, …, proxyN-1` — the leftmost entry is whatever
+    the caller invented, and using it hands out a fresh bucket per request, which
+    defeats the limiter completely and evicts honest clients from the LRU while
+    doing it. Entry `-trusted_hops` is the address the innermost trusted proxy
+    actually observed, so `trusted_hops` must equal the number of proxies in
+    front of this process.
     """
     if trust_forwarded_for:
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            first = forwarded.split(",")[0].strip()
-            if first:
-                return first
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                hops = max(1, trusted_hops)
+                # Fewer entries than expected hops means the chain is shorter
+                # than configured; the leftmost is then the best available and
+                # no more spoofable than the peer already is.
+                return parts[-hops] if len(parts) >= hops else parts[0]
     client = getattr(request, "client", None)
     host = getattr(client, "host", None) if client else None
     return host or "unknown"
@@ -152,6 +164,7 @@ class _Policy:
     def __init__(self):
         self.enabled = True
         self.trust_forwarded_for = False
+        self.trusted_hops = 1
         self.search: TokenBucketLimiter | None = None
         self.heavy: TokenBucketLimiter | None = None
         self.configure()
@@ -164,15 +177,16 @@ class _Policy:
         heavy_burst: int | None = None,
         enabled: bool | None = None,
         trust_forwarded_for: bool | None = None,
+        trusted_hops: int | None = None,
     ) -> None:
         if search_per_min is None:
             search_per_min = getattr(self, "_search_per_min", 60)
         if heavy_per_min is None:
-            heavy_per_min = getattr(self, "_heavy_per_min", 12)
+            heavy_per_min = getattr(self, "_heavy_per_min", 30)
         if search_burst is None:
             search_burst = getattr(self, "_search_burst", 20)
         if heavy_burst is None:
-            heavy_burst = getattr(self, "_heavy_burst", 5)
+            heavy_burst = getattr(self, "_heavy_burst", 10)
 
         self._search_per_min = search_per_min
         self._heavy_per_min = heavy_per_min
@@ -183,6 +197,8 @@ class _Policy:
             self.enabled = enabled
         if trust_forwarded_for is not None:
             self.trust_forwarded_for = trust_forwarded_for
+        if trusted_hops is not None:
+            self.trusted_hops = trusted_hops
 
         self.search = TokenBucketLimiter(search_burst, search_per_min / 60.0)
         self.heavy = TokenBucketLimiter(heavy_burst, heavy_per_min / 60.0)
@@ -203,8 +219,9 @@ def reset() -> None:
     """Restore shipped defaults and drop every bucket. Used by tests."""
     policy.enabled = True
     policy.trust_forwarded_for = False
+    policy.trusted_hops = 1
     policy.configure(
-        search_per_min=60, heavy_per_min=12, search_burst=20, heavy_burst=5
+        search_per_min=60, heavy_per_min=30, search_burst=20, heavy_burst=10
     )
 
 
@@ -216,6 +233,7 @@ def configure_from_settings(settings) -> None:
         heavy_burst=settings.RATE_LIMIT_HEAVY_BURST,
         enabled=settings.RATE_LIMIT_ENABLED,
         trust_forwarded_for=settings.TRUST_FORWARDED_FOR,
+        trusted_hops=settings.TRUSTED_PROXY_HOPS,
     )
 
 
@@ -233,7 +251,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if kind is None:
             return await call_next(request)
 
-        key = client_key(request, policy.trust_forwarded_for)
+        key = client_key(request, policy.trust_forwarded_for, policy.trusted_hops)
         limiter = policy.limiter_for(kind)
 
         if not limiter.allow(key):

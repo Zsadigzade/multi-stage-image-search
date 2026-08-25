@@ -208,15 +208,23 @@ proxy in front the header is whatever the caller claims.
 
 One-time setup:
 
-1. Create a **Docker** Space and clone it.
-2. Commit the index into the Space with git-lfs — it is gitignored here and never
-   travels through CI:
+1. Create a **Docker** Space and clone it next to this repo.
+2. Commit the index into the Space with git-lfs. It is gitignored here and never
+   travels through CI, so this is a one-time manual push — run it from the Space
+   clone, not from this repo:
    ```bash
+   cd <space-clone>
    git lfs install
    git lfs track "data/thumbnails/**" "data/chroma_db/**"
-   cp -r data/chroma_db data/thumbnails <space-clone>/data/
-   git add .gitattributes data && git commit -m "Add COCO val2017 index" && git push
+   mkdir -p data
+   cp -r <this-repo>/data/chroma_db <this-repo>/data/thumbnails data/
+   git add .gitattributes data
+   git commit -m "Add COCO val2017 index"
+   git push
    ```
+   Check `git lfs ls-files | wc -l` afterwards — it should report about 5 000
+   files. A count of zero means the tracking rules were added after the files
+   were staged, and the index has just been committed as plain text.
 3. In the GitHub repo, add a write-scoped Hugging Face token as the `HF_TOKEN`
    secret and the Space id (`owner/name`) as the `HF_SPACE` variable.
 
@@ -272,8 +280,9 @@ budget the response is `429` with a `Retry-After` header. See Configuration.
 | `FRONTEND_DIST` | `frontend/dist` | if it holds an `index.html`, the SPA is served at `/` |
 | `RATE_LIMIT_ENABLED` | True | per-IP token buckets, see below |
 | `RATE_LIMIT_SEARCH_PER_MIN` | 60 | text search, stats, metrics |
-| `RATE_LIMIT_HEAVY_PER_MIN` | 12 | heatmaps, uploads, URL fetches |
+| `RATE_LIMIT_HEAVY_PER_MIN` | 30 | heatmaps, uploads, URL fetches |
 | `TRUST_FORWARDED_FOR` | False | set True **only** behind a proxy that rewrites the header |
+| `TRUSTED_PROXY_HOPS` | 1 | how many proxies sit in front; `X-Forwarded-For` is read from the right by this many |
 
 ### Rate limiting
 
@@ -288,6 +297,16 @@ deployment and wrong for anything horizontally scaled. `TRUST_FORWARDED_FOR`
 exists because behind a proxy every request shares one socket peer and the
 forwarded header is the only thing separating clients — while with no proxy that
 same header is caller-controlled and would defeat the limiter entirely.
+
+When it is trusted, the header is read **from the right**, `TRUSTED_PROXY_HOPS`
+entries in. Proxies append, so the leftmost entry is whatever the caller put
+there; keying buckets on it hands every request a fresh budget and turns the
+limiter off while appearing to work. Set the hop count to the number of proxies
+actually in front of the process.
+
+One honest limitation: clients behind a shared NAT are one key. On a public demo
+that is the right trade — the alternative is no bound at all — but it means a
+lecture hall on one network shares a budget.
 
 ## Tests
 

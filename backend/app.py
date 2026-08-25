@@ -83,13 +83,24 @@ app.add_middleware(
 ratelimit.configure_from_settings(settings)
 app.add_middleware(ratelimit.RateLimitMiddleware)
 
-# Serve full-resolution images and thumbnails under /media
-app.mount("/media/images", StaticFiles(directory=settings.IMAGES_DIR), name="images")
-app.mount(
-    "/media/thumbnails",
-    StaticFiles(directory=settings.THUMBNAILS_DIR),
-    name="thumbnails",
-)
+# Serve full-resolution images and thumbnails under /media.
+#
+# Mounted only where the directory exists: StaticFiles validates its directory in
+# the constructor and raises RuntimeError, so on a read-only filesystem — where
+# config.py could not create the directory — an unconditional mount turns a
+# missing media folder into a process that refuses to start.
+def _mount_media(url_path: str, directory: str, name: str) -> None:
+    if os.path.isdir(directory):
+        app.mount(url_path, StaticFiles(directory=directory), name=name)
+    else:
+        logger.warning(
+            f"{directory} does not exist — {url_path} will 404. "
+            "Image URLs for that set will not resolve."
+        )
+
+
+_mount_media("/media/images", settings.IMAGES_DIR, "images")
+_mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 
 
 # ---------------------------------------------------------------------------

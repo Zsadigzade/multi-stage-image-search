@@ -125,8 +125,66 @@ def test_client_key_uses_socket_peer_when_forwarded_not_trusted():
 
 def test_client_key_uses_forwarded_for_when_trusted():
     """Behind a proxy every request has the same peer, so XFF must win there."""
-    req = FakeRequest({"x-forwarded-for": "9.9.9.9, 10.0.0.1"})
+    req = FakeRequest({"x-forwarded-for": "9.9.9.9"})
     assert ratelimit.client_key(req, trust_forwarded_for=True) == "9.9.9.9"
+
+
+def test_client_key_reads_forwarded_for_from_the_right():
+    """
+    Proxies append rather than replace, so the header arrives as
+    `<whatever the caller sent>, <the address the proxy actually saw>`. Only the
+    rightmost entries were written by infrastructure in front of us.
+    """
+    req = FakeRequest({"x-forwarded-for": "9.9.9.9, 203.0.113.7"})
+    assert ratelimit.client_key(req, trust_forwarded_for=True, trusted_hops=1) == "203.0.113.7"
+
+
+def test_client_key_honours_a_deeper_proxy_chain():
+    req = FakeRequest({"x-forwarded-for": "1.1.1.1, 203.0.113.7, 10.0.0.5"})
+    assert ratelimit.client_key(req, trust_forwarded_for=True, trusted_hops=2) == "203.0.113.7"
+
+
+def test_spoofed_forwarded_for_cannot_mint_a_fresh_bucket():
+    """
+    The whole point. If the leftmost entry were used, a caller sending a random
+    X-Forwarded-For per request would get a brand-new bucket every time and the
+    limiter would be decorative — while also evicting honest clients from the LRU.
+    """
+    keys = {
+        ratelimit.client_key(
+            FakeRequest({"x-forwarded-for": f"10.0.0.{i}, 203.0.113.7"}),
+            trust_forwarded_for=True,
+            trusted_hops=1,
+        )
+        for i in range(50)
+    }
+    assert keys == {"203.0.113.7"}
+
+
+def test_client_key_tolerates_a_shorter_chain_than_configured():
+    """A misconfigured hop count must not crash or index past the front."""
+    req = FakeRequest({"x-forwarded-for": "203.0.113.7"})
+    assert ratelimit.client_key(req, trust_forwarded_for=True, trusted_hops=3) == "203.0.113.7"
+
+
+def test_spoofing_is_blocked_end_to_end(client):
+    """Through the real middleware, with the proxy-trusting config a Space uses."""
+    ratelimit.configure(
+        search_per_min=600, heavy_per_min=60, heavy_burst=2,
+        trust_forwarded_for=True, trusted_hops=1,
+    )
+
+    codes = [
+        client.get(
+            "/api/images/dummy/heatmap",
+            params={"query": "q"},
+            headers={"X-Forwarded-For": f"10.9.9.{i}, 203.0.113.7"},
+        ).status_code
+        for i in range(6)
+    ]
+
+    assert codes.count(200) == 2, "a rotating X-Forwarded-For minted new buckets"
+    assert codes[-1] == 429
 
 
 def test_client_key_falls_back_when_forwarded_header_absent():

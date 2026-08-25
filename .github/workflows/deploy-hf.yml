@@ -14,7 +14,11 @@
 name: Deploy to Hugging Face Space
 
 on:
-  push:
+  # Gated on CI rather than on push: a deploy that fires alongside the test run
+  # can publish a red commit to a public URL before anyone sees the failure.
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -26,13 +30,18 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Check deployment is configured
+      - name: Check CI passed and deployment is configured
         id: gate
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE }}
+          CI_RESULT: ${{ github.event.workflow_run.conclusion }}
+          EVENT: ${{ github.event_name }}
         run: |
-          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
+          if [ "$EVENT" = "workflow_run" ] && [ "$CI_RESULT" != "success" ]; then
+            echo "::notice::CI concluded '$CI_RESULT' — not deploying."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
             echo "::notice::HF_TOKEN secret or HF_SPACE variable not set — skipping deploy."
             echo "configured=false" >> "$GITHUB_OUTPUT"
           else
@@ -44,6 +53,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           path: source
+          # The commit CI actually verified, not wherever main has moved since.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Clone the Space
         if: steps.gate.outputs.configured == 'true'
@@ -61,11 +72,18 @@ jobs:
         if: steps.gate.outputs.configured == 'true'
         run: |
           set -euo pipefail
-          # --delete removes files deleted upstream, but data/ and .git/ are
-          # excluded: data/ exists only on the Space side and deleting it would
-          # produce a Space that builds cleanly and serves an empty index.
+          # --delete removes files deleted upstream. Everything excluded here
+          # exists only on the Space side and would otherwise be deleted:
+          #   data/           the index itself
+          #   .gitattributes  the git-lfs tracking rules for that index. This
+          #                   repo has no .gitattributes, so without the
+          #                   exclusion every deploy deletes it — after which
+          #                   lfs stops smudging, the .bin files are committed
+          #                   as ~130-byte pointer text, and the Space builds
+          #                   perfectly and serves an empty index.
           rsync -a --delete \
             --exclude '.git/' \
+            --exclude '.gitattributes' \
             --exclude 'data/' \
             source/ space/
 
@@ -99,6 +117,14 @@ jobs:
         run: |
           set -euo pipefail
           cd space
+          # Belt and braces on the rsync exclusion: never push a tree whose LFS
+          # rules have gone missing, because that failure is silent — the build
+          # goes green and the index comes back empty.
+          if [ ! -f .gitattributes ]; then
+            echo "::error::.gitattributes missing from the Space tree — refusing to push."
+            echo "Pushing now would commit the index as LFS pointer files."
+            exit 1
+          fi
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A

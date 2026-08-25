@@ -51,11 +51,19 @@ class Settings(BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_SEARCH_PER_MIN: int = 60
     RATE_LIMIT_SEARCH_BURST: int = 20
-    RATE_LIMIT_HEAVY_PER_MIN: int = 12
-    RATE_LIMIT_HEAVY_BURST: int = 5
+    # 30/min sustained with a burst of 10: a results page shows 10 images, and a
+    # visitor who opens most of their heatmaps is behaving normally, not abusing
+    # anything. 30 heatmaps is about 10 s of CPU per minute per client, which is
+    # still a bound worth having.
+    RATE_LIMIT_HEAVY_PER_MIN: int = 30
+    RATE_LIMIT_HEAVY_BURST: int = 10
     # Only enable behind a reverse proxy that overwrites X-Forwarded-For. With
     # no proxy in front, the header is caller-controlled and defeats the limiter.
     TRUST_FORWARDED_FOR: bool = False
+    # How many proxies sit in front of this process. X-Forwarded-For is read from
+    # the right by this many hops, because everything to the left of the innermost
+    # trusted proxy is caller-supplied and therefore forgeable.
+    TRUSTED_PROXY_HOPS: int = 1
 
     # Image serving
     THUMBNAIL_SIZE: tuple[int, int] = (256, 256)

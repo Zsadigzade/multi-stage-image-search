@@ -5,12 +5,15 @@
 git+https://github.com/openai/CLIP.git
 
 # Vector DB
-chromadb>=0.5.3
+# Upper-bounded on purpose: the on-disk index is baked into the deployed image,
+# and a chromadb major bump can change the store format, producing a container
+# that builds cleanly and then cannot open its own data. Verified against 1.5.9.
+chromadb>=1.5.5,<2
 
 # Image processing
-Pillow>=10.0.0
-numpy>=1.24.0
-opencv-python>=4.8.0
+Pillow>=10.0.0,<13
+numpy>=1.24.0,<3
+opencv-python>=4.8.0,<6
 
 # Backend
 fastapi>=0.104.0

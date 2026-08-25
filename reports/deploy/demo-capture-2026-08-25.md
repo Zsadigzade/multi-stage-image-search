@@ -18,8 +18,14 @@ it never touches the project venv or triggers a CLIP download).
    a row. This is the evidence behind "stage 2 is a correctness pass".
 2. **Heatmaps differ by query on both tested images**, by sha256 of the returned
    base64 — not by looking at them (standing rule 2).
-3. **Latency here is the containerised figure**, 216–843 ms, not the 39.6 ms
-   host-process figure in README. First query is cold at 1 206 ms.
+3. **Do not quote the latency here as a deployment figure.** These 216–843 ms
+   readings were taken while Part 1 was generating `eval/phrase_queries_v1.json`
+   and Part 2 was working in the same tree, on a 4-core laptop. CLIP text
+   encoding is CPU-bound, so a concurrent CLIP workload lands straight on the
+   measurement. They are a worst-case bound under load, not a comparison against
+   README's 39.6 ms host figure or its ~77 ms in-container figure, both taken on
+   an idle machine. Standing rule 3. The first query is additionally cold at
+   1 206 ms.
 
 ---
 

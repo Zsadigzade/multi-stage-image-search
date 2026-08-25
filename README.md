@@ -197,6 +197,11 @@ configuration and no second service. The 5 000-image index (82 MB) and the CLIP
 weights (338 MB) are both baked into the image, so a cold start reads local files
 rather than waiting on a CDN.
 
+Proof that the built image actually works, rather than merely builds:
+[reports/deploy/smoke-2026-08-25.md](reports/deploy/smoke-2026-08-25.md). The
+build fails if the index arrives as git-lfs pointer files, which would otherwise
+produce a green build serving an empty index.
+
 ```powershell
 docker compose up --build                          # build and run locally on :8000
 python scripts/smoke_deploy.py http://localhost:8000
@@ -355,7 +360,7 @@ frontend/src/             React 18 + Vite + Tailwind + TanStack Query
 notebooks/                Colab indexing and evaluation
 scripts/                  indexing, index maintenance, evaluation, figures, smoke test
 tests/                    fast unit tests + slow model-backed tests
-reports/                  March 2026 stage-1 snapshot (historical)
+reports/                  supervisor reports, deploy evidence, measurement records
 Dockerfile                three stages: npm build, pip venv, slim runtime
 docker-compose.yml        the same image, locally, on :8000
 ```

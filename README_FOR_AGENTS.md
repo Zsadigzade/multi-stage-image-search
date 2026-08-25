@@ -1,137 +1,217 @@
 # Project Overview — Multi-Stage Image Search
 
-This README is written for an incoming AI agent (or developer) who will work on the project. It explains the repository layout, how to run and test the system locally, how the heatmap feature works (current implementation and fallbacks), known issues, and suggested next tasks.
+Written for an incoming agent or developer. It covers the repository layout, how
+to run and test the system, how the heatmap works, and the traps that have
+already caused silent failures here.
 
-**Purpose:**
-- Provide clear, actionable context so an agent can start making changes, write tests, or extend functionality without manual handover.
+[README.md](README.md) is the user-facing document — architecture, measured
+accuracy, deployment, configuration. This file is the working context that does
+not belong there.
 
 **Assumptions:**
-- You have access to this workspace on a machine with Python 3.10+ and Node.js installed.
-- Large ML models (CLIP) are downloaded/installed when starting the backend; a CPU-only config is supported but slower.
+
+- Python 3.10+ and Node.js on the machine.
+- CLIP weights download on first backend start. CPU-only works and is what every
+  number in this repo was measured on.
 
 ---
 
-**Quick Start**
-- From repository root, recommended flow:
+## Quick start
 
 ```powershell
-# create backend venv and install deps (start.ps1 will do this automatically)
+# creates the backend venv, installs deps, starts backend + frontend
 .\start.ps1
 ```
 
-- After `start.ps1` completes, open frontend at: `http://localhost:5173`
-- Example quick checks:
-  - Health: `GET http://localhost:8000/api/health`
-  - Stats: `GET http://localhost:8000/api/stats`
-  - Text search (example): `POST http://localhost:8000/api/search/text` with JSON `{ "query": "cat", "top_k": 10 }`
-  - Image upload search: `POST http://localhost:8000/api/search/image` (multipart `file`)
-  - Image URL search: `POST http://localhost:8000/api/search/image_url` with JSON `{ "url": "https://.../photo.jpg" }`
-  - Heatmap: `GET http://localhost:8000/api/images/{image_id}/heatmap?query=cat`
+Frontend at `http://localhost:5173`, backend at `http://localhost:8000`.
+
+Quick checks:
+
+- Health: `GET http://localhost:8000/api/health`
+- Stats: `GET http://localhost:8000/api/stats`
+- Text search: `POST http://localhost:8000/api/search/text` with `{ "query": "cat", "top_k": 10 }`
+- Image upload search: `POST http://localhost:8000/api/search/image` (multipart `file`)
+- Image URL search: `POST http://localhost:8000/api/search/image_url` with `{ "url": "https://.../photo.jpg" }`
+- Heatmap: `GET http://localhost:8000/api/images/{image_id}/heatmap?query=cat`
+
+Or run the built container, which is what actually deploys:
+
+```powershell
+docker compose up --build      # http://localhost:8000
+```
 
 ---
 
-**Repository Layout (high level)**
-- **backend/** — FastAPI server, search pipeline, CLIP wrappers, attention visualization, data access.
-  - `backend/app.py` — FastAPI entrypoint and API routes.
-    - `backend/app.py` — FastAPI entrypoint and API routes. Now supports image-first flow: upload (`/api/search/image`) and image URL (`/api/search/image_url`). Uploaded images are persisted to `data/images/` and indexed automatically.
-  - `backend/search_engine.py` — Orchestrates retrieval, reranking, heatmap generation.
-  - `backend/models/clip_encoder.py` — CLIP wrapper; contains `get_image_attention()` and `get_query_conditional_attention()`.
-  - `backend/models/attention_viz.py` — Heatmap rendering and robustness logic.
-    - `backend/models/attention_viz.py` — Heatmap rendering and robustness logic. Heatmaps are cached on-disk under `data/heatmap_cache/` to speed repeated requests.
+## Repository layout
+
+- **backend/** — FastAPI server, search pipeline, CLIP wrappers, attention
+  visualisation, data access.
+  - `backend/app.py` — FastAPI entrypoint and routes, including the image-first
+    flows: upload (`/api/search/image`) and image URL (`/api/search/image_url`).
+  - `backend/search_engine.py` — orchestrates retrieval, re-scoring, heatmaps.
+  - `backend/models/clip_encoder.py` — CLIP wrapper; holds `get_image_attention()`
+    and `get_query_conditional_attention()`.
+  - `backend/models/cross_encoder.py` — stage 2 scorer.
+  - `backend/models/attention_viz.py` — heatmap rendering, on-disk cache under
+    `data/heatmap_cache/`, and the patch-grid robustness logic.
+  - `backend/ratelimit.py` — per-IP token bucket.
+  - `backend/config.py` — pydantic-settings, reads `.env`.
   - `backend/requirements.txt` — Python dependencies.
-  - `backend/.env` — runtime configuration (created from `.env.example`).
 
 - **frontend/** — React + Vite UI.
-  - `frontend/src/App.jsx` — Main app logic and search flows.
-  - `frontend/src/components/HeatmapModal.jsx` — Modal that requests heatmaps and displays overlay.
-  - `frontend/src/components/ResultsGrid.jsx` / `ImageCard.jsx` — Search results UI.
-  - `frontend/src/services/api.js` — Axios client for backend endpoints.
+  - `frontend/src/App.jsx` — main app logic and search flows.
+  - `frontend/src/components/HeatmapModal.jsx` — requests and displays overlays.
+  - `frontend/src/components/ResultsGrid.jsx` / `ImageCard.jsx` — results UI.
+  - `frontend/src/services/api.js` — Axios client.
 
-- **data/** — Datastore and assets.
-  - `data/chroma_db/` — ChromaDB persistent client files (indexed embeddings/metadata).
-  - `data/thumbnails/` — JPEG thumbnails used by frontend.
-  - `data/images/` — Full-resolution images (optional but recommended).
+- **data/** — datastore. All of it is gitignored.
+  - `data/chroma_db/` — ChromaDB persistent files. One collection, `images`,
+    holding 5 000 ViT-B/32 embeddings.
+  - `data/thumbnails/` — 5 000 JPEG thumbnails at 256 px. **These are the only
+    image files that exist.**
+  - `data/images/` — **empty, and correct that way.** Its 5 000 files were
+    byte-identical copies of the thumbnails and were deleted on 2026-08-25. The
+    directory itself must stay: `_resolve_local_path` and `_result_to_out` both
+    depend on it existing and on the thumbnail fallback behind it.
+  - `data/annotations_raw/` — COCO annotations, needed by the evaluator only.
 
-- **notebooks/** — Colab notebooks used for indexing and evaluation.
-  - `notebooks/01_colab_index_coco.ipynb` — Indexing pipeline run in Colab (produces embeddings, metadata, thumbnails).
+- **tests/** — pytest suite. `-m slow` marks the model-backed tests.
+- **scripts/** — see below.
+- **notebooks/** — Colab notebooks for indexing and evaluation.
+- **reports/** — supervisor reports, deploy evidence, measurement records.
+- `Dockerfile` / `docker-compose.yml` — the deployment artifact. The index is
+  baked into the image.
+- `start.ps1` / `start.bat` — venv setup plus backend and frontend together.
 
-- `start.ps1` / `start.bat` — Orchestrator to create venv, install deps, and start backend & frontend.
-- `NEXT_ACTIONS.md` — Project next-steps and high-level plan (human-readable).
+### Scripts
 
-Links to important files:
-- [backend/app.py](backend/app.py)
-- [backend/search_engine.py](backend/search_engine.py)
-- [backend/models/clip_encoder.py](backend/models/clip_encoder.py)
-- [backend/models/attention_viz.py](backend/models/attention_viz.py)
-- [frontend/src/components/HeatmapModal.jsx](frontend/src/components/HeatmapModal.jsx)
-- [frontend/src/App.jsx](frontend/src/App.jsx)
-- [notebooks/01_colab_index_coco.ipynb](notebooks/01_colab_index_coco.ipynb)
-
----
-
-**Heatmap Implementation (current)**
-- Goal: show which image regions are important for matching an image to a *text query* (query-conditional heatmap).
-- Pipeline summary:
-  1. `GET /api/images/{image_id}/heatmap?query={q}` called by frontend when user requests heatmap.
-  2. `search_engine.get_heatmap(image_id, query)` resolves local path and loads image.
-  3. If `query` provided, it calls `CLIPEncoder.get_query_conditional_attention(image, query)` — Grad-CAM at 75% of transformer depth. Otherwise `get_image_attention()` — multi-layer Attention Rollout, query-agnostic.
-  4. Heatmap responses are cached on-disk (keyed by image id, query, model and image mtime) to avoid recomputing for repeated requests.
-  5. `attention_viz.generate_heatmap_base64()` creates a JPEG overlay and returns base64.
-
-**Two traps in this code — both have already caused silent failures:**
-- **Forward hooks on `blk.attn` capture nothing.** CLIP's `ResidualAttentionBlock.attention()` calls `nn.MultiheadAttention` with `need_weights=False`, so the module returns `(output, None)`. Any hook reading `output[-1]` gets `None`. `_collect_attention_weights()` works around this by temporarily replacing `attn.forward`. If you refactor that, assert the captured list is non-empty — otherwise every map silently degrades to `_fallback_image_attention`, which is just image luminance, and the endpoint keeps returning a convincing picture.
-- **Grad-CAM at the last block returns zeros.** `VisionTransformer.forward` pools only the CLS token, so final-block patch tokens have no downstream consumer and zero gradient. `GRADCAM_DEPTH = 0.75` picks a block that still influences CLS. Do not raise it to 1.0.
-
-Both are covered by `tests/test_clip_attention.py` (marked `slow`; run `pytest -m slow`).
-
-**Quality tradeoffs / recommendations**
-- Thumbnails are lower resolution; heatmap over thumbnails will be less detailed than with full images. `data/images/` is populated, so full-resolution is used by default.
-- ViT-B/32 gives a 7×7 grid — coarse by construction. ViT-B/16 would give 14×14 but would explain a model that did not produce the ranking.
-- `_patch_similarity()` (patch tokens projected into the joint space) is kept as a Grad-CAM fallback. It is noticeably noisier: CLIP trains only the CLS token for the joint space, so patch-level cosine carries a large query-agnostic component that can invert the map.
+| Script | What it does | Needs a runtime? |
+|---|---|---|
+| `scripts/evaluate_retrieval.py` | Recall@K / MRR over COCO captions | loads CLIP |
+| `scripts/index_images.py` | build the index from local images | loads CLIP |
+| `scripts/purge_stray_entries.py` | remove wrongly-indexed uploads | opens the DB |
+| `scripts/smoke_deploy.py <url>` | **the deployment gate**, over HTTP | no, HTTP only |
+| `scripts/capture_demo.py <url>` | record demo query output verbatim | no, HTTP only |
+| `scripts/generate_heatmap_examples.py` | render `media/heatmap_examples.png` | in-process, or `--api <url>` |
+| `scripts/verify_data_cleanup.py [dir]` | prove index and thumbnails agree | no, read-only sqlite |
 
 ---
 
-**Known Issues / TODOs**
-- Retrieval accuracy measured 2026-08-16 with `scripts/evaluate_retrieval.py` over all 5000 images: R@1 30.4%, R@5 55.0%, R@10 65.9%, MRR 0.421. Runs on CPU in ~3.5 min; needs `data/annotations_raw/annotations/captions_val2017.json` (gitignored, 252MB source zip). Colab is not required — only captions are encoded.
-- Stage 2 is exact re-scoring in the retrieval space, not a stronger model, and it is measurably inert: it changed the top 10 for 1 query in 5000 and moved no metric. Do not describe it as improving results. Genuine ViT-L/14 reranking activates only when an `images_vitl14` ChromaDB collection exists.
-- `notebooks/02_evaluate_pipeline.ipynb` cell 6 reranks by scoring 512-D ViT-B/32 candidates against a 768-D ViT-L/14 query vector. Those spaces are not comparable; do not copy that cell.
-- CLIP models are large — CPU-only mode supported but slow; GPU recommended for bulk indexing.
-- Some attention handling depends on CLIP implementation details — confirm the model version in `requirements.txt` matches runtime.
+## Heatmaps
+
+Goal: show which image regions drive the match to a **text query**.
+
+1. `GET /api/images/{image_id}/heatmap?query={q}`.
+2. `search_engine.get_heatmap(image_id, query)` resolves the local path and loads
+   the image.
+3. With a query, `CLIPEncoder.get_query_conditional_attention(image, query)` —
+   Grad-CAM at 75 % of transformer depth. Without one, `get_image_attention()` —
+   multi-layer attention rollout, query-agnostic.
+4. Results are cached on disk, keyed by image id, query, model and image mtime.
+5. `attention_viz.generate_heatmap_base64()` renders the overlay to base64 JPEG.
+
+### Two traps, both of which already shipped
+
+- **Forward hooks on `blk.attn` capture nothing.** CLIP's
+  `ResidualAttentionBlock.attention()` calls `nn.MultiheadAttention` with
+  `need_weights=False`, so the module returns `(output, None)`. A hook reading
+  `output[-1]` gets `None`. `_collect_attention_weights()` works around this by
+  temporarily replacing `attn.forward`. If you refactor that, **assert the
+  captured list is non-empty** — otherwise every map silently degrades to
+  `_fallback_image_attention`, which is image luminance, and the endpoint keeps
+  returning a convincing picture that never saw the query.
+- **Grad-CAM at the last block returns zeros.** `VisionTransformer.forward` pools
+  only the CLS token, so final-block patch tokens have no downstream consumer and
+  zero gradient. `GRADCAM_DEPTH = 0.75` picks a block that still influences CLS.
+  Do not raise it to 1.0.
+
+Both are covered by `tests/test_clip_attention.py`, marked `slow`.
+
+### How to check a heatmap change — never by looking
+
+Render **two different queries against the same image and byte-diff the output.**
+One plausible overlay is not evidence; that is exactly what the fallback produced
+for months. `scripts/smoke_deploy.py` does this, and
+`scripts/generate_heatmap_examples.py --api <url>` produces the three-panel
+evidence sheet without loading a model.
+
+Effect size varies by image. In the committed
+`media/heatmap_examples.png`, rows 2 and 3 shift obviously between query and
+contrast; row 1 barely moves. The maps are query-conditional — the hashes differ —
+but "conditional" does not mean "dramatic on every image".
+
+### Resolution and grid
+
+- Heatmaps are computed over the 256 px thumbnails, since those are the only
+  files present. `data/images/` is empty.
+- ViT-B/32 gives a 7×7 patch grid, coarse by construction. ViT-B/16 would give
+  14×14 but would explain a model that did not produce the ranking.
+- `_patch_similarity()` is kept as a Grad-CAM fallback and is noticeably noisier:
+  CLIP trains only the CLS token for the joint space, so patch-level cosine
+  carries a large query-agnostic component that can invert the map.
 
 ---
 
-**Useful Commands**
-- Start system (PowerShell):
+## Known issues and standing facts
+
+- **Retrieval accuracy**, measured 2026-08-16 with `scripts/evaluate_retrieval.py`
+  over all 5 000 images: R@1 30.4 %, R@5 55.0 %, R@10 65.9 %, MRR 0.421. Runs on
+  CPU in ~3.5 min. Needs
+  `data/annotations_raw/annotations/captions_val2017.json`. Colab is not
+  required — only captions get encoded.
+- **Stage 2 is exact re-scoring in the retrieval space, not a stronger model, and
+  it is measurably inert.** It changed the top 10 for 1 query in 5 000 and moved
+  no metric. In the 2026-08-25 deploy capture, every one of 40 results had
+  `retrieval_score == rerank_score` to four decimals. **Do not describe it as
+  improving results.** Genuine ViT-L/14 reranking activates only once an
+  `images_vitl14` collection exists.
+- **`/api/stats` reports `rerank_model: "ViT-L/14"` even when no reranker is
+  loaded.** It echoes `settings.CLIP_RERANK_MODEL` without consulting
+  `LOAD_RERANK_MODEL`. Known; see
+  `reports/handoff/for-part-2-stats-rerank-model.md`.
+- **Uploads are queries, never corpus.** Nothing a user submits enters ChromaDB.
+  An older build did index uploads; `scripts/purge_stray_entries.py` exists
+  because of it.
+- `notebooks/02_evaluate_pipeline.ipynb` cell 6 reranks 512-D ViT-B/32 candidates
+  against a 768-D ViT-L/14 query vector. Those spaces are not comparable. Do not
+  copy that cell.
+- CI does **not** run the model-backed tests. A heatmap regression passes GitHub.
+  Run `pytest -m slow` locally before claiming explainability still works.
+- CPU-only is supported and is the deployment target. A GPU only matters for bulk
+  indexing.
+
+---
+
+## Useful commands
 
 ```powershell
-.\start.ps1
-```
+# everything except the model-backed tests — what CI runs
+pytest -m "not slow"
 
-- Run backend tests (quick checks):
+# the model-backed tests CI skips; run these before touching attention code
+pytest -m slow
 
-```powershell
-python test_backend_fixes.py
-```
+# the whole suite
+pytest
 
-- Health endpoint (curl):
+# frontend
+cd frontend; npm run build
 
-```bash
-curl http://localhost:8000/api/health
+# prove a running deployment actually works — the only gate that counts
+python scripts/smoke_deploy.py http://localhost:8000
 ```
 
 ---
 
-**Suggested Next Tasks for an AI Agent**
-1. Validate endpoints end-to-end and write integration tests (health, search, heatmap).
-2. Add CI to run tests automatically — CI workflow included at `.github/workflows/ci.yml`.
-2. Improve `get_query_conditional_attention()` to use rollout over multiple transformer layers.
-3. Add unit tests for `attention_viz.generate_heatmap()` with variable patch sizes.
-4. Add an API cache for generated heatmaps to avoid recomputing for repeated requests (store base64 in a small LRU cache or on-disk thumbnail).
-5. Add telemetry/logging for heatmap generation failures and durations.
+## Working rules that have already been paid for
 
----
-
-If you want, I can also:
-- Run the backend and perform a smoke test of the heatmap endpoint for a specific `image_id`.
-- Add a small integration test suite and CI job.
-
+1. Never call stage 2 a reranker without a measurement that beats the baseline.
+2. Every heatmap check compares two queries against one image and byte-diffs.
+3. Benchmarks are interleaved and shuffled, never condition-by-condition. A tidy
+   "+18.7 ms" measured sequentially was entirely drift; interleaved it was +0.5 ms.
+4. `scripts/smoke_deploy.py <url>` is the only thing that proves a deployment.
+5. A parameter in the schema is not a parameter in the behaviour. `top_k` was
+   accepted, documented, and silently discarded. Assert that a documented input
+   reaches the code that acts on it.
+6. Uploads are queries, never corpus.
+7. Green CI does not cover explainability.

@@ -46,4 +46,3 @@ tests
 scripts
 start.ps1
 start.bat
-test_backend_fixes.py

@@ -1,0 +1,111 @@
+# Push the app to a Hugging Face Docker Space.
+#
+# GitHub stays the source of truth for code. The Space repo additionally holds
+# the 82 MB index (data/chroma_db + data/thumbnails) via git-lfs, which is
+# gitignored here and is committed to the Space once, by hand — see the
+# deployment section of README.md. This workflow syncs code and leaves data/
+# alone, so a deploy can never blank the index.
+#
+# Inert until two repository settings exist:
+#   secrets.HF_TOKEN  — a Hugging Face token with write access to the Space
+#   vars.HF_SPACE     — the Space id, e.g. "your-username/multi-stage-image-search"
+# Without them the job reports "not configured" and succeeds, so CI stays green.
+
+name: Deploy to Hugging Face Space
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hf
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deployment is configured
+        id: gate
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ] || [ -z "$HF_SPACE" ]; then
+            echo "::notice::HF_TOKEN secret or HF_SPACE variable not set — skipping deploy."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out the code
+        if: steps.gate.outputs.configured == 'true'
+        uses: actions/checkout@v4
+        with:
+          path: source
+
+      - name: Clone the Space
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          set -euo pipefail
+          # GIT_LFS_SKIP_SMUDGE: the index is large and this job never reads it,
+          # only preserves it. Downloading 82 MB to push it straight back is waste.
+          GIT_LFS_SKIP_SMUDGE=1 git clone \
+            "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" space
+
+      - name: Sync code into the Space working tree
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          # --delete removes files deleted upstream, but data/ and .git/ are
+          # excluded: data/ exists only on the Space side and deleting it would
+          # produce a Space that builds cleanly and serves an empty index.
+          rsync -a --delete \
+            --exclude '.git/' \
+            --exclude 'data/' \
+            source/ space/
+
+      - name: Add the Space front matter
+        if: steps.gate.outputs.configured == 'true'
+        run: |
+          set -euo pipefail
+          # Spaces read their configuration from YAML front matter at the top of
+          # README.md. It is added here so the README on GitHub stays free of
+          # platform boilerplate. app_port must match the Dockerfile's PORT.
+          cd space
+          {
+            echo '---'
+            echo 'title: Multi-Stage Image Search'
+            echo 'emoji: 🔍'
+            echo 'colorFrom: indigo'
+            echo 'colorTo: blue'
+            echo 'sdk: docker'
+            echo 'app_port: 7860'
+            echo 'pinned: false'
+            echo '---'
+            echo
+            cat README.md
+          } > README.space.md
+          mv README.space.md README.md
+
+      - name: Commit and push
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          set -euo pipefail
+          cd space
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "::notice::Space already matches ${GITHUB_SHA}; nothing to push."
+            exit 0
+          fi
+          git commit -m "Deploy ${GITHUB_SHA}"
+          git push origin HEAD:main
+          echo "::notice::Pushed. Build log: https://huggingface.co/spaces/${HF_SPACE}?logs=build"

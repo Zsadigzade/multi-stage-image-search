@@ -24,6 +24,10 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
 from config import settings
+# Imported as a module, not as names: the limiter keeps its state in a
+# module-level singleton, and `import backend.ratelimit` elsewhere would create a
+# second, unrelated copy of it. Everything must reach the same object.
+import ratelimit
 from search_engine import SearchEngine, SearchResponse, SearchResult
 
 logging.basicConfig(
@@ -32,13 +36,19 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# Also log to file for basic telemetry
-logs_dir = os.path.join(os.path.dirname(__file__), '..', 'logs')
-os.makedirs(logs_dir, exist_ok=True)
-file_handler = logging.FileHandler(os.path.join(logs_dir, 'backend.log'))
-file_handler.setLevel(logging.INFO)
-file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s — %(message)s"))
-logger.addHandler(file_handler)
+# Also log to file for basic telemetry. Best effort: a container may run with a
+# read-only or non-writable working directory, and losing the file sink is not a
+# reason to refuse to start — stdout logging still works, and that is what a
+# container platform collects anyway.
+try:
+    logs_dir = os.path.join(os.path.dirname(__file__), '..', 'logs')
+    os.makedirs(logs_dir, exist_ok=True)
+    file_handler = logging.FileHandler(os.path.join(logs_dir, 'backend.log'))
+    file_handler.setLevel(logging.INFO)
+    file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s — %(message)s"))
+    logger.addHandler(file_handler)
+except OSError as exc:
+    logger.warning(f"File logging disabled ({exc}); logging to stdout only.")
 
 # ---------------------------------------------------------------------------
 # App lifecycle
@@ -69,6 +79,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+ratelimit.configure_from_settings(settings)
+app.add_middleware(ratelimit.RateLimitMiddleware)
 
 # Serve full-resolution images and thumbnails under /media
 app.mount("/media/images", StaticFiles(directory=settings.IMAGES_DIR), name="images")
@@ -113,20 +126,27 @@ class SearchResponseOut(BaseModel):
 
 
 def _result_to_out(r: SearchResult) -> SearchResultOut:
-    # Try thumbnail first; if missing serve full image
-    thumb_path = os.path.join(settings.THUMBNAILS_DIR, r.filename)
-    if os.path.isfile(thumb_path):
-        thumbnail_url = f"/media/thumbnails/{r.filename}"
-    else:
-        thumbnail_url = f"/media/images/{r.filename}"
+    """
+    Build the two URLs the frontend needs, from whichever files exist.
+
+    The deployed build ships thumbnails only — the former data/images/ held
+    byte-identical copies of them, so it was 67 MB of duplication. Both URLs
+    therefore have to degrade to the file that is actually on disk; emitting a
+    /media/images/ URL unconditionally produced a 404 on every heatmap open.
+    """
+    has_thumb = os.path.isfile(os.path.join(settings.THUMBNAILS_DIR, r.filename))
+    has_full = os.path.isfile(os.path.join(settings.IMAGES_DIR, r.filename))
+
+    thumb_url = f"/media/thumbnails/{r.filename}"
+    full_url = f"/media/images/{r.filename}"
 
     return SearchResultOut(
         image_id=r.image_id,
         filename=r.filename,
         retrieval_score=r.retrieval_score,
         rerank_score=r.rerank_score,
-        thumbnail_url=thumbnail_url,
-        full_url=f"/media/images/{r.filename}",
+        thumbnail_url=thumb_url if has_thumb else full_url,
+        full_url=full_url if has_full else thumb_url,
     )
 
 
@@ -328,3 +348,30 @@ async def get_metrics():
         "heatmap": _agg(getattr(eng, "metrics", {}).get("heatmap_times_ms", [])),
     }
     return metrics
+
+
+# ---------------------------------------------------------------------------
+# Single-page app
+# ---------------------------------------------------------------------------
+#
+# Mounted last, and only last. A mount at "/" matches every path, so registering
+# it above the API routes would make /api/health return index.html with a 200 —
+# a failure that looks healthy from the outside.
+#
+# In development this directory does not exist and Vite serves the SPA on :5173,
+# proxying /api and /media here. In the container it does exist, and this is the
+# only thing listening: one process, one port, same origin.
+
+_spa_index = os.path.join(settings.FRONTEND_DIST, "index.html")
+if os.path.isfile(_spa_index):
+    app.mount(
+        "/",
+        StaticFiles(directory=settings.FRONTEND_DIST, html=True),
+        name="spa",
+    )
+    logger.info(f"Serving the built frontend from {settings.FRONTEND_DIST}")
+else:
+    logger.info(
+        f"No frontend build at {settings.FRONTEND_DIST} — API only. "
+        "Run `npm run build` in frontend/ to serve the SPA from here."
+    )

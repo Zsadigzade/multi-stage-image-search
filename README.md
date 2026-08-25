@@ -158,13 +158,79 @@ Requires Python 3.10+ and Node 18+.
 Then open <http://localhost:5173>. The backend serves on port 8000 and Vite proxies
 `/api` and `/media` to it.
 
+Or run the deployed image instead, which needs only Docker and serves everything on
+one port:
+
+```powershell
+docker compose up --build     # then open http://localhost:8000
+```
+
 You need an index before searching. Either:
 
 - **Use the prepared COCO index** — run `notebooks/01_colab_index_coco.ipynb` in Colab
-  (T4 GPU, ~20 min for val2017), download the resulting `chroma_db` and `thumbnails`
-  into `data/`, and optionally the full-resolution images into `data/images/` for
-  sharper heatmaps.
+  (T4 GPU, ~20 min for val2017) and download the resulting `chroma_db` and
+  `thumbnails` into `data/`.
 - **Index your own folder** — `python scripts/index_images.py <folder>`.
+
+`data/images/` is optional and currently empty. It is where full-resolution
+originals go if you have them; heatmaps are then computed on those instead of on
+the 256 px thumbnails, and results link to them. Without it every image URL
+resolves to the thumbnail, which is what the deployed build does — the copies
+that used to sit there were byte-identical to the thumbnails, so they were 67 MB
+that bought nothing.
+
+## Deployment
+
+The container is one process on one port: uvicorn serves the API, the `/media`
+files and the built React bundle from the same origin, so there is no CORS
+configuration and no second service. The 5 000-image index (82 MB) and the CLIP
+weights (338 MB) are both baked into the image, so a cold start reads local files
+rather than waiting on a CDN.
+
+```powershell
+docker compose up --build                          # build and run locally on :8000
+python scripts/smoke_deploy.py http://localhost:8000
+```
+
+`smoke_deploy.py` is the gate: it checks the index really holds 5 000 images, that
+the SPA is served without shadowing `/api`, that every image URL the API hands the
+browser resolves to actual bytes, that the rate limiter refuses a flood — and that
+two different queries produce two byte-different heatmaps. That last check is the
+point of the script. A heatmap that silently ignores its query still renders a
+convincing picture, which is exactly how the original bug survived for months.
+
+### Hugging Face Spaces
+
+The image is shaped for a free Docker Space: it runs as UID 1000, reads `$PORT`,
+and trusts `X-Forwarded-For` because the platform terminates TLS in front of the
+container. `docker-compose.yml` overrides that flag back to `False`, since with no
+proxy in front the header is whatever the caller claims.
+
+One-time setup:
+
+1. Create a **Docker** Space and clone it.
+2. Commit the index into the Space with git-lfs — it is gitignored here and never
+   travels through CI:
+   ```bash
+   git lfs install
+   git lfs track "data/thumbnails/**" "data/chroma_db/**"
+   cp -r data/chroma_db data/thumbnails <space-clone>/data/
+   git add .gitattributes data && git commit -m "Add COCO val2017 index" && git push
+   ```
+3. In the GitHub repo, add a write-scoped Hugging Face token as the `HF_TOKEN`
+   secret and the Space id (`owner/name`) as the `HF_SPACE` variable.
+
+After that, `.github/workflows/deploy-hf.yml` pushes code to the Space on every
+green `main`. It syncs code only and excludes `data/`, so a deploy cannot blank
+the index — a Space that builds perfectly and then serves zero images is the
+failure mode worth engineering against. Until both settings exist the workflow
+reports "not configured" and succeeds, leaving CI green.
+
+Verify a deploy the same way as a local one:
+
+```powershell
+python scripts/smoke_deploy.py https://<owner>-<space>.hf.space
+```
 
 ## API
 
@@ -187,6 +253,9 @@ search could silently grow the corpus and invalidate accuracy measurements.
 the host first and refuses private, loopback, link-local and metadata addresses, caps
 the download size, and accepts only `http`/`https`.
 
+Every `/api` route except `/api/health` is rate limited per client IP; over the
+budget the response is `429` with a `Retry-After` header. See Configuration.
+
 ## Configuration
 
 `backend/.env` (see `.env.example`):
@@ -200,6 +269,25 @@ the download size, and accepts only `http`/`https`.
 | `SKIP_RERANK_ON_CPU` | False | skip stage 2 entirely on CPU |
 | `MAX_IMAGE_UPLOAD_MB` | 10 | rejected above this |
 | `HEATMAP_CACHE_MAX_FILES` | 500 | on-disk LRU |
+| `FRONTEND_DIST` | `frontend/dist` | if it holds an `index.html`, the SPA is served at `/` |
+| `RATE_LIMIT_ENABLED` | True | per-IP token buckets, see below |
+| `RATE_LIMIT_SEARCH_PER_MIN` | 60 | text search, stats, metrics |
+| `RATE_LIMIT_HEAVY_PER_MIN` | 12 | heatmaps, uploads, URL fetches |
+| `TRUST_FORWARDED_FOR` | False | set True **only** behind a proxy that rewrites the header |
+
+### Rate limiting
+
+A public URL exposes two endpoints that cost real CPU — heatmap generation
+(~335 ms uncached) and the server-side URL fetcher — so they get their own, much
+smaller budget than text search. Over the limit is `429` with a `Retry-After`
+header; `/api/health` is never limited, so liveness still answers while a client
+is being throttled.
+
+The buckets live in process memory, which is correct for a single-container
+deployment and wrong for anything horizontally scaled. `TRUST_FORWARDED_FOR`
+exists because behind a proxy every request shares one socket peer and the
+forwarded header is the only thing separating clients — while with no proxy that
+same header is caller-controlled and would defeat the limiter entirely.
 
 ## Tests
 
@@ -220,18 +308,21 @@ CI runs the fast suite plus a frontend production build on every push.
 
 ```
 backend/
-  app.py                  FastAPI routes, upload validation, SSRF guard
+  app.py                  FastAPI routes, upload validation, SSRF guard, SPA mount
   search_engine.py        three-stage orchestration, heatmap cache, metrics
   config.py               pydantic-settings, reads backend/.env
+  ratelimit.py            per-IP token buckets for the public deployment
   models/
     clip_encoder.py       CLIP wrapper, attention rollout, Grad-CAM
     cross_encoder.py      stage-2 re-scoring, optional ViT-L/14 mode
     attention_viz.py      heatmap rendering and overlay
 frontend/src/             React 18 + Vite + Tailwind + TanStack Query
 notebooks/                Colab indexing and evaluation
-scripts/                  indexing, index maintenance, evaluation, figure generation
+scripts/                  indexing, index maintenance, evaluation, figures, smoke test
 tests/                    fast unit tests + slow model-backed tests
 reports/                  March 2026 stage-1 snapshot (historical)
+Dockerfile                three stages: npm build, pip venv, slim runtime
+docker-compose.yml        the same image, locally, on :8000
 ```
 
 ## Roadmap
@@ -239,8 +330,10 @@ reports/                  March 2026 stage-1 snapshot (historical)
 - Build the `images_vitl14` collection so stage 2 becomes a real reranker, and measure
   whether it actually improves on the 30.4 % / 65.9 % baseline above. Currently the only
   open question worth answering — stage 2 as it stands changes nothing.
-- Scale from val2017 (5 k) to train2017 (118 k) and re-measure latency.
-- Docker packaging.
+- Scale from val2017 (5 k) to train2017 (118 k) and re-measure latency. Note that this
+  breaks the current deployment shape: 118 k images do not belong baked into a
+  container image, so the index would have to move to a mounted volume or object
+  storage.
 
 ## Credits
 

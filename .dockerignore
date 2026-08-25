@@ -1,0 +1,49 @@
+# Everything the image does not need. Note what is NOT here: data/chroma_db and
+# data/thumbnails are deliberately included — the index is baked into the image
+# so the container has no runtime dependency on external storage.
+
+.git
+.github
+.gitignore
+
+# Local environments — reinstalled inside the image, and platform-specific
+backend/.venv
+.venv
+venv
+frontend/node_modules
+frontend/dist
+node_modules
+
+# Caches and build residue
+**/__pycache__
+**/*.py[cod]
+.mypy_cache
+.pytest_cache
+logs
+
+# Local secrets and machine-specific config
+backend/.env
+.env
+
+# Data that is not the index
+data/images
+data/embeddings
+data/heatmap_cache
+data/annotations_raw
+data/_orphan_uploads_*
+data/*_backup_*
+data/*_imported_*
+
+# Dataset archives and the March snapshot
+*.zip
+ImageSearch-*
+reports
+notebooks
+media
+
+# Dev-only tooling
+tests
+scripts
+start.ps1
+start.bat
+test_backend_fixes.py

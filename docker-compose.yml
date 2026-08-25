@@ -1,0 +1,21 @@
+# Local run of the exact image that gets deployed.
+#
+#   docker compose up --build
+#   open http://localhost:8000
+#
+# Nothing is mounted from the host: the index is inside the image, which is the
+# point — if it works here it works on the Space.
+
+services:
+  app:
+    build:
+      context: .
+    image: multi-stage-image-search:local
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      # No reverse proxy in front locally, so the forwarded header would be
+      # whatever the caller claims and would defeat per-IP limiting.
+      TRUST_FORWARDED_FOR: "False"
+    restart: unless-stopped

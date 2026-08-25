@@ -40,6 +40,23 @@ class Settings(BaseSettings):
     PORT: int = 8000
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
+    # Built React bundle. When this directory contains an index.html the backend
+    # serves the SPA itself at "/", which is how the container runs: one process,
+    # one port, same origin, and CORS stops mattering. In development Vite serves
+    # the SPA instead and this stays empty.
+    FRONTEND_DIST: str = ""
+
+    # Rate limiting (see backend/ratelimit.py). Sized for a public demo on two
+    # shared cores, not for throughput.
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_SEARCH_PER_MIN: int = 60
+    RATE_LIMIT_SEARCH_BURST: int = 20
+    RATE_LIMIT_HEAVY_PER_MIN: int = 12
+    RATE_LIMIT_HEAVY_BURST: int = 5
+    # Only enable behind a reverse proxy that overwrites X-Forwarded-For. With
+    # no proxy in front, the header is caller-controlled and defeats the limiter.
+    TRUST_FORWARDED_FOR: bool = False
+
     # Image serving
     THUMBNAIL_SIZE: tuple[int, int] = (256, 256)
     MAX_IMAGE_UPLOAD_MB: int = 10
@@ -94,9 +111,22 @@ class Settings(BaseSettings):
         data_dir = info.data.get("DATA_DIR", "data")
         return os.path.join(data_dir, "heatmap_cache")
 
+    @field_validator("FRONTEND_DIST", mode="before")
+    @classmethod
+    def set_frontend_dist(cls, v, info):
+        if v:
+            return v
+        return os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+
 
 settings = Settings()
 
-# Ensure directories exist at import time
+# Ensure directories exist at import time. A read-only mount is not fatal: the
+# container bakes the index in read-only and only the heatmap cache is written,
+# so a failure here should surface when a write is actually attempted rather
+# than crash the process at import.
 for d in [settings.IMAGES_DIR, settings.EMBEDDINGS_DIR, settings.DB_PATH, settings.THUMBNAILS_DIR, settings.HEATMAP_CACHE_DIR]:
-    os.makedirs(d, exist_ok=True)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        pass

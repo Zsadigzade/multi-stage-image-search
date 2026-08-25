@@ -53,6 +53,18 @@ class DummyEngine:
         return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
+@pytest.fixture(autouse=True)
+def fresh_rate_limiter():
+    """
+    The limiter is a process-global singleton, so without this every test spends
+    from the buckets the previous ones drained and the suite fails in an order-
+    dependent way.
+    """
+    appmod.ratelimit.reset()
+    yield
+    appmod.ratelimit.reset()
+
+
 @pytest.fixture
 def engine():
     dummy = DummyEngine()

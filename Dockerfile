@@ -1,0 +1,115 @@
+# syntax=docker/dockerfile:1
+#
+# One image, two targets: `docker compose up` locally on :8000, and Hugging Face
+# Spaces on :7860. The thing that gets verified locally is therefore the thing
+# that ships.
+#
+# The 5 000-image index (82 MB) and the CLIP weights (338 MB) are both baked in,
+# so a cold start opens a local file instead of waiting on a CDN. A Space stops
+# when idle and restarts on the next visitor, which makes cold start the common
+# case rather than the rare one.
+
+# ---------------------------------------------------------------------------
+# Stage 1 — build the React bundle
+# ---------------------------------------------------------------------------
+FROM node:20-slim AS frontend
+
+WORKDIR /build
+
+# Manifests first so a source-only change does not re-run npm ci.
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+
+COPY frontend/ ./
+RUN npm run build
+
+
+# ---------------------------------------------------------------------------
+# Stage 2 — Python dependencies, built into a venv we can copy out
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS deps
+
+# git is needed only to install CLIP, which has no PyPI release. Keeping it in a
+# throwaway stage means the compiler toolchain never reaches the final image.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV PIP_NO_CACHE_DIR=1
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+# CPU wheels, explicitly. The default index resolves torch to the CUDA build:
+# several GB of libraries for a container that has no GPU.
+RUN pip install --upgrade pip \
+ && pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+
+COPY backend/requirements.txt /tmp/requirements.txt
+RUN pip install -r /tmp/requirements.txt
+
+
+# ---------------------------------------------------------------------------
+# Stage 3 — runtime
+# ---------------------------------------------------------------------------
+FROM python:3.11-slim AS runtime
+
+# libgl1/libglib2.0-0: opencv-python links against them at import time, even
+# though this code only calls resize and applyColorMap. The headless wheel would
+# drop them, but the development venv has the GUI build and installing both
+# leaves two packages owning `cv2`.
+# curl: used by HEALTHCHECK only.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 curl \
+ && rm -rf /var/lib/apt/lists/*
+
+# Hugging Face Spaces runs containers as UID 1000 with only /home/user writable.
+# Matching that here means the local run exercises the same permissions as the
+# deployed one, instead of hiding a write failure behind root.
+RUN useradd -m -u 1000 user
+USER user
+
+ENV HOME=/home/user \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+COPY --from=deps --chown=user:user /opt/venv /opt/venv
+
+RUN mkdir -p $HOME/app
+WORKDIR $HOME/app
+
+# Bake the ViT-B/32 weights into the image (338 MB, cached under $HOME/.cache).
+# Downloading at boot instead would put a CDN round trip in front of every cold
+# start and can outlast the platform's healthcheck grace period.
+RUN python -c "import clip; clip.load('ViT-B/32', device='cpu')"
+
+COPY --chown=user:user backend/ ./backend/
+
+# The index and the images it points at. data/images/ is intentionally absent:
+# its 5 000 files were byte-identical to the thumbnails, and the API falls back
+# to the thumbnail when no full-resolution copy exists.
+COPY --chown=user:user data/chroma_db/ ./data/chroma_db/
+COPY --chown=user:user data/thumbnails/ ./data/thumbnails/
+
+COPY --from=frontend --chown=user:user /build/dist ./frontend/dist
+
+# PORT is what the platform sets; 7860 is the Spaces default.
+# TRUST_FORWARDED_FOR: Spaces terminates TLS in front of the container, so every
+#   request arrives from the same socket peer and X-Forwarded-For is the only
+#   thing that distinguishes clients. Compose overrides it to False, where there
+#   is no proxy and the header would be caller-controlled.
+# CORS_ORIGINS is empty because the SPA is served from this same origin.
+ENV PORT=7860 \
+    TRUST_FORWARDED_FOR=True \
+    CORS_ORIGINS=[] \
+    LOAD_RERANK_MODEL=False
+
+EXPOSE 7860
+
+# start-period covers model load and the ChromaDB open (~3 s cold, with headroom
+# for a throttled shared core).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
+  CMD curl -fsS "http://localhost:${PORT}/api/health" || exit 1
+
+WORKDIR $HOME/app/backend
+CMD ["sh", "-c", "exec uvicorn app:app --host 0.0.0.0 --port ${PORT}"]

@@ -32,6 +32,8 @@ data/annotations_raw/
 # Local index snapshots kept for rollback — never committed
 data/*_backup_*/
 data/*_imported_*/
+# Stray uploads recovered from the old "uploads got indexed" bug, kept locally
+data/_orphan_uploads_*/
 
 # Dataset archives downloaded from Drive
 *.zip

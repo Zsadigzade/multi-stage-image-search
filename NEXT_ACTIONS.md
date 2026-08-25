@@ -3,6 +3,11 @@
 > **Historical plan — written 2026-03-30.** Several items here are done and several
 > assumptions turned out to be wrong (the heatmap and reranking stages did not work as
 > described). The current roadmap and verified status live in [README.md](README.md).
+>
+> In particular, "Action 3" below is wrong: the files that ended up in `data/images/`
+> were not 200 KB full-resolution originals but byte-identical copies of the 256 px
+> thumbnails. That directory was removed on 2026-08-25 and the API now falls back to
+> the thumbnail wherever a full-resolution copy is absent.
 
 **Current State:** Foundation complete, system fully operational (verified 2026-03-30)
 **Next Phase:** Accuracy measurement + performance optimization

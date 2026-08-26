@@ -1,0 +1,23 @@
+index: 5000 images, sha256 3b4ea1d567a37f2d
+caption mode: 2000 caption-image pairs (seed 42)
+template: ensemble
+
+CLIP ViT-B/32 on cpu
+  encoded 256/14000  encoded 512/14000  encoded 768/14000  encoded 1024/14000  encoded 1280/14000  encoded 1536/14000  encoded 1792/14000  encoded 2048/14000  encoded 2304/14000  encoded 2560/14000  encoded 2816/14000  encoded 3072/14000  encoded 3328/14000  encoded 3584/14000  encoded 3840/14000  encoded 4096/14000  encoded 4352/14000  encoded 4608/14000  encoded 4864/14000  encoded 5120/14000  encoded 5376/14000  encoded 5632/14000  encoded 5888/14000  encoded 6144/14000  encoded 6400/14000  encoded 6656/14000  encoded 6912/14000  encoded 7168/14000  encoded 7424/14000  encoded 7680/14000  encoded 7936/14000  encoded 8192/14000  encoded 8448/14000  encoded 8704/14000  encoded 8960/14000  encoded 9216/14000  encoded 9472/14000  encoded 9728/14000  encoded 9984/14000  encoded 10240/14000  encoded 10496/14000  encoded 10752/14000  encoded 11008/14000  encoded 11264/14000  encoded 11520/14000  encoded 11776/14000  encoded 12032/14000  encoded 12288/14000  encoded 12544/14000  encoded 12800/14000  encoded 13056/14000  encoded 13312/14000  encoded 13568/14000  encoded 13824/14000  encoded 14000/14000
+encoded 2000 queries in 758.7s
+
+  100/2000  200/2000  300/2000  400/2000  500/2000  600/2000  700/2000  800/2000  900/2000  1000/2000  1100/2000  1200/2000  1300/2000  1400/2000  1500/2000  1600/2000  1700/2000  1800/2000  1900/2000  2000/2000
+queried in 14.4s (7.2 ms/query)
+
+metric           stage 1   + stage 2
+------------------------------------
+recall@1           28.1%       28.1%
+recall@5           53.8%       53.8%
+recall@10          65.7%       65.7%
+recall@50          88.8%       88.8%
+mrr               0.4031      0.4031
+
+stage 2 changed the top 10 for 0/2000 queries (0.0%)
+MRR is computed over a 50-candidate pool; misses score 0. recall@50 is the pool ceiling -- no reranking over this pool can exceed it.
+
+per-query scores written to reports/metrics/runs/caption2k-ensemble.json

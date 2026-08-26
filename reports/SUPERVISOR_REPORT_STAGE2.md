@@ -7,9 +7,11 @@
 **Status:** measured, packaged, not yet publicly deployed
 
 > Every number in this report traces to a command that was run and whose output is
-> stored under `reports/`. Numbers still pending from work in progress appear as
-> literal `<<TBD-...>>` markers and are listed in a table at the end. A marker is
-> never replaced by a plausible estimate.
+> stored under `reports/`. Numbers pending during drafting were carried as literal
+> markers, each with a pre-written fallback sentence, so that a missing measurement
+> could never be filled with a plausible estimate. **All are now closed** — four
+> filled with a measurement, one resolved to its fallback because the measurement
+> was not made. Section 9 states which is which.
 
 ---
 
@@ -208,7 +210,22 @@ bare noun phrase. No template existed anywhere in this repository. One was added
 behind a configuration flag, defaulting **off** until measured, and evaluated on
 both sets interleaved and shuffled.
 
-Result: `<<TBD-P1: prompt template effect>>`. Recorded in
+Result: **no improvement on the primary endpoint, and a regression on the
+stratum the demo leans on hardest.** Against `off`, the single template moved
+single-noun P@5 by **−3.17 pp** (95 % CI [−6.35, −0.32]) and P@10 by **−2.06 pp**
+([−4.13, −0.16]) — both intervals clear of zero. The 7-template ensemble moved
+nothing detectable anywhere: every confidence interval on both benchmarks spans
+zero. On the caption set neither template changed R@1, R@10 or MRR detectably.
+
+The pre-registered rule was to flip the default only if phrase-set P@10 improved
+*and* the caption set did not regress. Phrase P@10 improved under neither
+condition, so **`PROMPT_TEMPLATE_MODE` ships `off`** — no iteration, no third
+template family, and no enabling because a hit@1 figure looked encouraging.
+
+Read as two means rather than as paired differences, three of these arms would
+have been narratable as findings; none survives its confidence interval. Cost, had
+it been enabled: `single` is free, the ensemble costs 7 text encodes per query —
+379 ms against 48 ms batched, on top of a 6.7 ms retrieval step. Full tables in
 `reports/metrics/prompt-template.md`.
 
 Interleaving is not a detail. An earlier benchmark in this project measured a
@@ -255,8 +272,21 @@ The outcome was written down before the number existed:
 > and stage 2 keeps being described as a correctness pass. Do not iterate until a
 > number moves; do not enable it because it is close.
 
-Outcome: `<<TBD-P1: ViT-L/14 rerank outcome>>`, with its RAM and latency cost
-alongside whatever recall it bought, in `reports/metrics/vitl14-rerank.md`.
+Outcome: **not measured this stage.** The ViT-L/14 collection was not built —
+it needs a Colab GPU session that has not been run — so there is no number to
+judge against the rule above. Stage 2 remains a correctness pass and the question
+remains open. `reports/metrics/vitl14-rerank.md` carries the status in place of a
+result, and says in its first line that nothing in it should be read as evidence
+either way.
+
+What *is* settled without the GPU session: stage 2 is inert today (1 reorder in
+5 000 caption queries, 0 in 318 phrase queries, 0 across the deployed capture's 40
+results), and the pool ceiling says the experiment is worth running — the correct
+image sits in the retrieved 50 for 89.0 % of queries but is ranked first for
+30.4 %. The pipeline is built and unrun: `notebooks/03_colab_index_vitl14.ipynb`,
+`scripts/import_vitl14.py`, `evaluate_retrieval.py --rerank vit-l14`. The decision
+rule above is committed separately at `ab4c677`, so its git timestamp shows it
+predates any number it will judge.
 
 Pre-registration matters here for a specific reason. A reranker that is enabled
 because its number is "nearly" better is a permanent 600 MB of RAM and a latency
@@ -265,12 +295,26 @@ architecture diagram will have been redrawn around it.
 
 ### 3.2 A defect this analysis surfaced
 
-`/api/stats` reports `"rerank_model": "ViT-L/14"` even in the deployed container,
-which runs with the rerank model switched off. The endpoint echoes a
-configuration value without asking whether the model is loaded. The API
-therefore advertises exactly the capability this report is at pains not to
-claim. Raised at `reports/handoff/for-part-2-stats-rerank-model.md`; fix status
-`<<TBD-P2: /api/stats rerank_model fix>>`.
+`/api/stats` reported `"rerank_model": "ViT-L/14"` even in the deployed
+container, which runs with the rerank model switched off. The endpoint echoed a
+configuration value without asking whether the model was loaded. The API
+therefore advertised exactly the capability this report is at pains not to claim.
+Raised at `reports/handoff/for-part-2-stats-rerank-model.md`.
+
+**Fixed.** `SearchEngine.active_rerank_model_name()` returns a name only when a
+rerank encoder was actually constructed against a matching collection, and `None`
+otherwise; a companion `rerank_mode()` names what stage 2 is doing. Both read
+`CrossEncoderReranker.mode`, which is decided from what was built rather than
+from what was configured. The endpoint now answers:
+
+```json
+{"retrieval_model": "ViT-B/32", "rerank_model": null, "rerank_mode": "exact-cosine"}
+```
+
+verified over HTTP against the running server, and covered by two tests that
+assert both states — because a field in the schema is not a field in the
+behaviour until something asserts it, which is the same rule `top_k` was caught
+by.
 
 ---
 
@@ -360,7 +404,31 @@ while two other work streams were saturating the same four cores, and shows
 101–843 ms. Those are not comparable and this report quotes neither as *the*
 deployment latency; what the capture establishes is that under a saturated
 machine every query still returned well inside the 5 s budget.
-`<<TBD-P1: clean interleaved container-vs-host latency>>`.
+
+**Measured 2026-08-26: the container costs no detectable latency.** 20 queries ×
+2 repetitions, every query sent to both targets back to back with the order
+shuffled under a fixed seed, reading the server's own `total_ms` rather than
+client wall-clock:
+
+| target | p50 | p95 | mean |
+|---|---|---|---|
+| host process | 78.5 ms | 117.6 ms | 83.1 ms |
+| container | 71.1 ms | 128.7 ms | 80.3 ms |
+
+Paired delta, container − host: **−2.8 ms, 95 % CI [−14.2, +8.6]** over 10 000
+bootstrap resamples. The interval spans zero. Both processes read a
+byte-identical index — the container's `chroma.sqlite3` hashes the same as the
+host's.
+
+Interleaving is what makes this usable. The machine was not idle (Docker Desktop
+and a Vite dev server were running), which is why the absolute figures sit above
+the README's 39.6 ms; load that inflates one arm inflates the other inside the
+same second, so **the delta is the result and the p50s are context**. This says
+containerisation is not where a latency budget goes on this machine. It says
+nothing about a free-tier Space: different CPU, shared tenancy and cold start are
+all unmeasured. Method and conditions in
+`reports/metrics/container-vs-host-latency.md`, regenerable via
+`scripts/measure_container_latency.py`.
 
 ---
 
@@ -368,7 +436,7 @@ machine every query still returned well inside the 5 s budget.
 
 | | |
 |---|---|
-| Tests | `<<TBD-P2: final test count>>` (167 fast + 12 model-backed at time of writing) |
+| Tests | **184** — 169 fast, 15 model-backed and excluded from CI, plus 42 frontend tests under vitest. All green on this commit. |
 | CI | GitHub Actions: pytest `-m "not slow"`, frontend `npm run build`, ruff |
 | Deploy gate | `scripts/smoke_deploy.py <url>`, external, HTTP-only |
 | Rate limiting | per-IP token bucket, separate budgets for search and heavy endpoints |
@@ -459,16 +527,18 @@ the second stage improves results.
 
 ## 9. Pending numbers
 
-Every `<<TBD-...>>` marker in this document, with its owner, its source, and what
-this report says if the number never arrives.
+**All five markers are closed.** Four were filled with a measurement; one was
+resolved to its pre-written fallback because the measurement was not made. That
+distinction is the point of having written the fallbacks in advance — a missing
+number is exactly when a plausible one gets invented.
 
-| Marker | Owner | Source file | Fallback if not delivered |
-|---|---|---|---|
-| `<<TBD-P1: prompt template effect>>` | Part 1 | `reports/metrics/prompt-template.md` | "Prompt templating was implemented behind a flag and left off; its effect was not measured." |
-| `<<TBD-P1: ViT-L/14 rerank outcome>>` | Part 1 | `reports/metrics/vitl14-rerank.md` | "The ViT-L/14 collection was not built this stage. Stage 2 remains a correctness pass and the question remains open." |
-| `<<TBD-P1: clean interleaved container-vs-host latency>>` | Part 1 | `reports/metrics/` | "Container latency was measured only under concurrent load and is reported as a bound, not a figure." |
-| `<<TBD-P2: /api/stats rerank_model fix>>` | Part 2 | `backend/app.py` | "The endpoint still reports a configured model name rather than a loaded one; see the handoff note." |
-| `<<TBD-P2: final test count>>` | Part 2 | `pytest --collect-only` | Use 179 (167 fast + 12 slow), the count at the time of writing. |
+| Marker | Source | Resolution |
+|---|---|---|
+| prompt template effect | `reports/metrics/prompt-template.md` | **Measured.** No improvement on the primary endpoint; single template regressed single-noun P@5 by 3.17 pp, CI clear of zero. Default ships `off`. |
+| ViT-L/14 rerank outcome | `reports/metrics/vitl14-rerank.md` | **Fallback taken.** The collection was not built — it needs a GPU session that has not run. Stage 2 remains a correctness pass and the question remains open. |
+| clean interleaved container-vs-host latency | `reports/metrics/container-vs-host-latency.md` | **Measured.** Paired delta −2.8 ms, 95 % CI [−14.2, +8.6]; no detectable containerisation cost. |
+| `/api/stats` rerank_model fix | `backend/app.py` | **Fixed.** Reports the loaded model or `null`, with `rerank_mode` alongside; two tests assert both states; verified over HTTP in the container. |
+| final test count | `pytest --collect-only` | **184** — 169 fast, 15 model-backed, plus 42 vitest. |
 
 Also pending, not a number: image-to-image retrieval
 (`/api/search/image`, `/api/search/image_url`) has never been measured against a

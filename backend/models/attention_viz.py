@@ -7,6 +7,7 @@ colourmap overlay on the original image.
 
 Technique: Attention Rollout (single-layer variant — last layer only)
 """
+
 import io
 import logging
 
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 # ViT patch grid sizes by model
 PATCH_GRID = {
-    "ViT-B/32": (7, 7),    # 224/32 = 7
+    "ViT-B/32": (7, 7),  # 224/32 = 7
     "ViT-B/16": (14, 14),  # 224/16 = 14
     "ViT-L/14": (16, 16),  # 224/14 ≈ 16
 }
@@ -45,7 +46,7 @@ def generate_heatmap(
 
     Returns:
         JPEG bytes of the overlaid image.
-        
+
     Raises:
         ValueError: If attention weights don't match expected patch grid.
     """
@@ -54,7 +55,7 @@ def generate_heatmap(
 
     # Validate or adjust attention weights
     weights = attention_weights.flatten()  # Flatten in case 2D
-    
+
     if len(weights) != n_patches:
         logger.warning(
             f"Attention shape mismatch: got {len(weights)} patches, "
@@ -69,7 +70,7 @@ def generate_heatmap(
         else:
             # Pad or trim
             if len(weights) < n_patches:
-                weights = np.pad(weights, (0, n_patches - len(weights)), mode='edge')
+                weights = np.pad(weights, (0, n_patches - len(weights)), mode="edge")
             else:
                 weights = weights[:n_patches]
             logger.info(f"Resized attention to {len(weights)} patches")
@@ -98,12 +99,11 @@ def generate_heatmap(
 
     # Apply colormap (returns BGR uint8)
     heatmap_uint8 = (heatmap_full * 255).astype(np.uint8)
-    colored = cv2.applyColorMap(heatmap_uint8, colormap)       # BGR
-    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)     # RGB
+    colored = cv2.applyColorMap(heatmap_uint8, colormap)  # BGR
+    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)  # RGB
 
     # Alpha blend: overlay = alpha * heatmap + (1-alpha) * original
-    blended = (alpha * colored_rgb.astype(np.float32)
-               + (1.0 - alpha) * orig_np.astype(np.float32))
+    blended = alpha * colored_rgb.astype(np.float32) + (1.0 - alpha) * orig_np.astype(np.float32)
     blended = np.clip(blended, 0, 255).astype(np.uint8)
 
     result_image = Image.fromarray(blended)
@@ -126,5 +126,6 @@ def generate_heatmap_base64(
 ) -> str:
     """Return base64-encoded JPEG string (for embedding in JSON responses)."""
     import base64
+
     raw = generate_heatmap(image, attention_weights, model_name, alpha)
     return base64.b64encode(raw).decode("utf-8")

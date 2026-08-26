@@ -20,6 +20,7 @@ Protocol (reports/metrics/PART1_PROTOCOL.md section 10):
     python scripts/evaluate_image_search.py
     python scripts/evaluate_image_search.py --n 500 --seed 7
 """
+
 import argparse
 import hashlib
 import os

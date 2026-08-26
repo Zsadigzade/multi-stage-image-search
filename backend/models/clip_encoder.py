@@ -4,6 +4,7 @@ CLIP Encoder: wraps OpenAI CLIP for both image and text embedding.
 Stage 1 (retrieval): ViT-B/32 — fast, ~340MB
 Stage 2 (reranking): ViT-L/14 — more accurate, ~600MB
 """
+
 import logging
 from pathlib import Path
 
@@ -157,9 +158,7 @@ class CLIPEncoder:
             features = features / features.norm(dim=-1, keepdim=True)
         return features.cpu().float().numpy()[0]
 
-    def encode_images_batch(
-        self, images: list[Image.Image], batch_size: int = 32
-    ) -> np.ndarray:
+    def encode_images_batch(self, images: list[Image.Image], batch_size: int = 32) -> np.ndarray:
         """Encode a list of PIL images, returning shape (N, D)."""
         all_features: list[np.ndarray] = []
 
@@ -181,9 +180,7 @@ class CLIPEncoder:
     # CLIP similarity score (proper, using logit_scale)
     # ------------------------------------------------------------------
 
-    def compute_similarity(
-        self, text_embedding: np.ndarray, image_embedding: np.ndarray
-    ) -> float:
+    def compute_similarity(self, text_embedding: np.ndarray, image_embedding: np.ndarray) -> float:
         """
         Compute CLIP's native similarity (logit-scaled cosine) between
         a text and image embedding. Higher = more relevant.
@@ -202,11 +199,11 @@ class CLIPEncoder:
         Vectorised version: returns shape (N,) of similarity scores.
         Used during reranking to score all top-K candidates at once.
         """
-        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)    # (1, D)
-        imgs = torch.from_numpy(image_embeddings).to(self.device)             # (N, D)
+        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)  # (1, D)
+        imgs = torch.from_numpy(image_embeddings).to(self.device)  # (N, D)
         logit_scale = self.model.logit_scale.exp()
         with torch.no_grad():
-            scores = (logit_scale * (t @ imgs.T)).squeeze(0)                  # (N,)
+            scores = (logit_scale * (t @ imgs.T)).squeeze(0)  # (N,)
         return scores.cpu().float().numpy()
 
     # ------------------------------------------------------------------
@@ -319,18 +316,16 @@ class CLIPEncoder:
 
         visual = self.model.visual
         with torch.no_grad():
-            x = tokens.permute(1, 0, 2)          # LND -> NLD
-            x = visual.ln_post(x)                # applied to all tokens, not just CLS
+            x = tokens.permute(1, 0, 2)  # LND -> NLD
+            x = visual.ln_post(x)  # applied to all tokens, not just CLS
             if visual.proj is not None:
                 x = x @ visual.proj
-            x = x[0, 1:]                         # drop CLS -> (num_patches, D)
+            x = x[0, 1:]  # drop CLS -> (num_patches, D)
             x = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
         return x.float().cpu()
 
-    def get_query_conditional_attention(
-        self, image: Image.Image, query: str
-    ) -> np.ndarray:
+    def get_query_conditional_attention(self, image: Image.Image, query: str) -> np.ndarray:
         """
         Query-conditional relevance map via Grad-CAM on the visual transformer.
 

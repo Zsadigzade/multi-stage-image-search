@@ -9,6 +9,7 @@ tests pin the parameter to actual behaviour, in all three search modes.
 Because `top_k` is now caller-controlled input on a public URL, the bounds
 matter as much as the happy path.
 """
+
 import io
 
 import pytest
@@ -42,8 +43,11 @@ def counting_engine(engine):
             for i in range(n)
         ]
         return SearchResponse(
-            results=results, total_candidates=50,
-            retrieval_ms=10, rerank_ms=1, total_ms=11,
+            results=results,
+            total_candidates=50,
+            retrieval_ms=10,
+            rerank_ms=1,
+            total_ms=11,
         )
 
     async def search_text(query, top_k=None):

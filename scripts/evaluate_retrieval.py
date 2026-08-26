@@ -36,6 +36,7 @@ Caption mode requires data/annotations_raw/annotations/captions_val2017.json —
 download from
 http://images.cocodataset.org/annotations/annotations_trainval2017.zip
 """
+
 import argparse
 import hashlib
 import json
@@ -57,10 +58,14 @@ from config import settings
 from models.clip_encoder import TEMPLATE_MODES, prompt_variants
 
 CAPTIONS_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "data", "annotations_raw",
-    "annotations", "captions_val2017.json",
+    os.path.dirname(__file__),
+    "..",
+    "data",
+    "annotations_raw",
+    "annotations",
+    "captions_val2017.json",
 )
-CANDIDATE_POOL = 50          # matches RETRIEVAL_TOP_K; also bounds MRR
+CANDIDATE_POOL = 50  # matches RETRIEVAL_TOP_K; also bounds MRR
 TOP_K_LIST = [1, 5, 10, 50]  # 50 is the pool ceiling: no reranker can beat it
 PRECISION_K_LIST = [5, 10]
 
@@ -68,6 +73,7 @@ PRECISION_K_LIST = [5, 10]
 # ----------------------------------------------------------------------
 # Loading
 # ----------------------------------------------------------------------
+
 
 def load_caption_pairs(indexed_ids: set[str], n: int, seed: int) -> list[dict]:
     """One randomly chosen caption per indexed image."""
@@ -78,9 +84,7 @@ def load_caption_pairs(indexed_ids: set[str], n: int, seed: int) -> list[dict]:
     for ann in coco["annotations"]:
         captions_by_image[ann["image_id"]].append(ann["caption"])
 
-    stem_by_image = {
-        img["id"]: os.path.splitext(img["file_name"])[0] for img in coco["images"]
-    }
+    stem_by_image = {img["id"]: os.path.splitext(img["file_name"])[0] for img in coco["images"]}
 
     rng = random.Random(seed)
     queries = []
@@ -127,6 +131,7 @@ def load_phrase_queries(path: str, index_hash: str) -> list[dict]:
 # Encoding
 # ----------------------------------------------------------------------
 
+
 def encode_queries(model, device, texts, template, batch_size=256):
     """
     Encode every query once, in batches.
@@ -158,6 +163,7 @@ def encode_queries(model, device, texts, template, batch_size=256):
 # Scoring
 # ----------------------------------------------------------------------
 
+
 def score_single_truth(ranked: list[str], relevant: set[str]) -> dict:
     """Caption mode: exactly one relevant image, so recall and MRR apply."""
     truth = next(iter(relevant))
@@ -173,10 +179,7 @@ def score_set_truth(ranked: list[str], relevant: set[str]) -> dict:
     See reports/metrics/PART1_PROTOCOL.md section 3.4 — with a median relevant
     set of 127 images, recall@10 has a ceiling of 7.9% and reads as failure.
     """
-    result = {
-        f"p@{k}": sum(1 for r in ranked[:k] if r in relevant) / k
-        for k in PRECISION_K_LIST
-    }
+    result = {f"p@{k}": sum(1 for r in ranked[:k] if r in relevant) / k for k in PRECISION_K_LIST}
     result["hit@1"] = float(bool(ranked) and ranked[0] in relevant)
     return result
 
@@ -189,6 +192,7 @@ def summarise(rows: list[dict]) -> dict:
 # Reporting
 # ----------------------------------------------------------------------
 
+
 def print_table(keys, stage1: dict, stage2: dict, label="+ stage 2"):
     print(f"{'metric':<12}{'stage 1':>12}{label:>12}")
     print("-" * 36)
@@ -199,19 +203,14 @@ def print_table(keys, stage1: dict, stage2: dict, label="+ stage 2"):
 
 
 def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_sizes):
-    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}" + "".join(
-        f"{k:>10}" for k in keys
-    )
+    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}" + "".join(f"{k:>10}" for k in keys)
     print(header)
     print("-" * len(header))
     for stratum in sorted(rows_by_stratum):
         rows = rows_by_stratum[stratum]
         means = summarise(rows)
         sizes = relevant_sizes[stratum]
-        line = (
-            f"{stratum:<10}{len(rows):>5}"
-            f"{statistics.mean(sizes):>10.0f}"
-        )
+        line = f"{stratum:<10}{len(rows):>5}{statistics.mean(sizes):>10.0f}"
         line += "".join(f"{means[k] * 100:>9.1f}%" for k in keys)
         print(line)
 
@@ -219,6 +218,7 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
 # ----------------------------------------------------------------------
 # Parity — the evaluator is not the product
 # ----------------------------------------------------------------------
+
 
 def run_parity(queries, embeddings, pool, n, template) -> int:
     """
@@ -273,6 +273,7 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
 # ----------------------------------------------------------------------
 # Query helpers
 # ----------------------------------------------------------------------
+
 
 def query_pool(collection, embedding, pool):
     return collection.query(
@@ -336,6 +337,7 @@ def rescore(raw, embedding=None):
 
 # ----------------------------------------------------------------------
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--n", type=int, default=1000, help="queries to run; 0 = all")
@@ -344,12 +346,16 @@ def main() -> int:
     parser.add_argument("--template", default="off", choices=TEMPLATE_MODES)
     parser.add_argument("--save-scores", help="write per-query scores as JSON")
     parser.add_argument(
-        "--parity", type=int, default=0,
+        "--parity",
+        type=int,
+        default=0,
         help="also run N queries through SearchEngine and compare top 10",
     )
     parser.add_argument("--pool", type=int, default=CANDIDATE_POOL)
     parser.add_argument(
-        "--rerank", default="none", choices=["none", "vit-l14"],
+        "--rerank",
+        default="none",
+        choices=["none", "vit-l14"],
         help="stage 2 to measure; vit-l14 needs the images_vitl14 collection",
     )
     args = parser.parse_args()
@@ -380,17 +386,13 @@ def main() -> int:
     print(f"CLIP {settings.CLIP_RETRIEVAL_MODEL} on {device}")
 
     t0 = time.time()
-    embeddings = encode_queries(
-        model, device, [q["text"] for q in queries], args.template
-    )
+    embeddings = encode_queries(model, device, [q["text"] for q in queries], args.template)
     encode_s = time.time() - t0
     print(f"encoded {len(queries)} queries in {encode_s:.1f}s\n")
 
     rerank = None
     if args.rerank == "vit-l14":
-        rerank = load_rerank_space(
-            client, device, [q["text"] for q in queries], args.template
-        )
+        rerank = load_rerank_space(client, device, [q["text"] for q in queries], args.template)
 
     stage1_rows, stage2_rows = [], []
     per_query = {}

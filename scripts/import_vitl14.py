@@ -15,6 +15,7 @@ reports/metrics/PART1_PROTOCOL.md section 6.
     python scripts/import_vitl14.py ~/Downloads/vitl14_val2017.npz
     python scripts/import_vitl14.py vitl14_val2017.npz --replace
 """
+
 import argparse
 import os
 import sys
@@ -34,7 +35,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("npz", help="export from the ViT-L/14 Colab notebook")
     parser.add_argument(
-        "--replace", action="store_true",
+        "--replace",
+        action="store_true",
         help="delete an existing images_vitl14 collection first",
     )
     args = parser.parse_args()
@@ -75,9 +77,7 @@ def main() -> int:
         client.delete_collection(name)
         print(f"deleted existing {name}")
 
-    collection = client.create_collection(
-        name=name, metadata={"hnsw:space": "cosine"}
-    )
+    collection = client.create_collection(name=name, metadata={"hnsw:space": "cosine"})
     for i in range(0, len(ids), BATCH):
         collection.add(
             ids=ids[i : i + BATCH],

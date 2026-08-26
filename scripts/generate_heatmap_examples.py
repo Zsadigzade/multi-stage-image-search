@@ -18,6 +18,7 @@ Two modes, same output:
         renders what the *deployed artifact* actually produces rather than what
         a local checkout would.
 """
+
 import asyncio
 import base64
 import io

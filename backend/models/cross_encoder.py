@@ -15,6 +15,7 @@ Two modes, chosen at startup by what is actually available on disk:
    collection. Requires re-indexing the corpus with ViT-L/14 (see the Colab
    notebook). Only in this mode does the rerank model earn its RAM.
 """
+
 import logging
 
 import numpy as np
@@ -99,9 +100,7 @@ class CrossEncoderReranker:
     # Internal helpers
     # ------------------------------------------------------------------
 
-    def _score_with_rerank_model(
-        self, query: str, candidate_ids: list[str]
-    ) -> np.ndarray | None:
+    def _score_with_rerank_model(self, query: str, candidate_ids: list[str]) -> np.ndarray | None:
         """Score candidates in ViT-L/14 space, or None if the vectors are unavailable."""
         try:
             stored = self.rerank_collection.get(ids=candidate_ids, include=["embeddings"])
@@ -123,9 +122,7 @@ class CrossEncoderReranker:
 
     @staticmethod
     def _rank(ids: list[str], scores: np.ndarray, top_k: int) -> list[dict]:
-        ranked = sorted(
-            zip(ids, scores.tolist(), strict=True), key=lambda x: x[1], reverse=True
-        )
+        ranked = sorted(zip(ids, scores.tolist(), strict=True), key=lambda x: x[1], reverse=True)
         return [{"id": id_, "rerank_score": float(s)} for id_, s in ranked[:top_k]]
 
     @staticmethod
@@ -133,4 +130,4 @@ class CrossEncoderReranker:
         """Pure numpy cosine similarity; both inputs should be L2-normalised."""
         q = query / (np.linalg.norm(query) + 1e-8)
         c = candidates / (np.linalg.norm(candidates, axis=1, keepdims=True) + 1e-8)
-        return c @ q   # shape (N,)
+        return c @ q  # shape (N,)

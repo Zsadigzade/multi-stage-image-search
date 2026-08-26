@@ -6,6 +6,7 @@ backend on :8000. In the container there is one process and one port, so the
 backend has to serve the built SPA itself — and the result URLs have to point at
 files that actually exist, which is not the same set of files it used to be.
 """
+
 import os
 
 import pytest
@@ -137,9 +138,7 @@ def test_spa_mount_is_registered_only_when_a_build_exists():
     dist_exists = os.path.isdir(settings.FRONTEND_DIST) and os.path.isfile(
         os.path.join(settings.FRONTEND_DIST, "index.html")
     )
-    spa_mounts = [
-        r for r in appmod.app.routes if isinstance(r, Mount) and r.name == "spa"
-    ]
+    spa_mounts = [r for r in appmod.app.routes if isinstance(r, Mount) and r.name == "spa"]
 
     assert bool(spa_mounts) == dist_exists
 
@@ -158,9 +157,7 @@ def test_api_routes_win_over_the_spa_mount(client):
 
 
 @pytest.mark.skipif(
-    not os.path.isfile(
-        os.path.join(settings.FRONTEND_DIST, "index.html")
-    ),
+    not os.path.isfile(os.path.join(settings.FRONTEND_DIST, "index.html")),
     reason="frontend not built; run `npm run build` in frontend/",
 )
 def test_spa_root_serves_index_html(client):
@@ -168,4 +165,4 @@ def test_spa_root_serves_index_html(client):
 
     assert resp.status_code == 200
     assert "text/html" in resp.headers["content-type"]
-    assert "<div id=\"root\"" in resp.text or "<div id=root" in resp.text
+    assert '<div id="root"' in resp.text or "<div id=root" in resp.text

@@ -15,6 +15,7 @@ different queries against the same image produce two different heatmaps.
 
 Exit code 0 means every check passed. Anything else means do not claim it works.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -114,7 +115,7 @@ def check_spa(base: str) -> None:
     if "text/html" not in ctype:
         raise SmokeFailure(f"GET / served {ctype}, expected text/html")
     text = raw.decode("utf-8", "replace")
-    if "<div id=\"root\"" not in text and "<div id=root" not in text:
+    if '<div id="root"' not in text and "<div id=root" not in text:
         raise SmokeFailure("GET / returned HTML without the React root element")
 
     # If the "/" mount were registered before the API routes it would answer
@@ -128,7 +129,7 @@ def check_spa(base: str) -> None:
 def check_text_search(base: str) -> list[dict]:
     """Run the probe queries and keep the results for the heatmap checks."""
     kept: list[dict] = []
-    for query, requested in zip(PROBE_QUERIES, PROBE_TOP_K):
+    for query, requested in zip(PROBE_QUERIES, PROBE_TOP_K, strict=True):
         body = _json(base, "/api/search/text", "POST", {"query": query, "top_k": requested})
         results = body.get("results", [])
         if len(results) != requested:
@@ -169,16 +170,15 @@ def check_top_k_default_and_ceiling(base: str) -> None:
     print(f"  no top_k -> server default of {default_count} results")
 
     try:
-        _json(base, "/api/search/text", "POST",
-              {"query": "a dog", "top_k": MAX_TOP_K + 1})
+        _json(base, "/api/search/text", "POST", {"query": "a dog", "top_k": MAX_TOP_K + 1})
     except urllib.error.HTTPError as exc:
         if exc.code != 422:
-            raise SmokeFailure(f"top_k={MAX_TOP_K + 1} returned HTTP {exc.code}, expected 422")
+            raise SmokeFailure(
+                f"top_k={MAX_TOP_K + 1} returned HTTP {exc.code}, expected 422"
+            ) from exc
         print(f"  top_k={MAX_TOP_K + 1} rejected with 422")
         return
-    raise SmokeFailure(
-        f"top_k={MAX_TOP_K + 1} was accepted; the pipeline cannot supply that many"
-    )
+    raise SmokeFailure(f"top_k={MAX_TOP_K + 1} was accepted; the pipeline cannot supply that many")
 
 
 def check_similar(base: str, results: list[dict]) -> None:
@@ -209,7 +209,7 @@ def check_similar(base: str, results: list[dict]) -> None:
         _json(base, "/api/similar/definitely-not-an-id")
     except urllib.error.HTTPError as exc:
         if exc.code != 404:
-            raise SmokeFailure(f"unknown id returned HTTP {exc.code}, expected 404")
+            raise SmokeFailure(f"unknown id returned HTTP {exc.code}, expected 404") from exc
         print("  unknown id rejected with 404")
     else:
         raise SmokeFailure("an unknown image id was accepted")
@@ -218,7 +218,7 @@ def check_similar(base: str, results: list[dict]) -> None:
         _json(base, f"/api/similar/{urllib.parse.quote(image_id)}?top_k=5000")
     except urllib.error.HTTPError as exc:
         if exc.code != 422:
-            raise SmokeFailure(f"top_k=5000 returned HTTP {exc.code}, expected 422")
+            raise SmokeFailure(f"top_k=5000 returned HTTP {exc.code}, expected 422") from exc
         print("  top_k=5000 rejected with 422")
     else:
         raise SmokeFailure("top_k=5000 was accepted; the pipeline cannot supply that many")
@@ -295,14 +295,12 @@ def check_rate_limit(base: str) -> None:
     saw_429 = False
     for _ in range(25):
         try:
-            status, _, _ = _request(
-                base + f"/api/images/{image_id}/heatmap?query=probe"
-            )
+            status, _, _ = _request(base + f"/api/images/{image_id}/heatmap?query=probe")
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 saw_429 = True
                 break
-            raise SmokeFailure(f"heatmap flood returned HTTP {exc.code}")
+            raise SmokeFailure(f"heatmap flood returned HTTP {exc.code}") from exc
     if saw_429:
         print("  rate limiter refused a heatmap flood with 429")
     else:
@@ -384,8 +382,10 @@ def main() -> int:
             print(f"  - {f}")
         return 1
 
-    print("SMOKE TEST PASSED - the deployment serves the SPA, searches the "
-          f"{EXPECTED_INDEX_SIZE}-image index, and its heatmaps respond to the query.")
+    print(
+        "SMOKE TEST PASSED - the deployment serves the SPA, searches the "
+        f"{EXPECTED_INDEX_SIZE}-image index, and its heatmaps respond to the query."
+    )
     return 0
 
 

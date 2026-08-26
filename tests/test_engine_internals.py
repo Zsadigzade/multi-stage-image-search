@@ -5,6 +5,7 @@ the latency buckets and the heatmap cache sweep.
 Both used to be untested best-effort blocks wrapped in bare `except: pass`,
 which is exactly the shape of code that stops working without anyone noticing.
 """
+
 import os
 
 import pytest
@@ -141,7 +142,6 @@ def test_the_sweep_interval_is_what_the_module_says():
     or runs every time, and both look identical from the outside until the disk
     fills.
     """
-    fires = [n for n in range(1, HEATMAP_SWEEP_INTERVAL * 2 + 1)
-             if n % HEATMAP_SWEEP_INTERVAL == 0]
+    fires = [n for n in range(1, HEATMAP_SWEEP_INTERVAL * 2 + 1) if n % HEATMAP_SWEEP_INTERVAL == 0]
 
     assert fires == [HEATMAP_SWEEP_INTERVAL, HEATMAP_SWEEP_INTERVAL * 2]

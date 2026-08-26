@@ -34,22 +34,17 @@ jobs:
         run: pip install ruff==0.16.0
 
       - name: Run ruff
-        # Scoped rather than repo-wide on purpose: a bare `ruff check .` reports
-        # findings in files this list omits, and gating on those would mean a red
-        # CI for reasons unrelated to the change being tested.
+        # Repo-wide since the format + --fix pass landed: `ruff check .` and
+        # `ruff format --check .` are both clean across all 63 files, so the
+        # scoped list this replaced would only have meant CI knew about part of
+        # a repo that is lint-clean everywhere. pyproject excludes notebooks/ and
+        # the vendored ImageSearch-*/ tree.
         #
-        # WIDEN THIS once the repo-wide `ruff format` + `--fix` pass has landed.
-        # Replace the whole list with `.` — pyproject already excludes notebooks/
-        # and the vendored ImageSearch-*/ tree. Leaving the list here afterwards
-        # means the repo is lint-clean and CI only knows about part of it.
-        run: >-
-          ruff check
-          backend/app.py
-          backend/search_engine.py
-          backend/ratelimit.py
-          backend/pipeline.py
-          backend/models/attention_viz.py
-          tests/
+        # --check on format rather than a reformat: CI reports drift, it does not
+        # silently rewrite the tree it is testing.
+        run: |
+          ruff check .
+          ruff format --check .
 
       - name: Run tests
         # `slow` tests download the 338MB CLIP weights; run those locally.

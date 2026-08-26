@@ -8,6 +8,7 @@ the same image. Stdlib only, so it does not touch the project venv.
 
     python capture_demo.py http://localhost:8000 > out.md
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -102,7 +103,9 @@ def main() -> int:
         image_id = results[0]["image_id"]
         hashes = {}
         for q in (qa, qb):
-            url = f"/api/images/{urllib.parse.quote(image_id)}/heatmap?query={urllib.parse.quote(q)}"
+            url = (
+                f"/api/images/{urllib.parse.quote(image_id)}/heatmap?query={urllib.parse.quote(q)}"
+            )
             hm, ms = get(base, url)
             b64 = hm["heatmap_base64"]
             hashes[q] = (hashlib.sha256(b64.encode()).hexdigest(), len(b64), ms)

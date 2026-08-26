@@ -7,6 +7,7 @@ Run once after putting images in data/images/:
 Or pass a custom path:
     python pipeline.py --images /path/to/images --batch-size 32
 """
+
 import argparse
 import logging
 import os
@@ -32,8 +33,7 @@ SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
 def find_images(root: str) -> list[Path]:
     root_path = Path(root)
     images = [
-        p for p in root_path.rglob("*")
-        if p.suffix.lower() in SUPPORTED_EXTENSIONS and p.is_file()
+        p for p in root_path.rglob("*") if p.suffix.lower() in SUPPORTED_EXTENSIONS and p.is_file()
     ]
     return sorted(images)
 
@@ -115,9 +115,7 @@ def index_images(
             continue
 
         ids = [p.stem for p in valid_paths]
-        metadatas = [
-            {"filename": p.name, "filepath": str(p.resolve())} for p in valid_paths
-        ]
+        metadatas = [{"filename": p.name, "filepath": str(p.resolve())} for p in valid_paths]
 
         collection.add(
             ids=ids,

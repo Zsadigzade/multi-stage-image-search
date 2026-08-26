@@ -24,9 +24,9 @@ class FakeCollection:
 
 CANDIDATES = np.array(
     [
-        [1.0, 0.0, 0.0],   # a — matches the query direction exactly
-        [0.0, 1.0, 0.0],   # b — orthogonal
-        [0.7, 0.7, 0.0],   # c — partial match
+        [1.0, 0.0, 0.0],  # a — matches the query direction exactly
+        [0.0, 1.0, 0.0],  # b — orthogonal
+        [0.7, 0.7, 0.0],  # c — partial match
     ],
     dtype=np.float32,
 )
@@ -60,7 +60,7 @@ def test_vit_l14_mode_uses_the_rerank_space():
     """With a rerank collection present, ordering must come from ViT-L/14 vectors."""
     rerank_vectors = {
         "a": [0.0, 1.0, 0.0],
-        "b": [1.0, 0.0, 0.0],   # best in the rerank space, worst in retrieval space
+        "b": [1.0, 0.0, 0.0],  # best in the rerank space, worst in retrieval space
         "c": [0.6, 0.6, 0.0],
     }
     reranker = CrossEncoderReranker(

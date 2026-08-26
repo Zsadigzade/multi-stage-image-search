@@ -10,6 +10,7 @@ Two things here are easy to get wrong and invisible when they are:
    without the others pairs each surviving id with its neighbour's score and
    metadata, which looks like plausible results and is not.
 """
+
 import asyncio
 
 import numpy as np
@@ -101,8 +102,7 @@ class FakeCollection:
 
 
 class PassthroughReranker:
-    def rerank_by_image(self, query_image_embedding, candidate_embeddings,
-                        candidate_ids, top_k=10):
+    def rerank_by_image(self, query_image_embedding, candidate_embeddings, candidate_ids, top_k=10):
         return [{"id": i, "rerank_score": 0.5} for i in candidate_ids[:top_k]]
 
 
@@ -216,8 +216,9 @@ def test_similar_returns_the_standard_search_response(client, similar_engine):
 
     assert resp.status_code == 200
     body = resp.json()
-    assert {"results", "total_candidates", "retrieval_ms", "rerank_ms",
-            "total_ms", "query"} <= set(body)
+    assert {"results", "total_candidates", "retrieval_ms", "rerank_ms", "total_ms", "query"} <= set(
+        body
+    )
 
 
 def test_similar_honours_top_k(client, similar_engine):

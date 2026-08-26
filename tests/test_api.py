@@ -21,6 +21,35 @@ def test_stats(client):
     assert "gpu_available" in body
 
 
+def test_stats_reports_no_rerank_model_when_none_is_loaded(client, engine):
+    """
+    The field used to echo settings.CLIP_RERANK_MODEL, so /api/stats answered
+    "ViT-L/14" on a process running with LOAD_RERANK_MODEL off and no
+    images_vitl14 collection — asserting a capability the code did not have, and
+    contradicting the report's own finding that stage 2 is not a reranker.
+
+    A config value is a plan; a loaded model is a fact. This asserts the fact.
+    """
+    engine.active_rerank_model = None
+    engine.mode = "exact-cosine"
+
+    body = client.get("/api/stats").json()
+
+    assert body["rerank_model"] is None
+    assert body["rerank_mode"] == "exact-cosine"
+
+
+def test_stats_names_the_rerank_model_once_one_is_loaded(client, engine):
+    """The other half: when a model really is loaded, the field names it."""
+    engine.active_rerank_model = "ViT-L/14"
+    engine.mode = "vit-l14"
+
+    body = client.get("/api/stats").json()
+
+    assert body["rerank_model"] == "ViT-L/14"
+    assert body["rerank_mode"] == "vit-l14"
+
+
 def test_stats_reports_how_heatmaps_are_made(client):
     """
     The UI prints "Grad-CAM at N% of ViT depth, M×M patch grid" under every
@@ -93,9 +122,7 @@ def test_search_text(client):
 
 
 def test_search_image_upload(client, jpeg_bytes):
-    resp = client.post(
-        "/api/search/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")}
-    )
+    resp = client.post("/api/search/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 1
 

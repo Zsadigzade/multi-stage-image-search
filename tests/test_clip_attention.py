@@ -12,6 +12,7 @@ hooks captured nothing, every code path fell through to a luminance fallback,
 and the endpoint kept returning a plausible-looking image. Nothing failed. The
 only way to catch that class of bug is to assert the output actually varies.
 """
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -130,8 +131,7 @@ def test_templating_changes_the_query_embedding():
     b = single.encode_text("dog")
 
     assert not np.allclose(a, b, atol=1e-4), (
-        "templating produced an identical vector -- the mode is not reaching "
-        "clip.tokenize"
+        "templating produced an identical vector -- the mode is not reaching clip.tokenize"
     )
     # Same query, different wording: related, not unrelated.
     assert 0.5 < float(a @ b) < 0.999

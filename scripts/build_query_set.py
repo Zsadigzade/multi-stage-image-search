@@ -19,6 +19,7 @@ index does not hold.
     python scripts/build_query_set.py
     python scripts/build_query_set.py --out eval/phrase_queries_v2.json --seed 7
 """
+
 import argparse
 import hashlib
 import io
@@ -35,9 +36,7 @@ import chromadb
 from config import settings
 
 REPO_ROOT = os.path.join(os.path.dirname(__file__), "..")
-ARCHIVE = os.path.join(
-    REPO_ROOT, "data", "annotations_raw", "annotations_trainval2017.zip"
-)
+ARCHIVE = os.path.join(REPO_ROOT, "data", "annotations_raw", "annotations_trainval2017.zip")
 MEMBER = "annotations/instances_val2017.json"
 DEFAULT_OUT = os.path.join(REPO_ROOT, "eval", "phrase_queries_v1.json")
 
@@ -82,13 +81,9 @@ def build_queries(per_category: dict[str, set[str]], seed: int) -> list[dict]:
     queries: list[dict] = []
 
     singles = sorted(
-        name
-        for name, ids in per_category.items()
-        if MIN_RELEVANT <= len(ids) <= HEAD_THRESHOLD
+        name for name, ids in per_category.items() if MIN_RELEVANT <= len(ids) <= HEAD_THRESHOLD
     )
-    heads = sorted(
-        name for name, ids in per_category.items() if len(ids) > HEAD_THRESHOLD
-    )
+    heads = sorted(name for name, ids in per_category.items() if len(ids) > HEAD_THRESHOLD)
 
     for name in singles:
         queries.append(

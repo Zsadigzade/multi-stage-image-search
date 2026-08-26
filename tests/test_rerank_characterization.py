@@ -14,6 +14,7 @@ filenames with the wrong scores — invisible in a demo, fatal in a report.
 Every test here passes against the pre-cleanup implementation. That is the whole
 point: they pin behaviour, not intent.
 """
+
 import numpy as np
 import pytest
 
@@ -37,8 +38,9 @@ class StubReranker:
         ranked = [i for i in self.order if i in ids][:top_k]
         return [{"id": i, "rerank_score": self.scores.get(i, 0.5)} for i in ranked]
 
-    def rerank_by_text(self, query, candidate_embeddings, candidate_ids,
-                       top_k=10, query_embedding=None):
+    def rerank_by_text(
+        self, query, candidate_embeddings, candidate_ids, top_k=10, query_embedding=None
+    ):
         self.calls.append(
             {
                 "kind": "text",
@@ -50,11 +52,8 @@ class StubReranker:
         )
         return self._out(candidate_ids, top_k)
 
-    def rerank_by_image(self, query_image_embedding, candidate_embeddings,
-                        candidate_ids, top_k=10):
-        self.calls.append(
-            {"kind": "image", "ids": list(candidate_ids), "top_k": top_k}
-        )
+    def rerank_by_image(self, query_image_embedding, candidate_embeddings, candidate_ids, top_k=10):
+        self.calls.append({"kind": "image", "ids": list(candidate_ids), "top_k": top_k})
         return self._out(candidate_ids, top_k)
 
 
@@ -69,8 +68,7 @@ def _raw(n: int) -> dict:
     return {
         "ids": [[f"img{i}" for i in range(n)]],
         "metadatas": [
-            [{"filename": f"img{i}.jpg", "filepath": f"/corpus/img{i}.jpg"}
-             for i in range(n)]
+            [{"filename": f"img{i}.jpg", "filepath": f"/corpus/img{i}.jpg"} for i in range(n)]
         ],
         "distances": [[i / 100 for i in range(n)]],
         "embeddings": [[[float(i), 0.0, 0.0, 1.0] for i in range(n)]],

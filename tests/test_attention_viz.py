@@ -22,9 +22,7 @@ def test_output_matches_input_size(image):
 
 
 def test_explicit_output_size(image):
-    raw = generate_heatmap(
-        image, np.random.rand(49), model_name="ViT-B/32", output_size=(32, 24)
-    )
+    raw = generate_heatmap(image, np.random.rand(49), model_name="ViT-B/32", output_size=(32, 24))
     assert Image.open(__import__("io").BytesIO(raw)).size == (32, 24)
 
 

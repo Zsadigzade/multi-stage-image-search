@@ -5,6 +5,7 @@ Start with:
     cd backend
     uvicorn app:app --reload --host 0.0.0.0 --port 8000
 """
+
 import io
 import ipaddress
 import logging
@@ -48,9 +49,9 @@ logger = logging.getLogger(__name__)
 # reason to refuse to start — stdout logging still works, and that is what a
 # container platform collects anyway.
 try:
-    logs_dir = os.path.join(os.path.dirname(__file__), '..', 'logs')
+    logs_dir = os.path.join(os.path.dirname(__file__), "..", "logs")
     os.makedirs(logs_dir, exist_ok=True)
-    file_handler = logging.FileHandler(os.path.join(logs_dir, 'backend.log'))
+    file_handler = logging.FileHandler(os.path.join(logs_dir, "backend.log"))
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s — %(message)s"))
     logger.addHandler(file_handler)
@@ -90,6 +91,7 @@ app.add_middleware(
 ratelimit.configure_from_settings(settings)
 app.add_middleware(ratelimit.RateLimitMiddleware)
 
+
 # Serve full-resolution images and thumbnails under /media.
 #
 # Mounted only where the directory exists: StaticFiles validates its directory in
@@ -124,8 +126,7 @@ TopK = Field(
     default=None,
     ge=1,
     le=MAX_TOP_K,
-    description=f"How many results to return (1-{MAX_TOP_K}). "
-                "Omit for the server default.",
+    description=f"How many results to return (1-{MAX_TOP_K}). Omit for the server default.",
 )
 
 
@@ -199,10 +200,7 @@ def _require_engine() -> SearchEngine:
     if engine.get_index_size() == 0:
         raise HTTPException(
             status_code=503,
-            detail=(
-                "No images indexed yet. "
-                "Run the Colab notebook or `python pipeline.py` first."
-            ),
+            detail=("No images indexed yet. Run the Colab notebook or `python pipeline.py` first."),
         )
     return engine
 
@@ -332,9 +330,7 @@ async def search_image_url(body: ImageURLQuery):
     except HTTPException:
         raise
     except urllib.error.HTTPError as e:
-        raise HTTPException(
-            status_code=e.code, detail=f"Could not fetch image: {e}"
-        ) from e
+        raise HTTPException(status_code=e.code, detail=f"Could not fetch image: {e}") from e
     except Exception as e:
         raise HTTPException(400, f"Could not fetch image: {e}") from e
 
@@ -422,7 +418,14 @@ async def get_stats():
         "indexed_images": size,
         "gpu_available": torch.cuda.is_available(),
         "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
-        "rerank_model": settings.CLIP_RERANK_MODEL,
+        # What is loaded, not what is configured. This field used to echo
+        # settings.CLIP_RERANK_MODEL unconditionally, so the API answered
+        # "ViT-L/14" while running with LOAD_RERANK_MODEL off and no
+        # images_vitl14 collection to score against — the same defect class as
+        # top_k being accepted and discarded, and a claim the report disavows.
+        # None means stage 2 is exact cosine in the retrieval space.
+        "rerank_model": engine.active_rerank_model_name() if engine else None,
+        "rerank_mode": engine.rerank_mode() if engine else None,
         "heatmap": {
             "method": "Grad-CAM",
             "depth_fraction": GRADCAM_DEPTH,

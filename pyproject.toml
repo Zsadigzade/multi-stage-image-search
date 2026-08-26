@@ -29,7 +29,10 @@ markers = [
 [tool.ruff]
 target-version = "py310"
 line-length = 100
-extend-exclude = ["notebooks", "ImageSearch-20260510T085641Z-3-001"]
+# reports/ is excluded because ruff formats Python fenced in markdown, and the
+# Stage 1 reports quote Colab cells as illustration. Restyling a submitted
+# document's snippets is a change to the report, not to the code it describes.
+extend-exclude = ["notebooks", "ImageSearch-20260510T085641Z-3-001", "reports"]
 
 [tool.ruff.lint]
 # Chosen for defects, not for style.

@@ -10,6 +10,7 @@ Deliberately in-process and in-memory. The deployment is a single container with
 a single worker, so a shared store would add a dependency and buy nothing. If
 this ever runs multiple workers, this file is the thing that has to change.
 """
+
 from __future__ import annotations
 
 import threading
@@ -71,9 +72,7 @@ class TokenBucketLimiter:
         else:
             elapsed = now - bucket.updated
             if elapsed > 0:
-                bucket.tokens = min(
-                    self.capacity, bucket.tokens + elapsed * self.refill_per_sec
-                )
+                bucket.tokens = min(self.capacity, bucket.tokens + elapsed * self.refill_per_sec)
                 bucket.updated = now
             self._buckets.move_to_end(key)
         return bucket
@@ -220,9 +219,7 @@ def reset() -> None:
     policy.enabled = True
     policy.trust_forwarded_for = False
     policy.trusted_hops = 1
-    policy.configure(
-        search_per_min=60, heavy_per_min=30, search_burst=20, heavy_burst=10
-    )
+    policy.configure(search_per_min=60, heavy_per_min=30, search_burst=20, heavy_burst=10)
 
 
 def configure_from_settings(settings) -> None:

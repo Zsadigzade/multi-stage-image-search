@@ -6,6 +6,7 @@ lock, so it cannot collide with whoever owns the runtime.
 
 Deletion here is irreversible: none of these directories are in git.
 """
+
 from __future__ import annotations
 
 import os
@@ -56,7 +57,12 @@ def main() -> int:
     print(f"ids with no thumbnail       : {len(missing_thumb)} {missing_thumb[:5]}")
     print(f"thumbnails with no id       : {len(orphan_thumb)} {orphan_thumb[:5]}")
 
-    ok = len(live_ids) == 5000 and len(live_thumbs) == 5000 and not missing_thumb and not orphan_thumb
+    ok = (
+        len(live_ids) == 5000
+        and len(live_thumbs) == 5000
+        and not missing_thumb
+        and not orphan_thumb
+    )
     print(f"LIVE PAIR CONSISTENT        : {ok}")
     print()
 
@@ -75,7 +81,9 @@ def main() -> int:
             ids, cols = ids_from_chroma(d)
             extra = ids - live_ids
             print(f"{name}")
-            print(f"  collections={cols} ids={len(ids)} not-in-live={len(extra)} {sorted(extra)[:5]}")
+            print(
+                f"  collections={cols} ids={len(ids)} not-in-live={len(extra)} {sorted(extra)[:5]}"
+            )
             if extra:
                 all_safe = False
         else:

@@ -11,6 +11,7 @@ The image files on disk are left alone — only the index entries are removed.
     python scripts/purge_stray_entries.py           # report only
     python scripts/purge_stray_entries.py --apply   # actually delete
 """
+
 import argparse
 import os
 import sys
@@ -31,9 +32,7 @@ def main() -> int:
     args = parser.parse_args()
 
     client = chromadb.PersistentClient(path=settings.DB_PATH)
-    collection = client.get_or_create_collection(
-        name="images", metadata={"hnsw:space": "cosine"}
-    )
+    collection = client.get_or_create_collection(name="images", metadata={"hnsw:space": "cosine"})
 
     before = collection.count()
     stray = [i for i in collection.get()["ids"] if not is_coco_id(i)]

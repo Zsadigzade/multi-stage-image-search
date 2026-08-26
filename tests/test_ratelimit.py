@@ -6,6 +6,7 @@ heatmap generation (~335 ms of CPU per uncached call) and the server-side
 URL fetcher. A single client looping over either can saturate the two vCPUs
 a free container gets.
 """
+
 import pytest
 
 # Imported through backend.app on purpose: app.py loads the limiter as a bare
@@ -97,9 +98,7 @@ def test_retry_after_is_zero_for_an_unseen_key():
 def test_bucket_table_is_bounded():
     """An unbounded dict keyed by client IP is a memory-exhaustion primitive."""
     clock = FakeClock()
-    limiter = TokenBucketLimiter(
-        capacity=1, refill_per_sec=1.0, clock=clock, max_keys=10
-    )
+    limiter = TokenBucketLimiter(capacity=1, refill_per_sec=1.0, clock=clock, max_keys=10)
 
     for i in range(100):
         limiter.allow(f"client-{i}")
@@ -170,8 +169,11 @@ def test_client_key_tolerates_a_shorter_chain_than_configured():
 def test_spoofing_is_blocked_end_to_end(client):
     """Through the real middleware, with the proxy-trusting config a Space uses."""
     ratelimit.configure(
-        search_per_min=600, heavy_per_min=60, heavy_burst=2,
-        trust_forwarded_for=True, trusted_hops=1,
+        search_per_min=600,
+        heavy_per_min=60,
+        heavy_burst=2,
+        trust_forwarded_for=True,
+        trusted_hops=1,
     )
 
     codes = [

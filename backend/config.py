@@ -28,11 +28,11 @@ class Settings(BaseSettings):
     PROMPT_TEMPLATE_MODE: str = "off"
 
     # Search settings
-    RETRIEVAL_TOP_K: int = 50       # Candidates from ChromaDB
+    RETRIEVAL_TOP_K: int = 50  # Candidates from ChromaDB
     # Default results returned when a request does not ask for a specific count.
     # Callers override it per request with top_k (see app.MAX_TOP_K for the cap).
-    RERANK_TOP_K: int = 24          # Final results after reranking
-    RERANK_BATCH_SIZE: int = 8      # Lower = less RAM, 8 safe for CPU
+    RERANK_TOP_K: int = 24  # Final results after reranking
+    RERANK_BATCH_SIZE: int = 8  # Lower = less RAM, 8 safe for CPU
 
     # ChromaDB collection holding 768-D ViT-L/14 image embeddings. When this
     # collection exists, stage 2 becomes genuine ViT-L/14 reranking; when it does
@@ -153,7 +153,13 @@ settings = Settings()
 # container bakes the index in read-only and only the heatmap cache is written,
 # so a failure here should surface when a write is actually attempted rather
 # than crash the process at import.
-for d in [settings.IMAGES_DIR, settings.EMBEDDINGS_DIR, settings.DB_PATH, settings.THUMBNAILS_DIR, settings.HEATMAP_CACHE_DIR]:
+for d in [
+    settings.IMAGES_DIR,
+    settings.EMBEDDINGS_DIR,
+    settings.DB_PATH,
+    settings.THUMBNAILS_DIR,
+    settings.HEATMAP_CACHE_DIR,
+]:
     try:
         os.makedirs(d, exist_ok=True)
     except OSError:

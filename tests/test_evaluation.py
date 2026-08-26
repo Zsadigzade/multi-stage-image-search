@@ -10,6 +10,7 @@ recall (with a median relevant set of 127 images out of 5000, recall@10 caps at
 7.9%), and a scorer that quietly conflated precision with recall would produce a
 plausible-looking table that meant nothing.
 """
+
 import importlib.util
 import os
 
@@ -26,9 +27,7 @@ SCRIPTS = os.path.join(os.path.dirname(__file__), "..", "scripts")
 
 def _load(name: str):
     """Import a script by path — scripts/ is not a package."""
-    spec = importlib.util.spec_from_file_location(
-        name, os.path.join(SCRIPTS, f"{name}.py")
-    )
+    spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPTS, f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -37,6 +36,7 @@ def _load(name: str):
 # ----------------------------------------------------------------------
 # Prompt templating
 # ----------------------------------------------------------------------
+
 
 def test_off_returns_the_query_untouched():
     assert prompt_variants("dog and couch", "off") == ["dog and couch"]
@@ -77,6 +77,7 @@ def test_config_default_is_off():
 # ----------------------------------------------------------------------
 # Metric scorers
 # ----------------------------------------------------------------------
+
 
 @pytest.fixture(scope="module")
 def evaluate():
@@ -120,6 +121,7 @@ def test_set_truth_handles_an_empty_ranking(evaluate):
 # ----------------------------------------------------------------------
 # Paired comparison
 # ----------------------------------------------------------------------
+
 
 @pytest.fixture(scope="module")
 def compare():

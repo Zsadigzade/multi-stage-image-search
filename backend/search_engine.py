@@ -13,6 +13,7 @@ Design principles (laptop-friendly):
   encoder (query-side only), which is lightweight.
 - Heatmaps are generated on-demand per image click, not for all results.
 """
+
 import base64
 import hashlib
 import logging
@@ -108,16 +109,33 @@ class SearchEngine:
         )
 
         # Stage 2 can be skipped entirely on slow CPUs.
-        self.skip_rerank = (
-            settings.SKIP_RERANK_ON_CPU and self.retrieval_encoder.device == "cpu"
-        )
+        self.skip_rerank = settings.SKIP_RERANK_ON_CPU and self.retrieval_encoder.device == "cpu"
         if self.skip_rerank:
             logger.info("SKIP_RERANK_ON_CPU is set — stage 2 disabled, using retrieval order.")
 
         logger.info(
-            f"SearchEngine ready in {time.time()-t0:.1f}s. "
+            f"SearchEngine ready in {time.time() - t0:.1f}s. "
             f"Index has {self.collection.count()} images."
         )
+
+    def active_rerank_model_name(self) -> str | None:
+        """
+        The rerank model that is actually loaded, or None when stage 2 is exact
+        cosine in the retrieval space.
+
+        Reported instead of `settings.CLIP_RERANK_MODEL` because that setting is
+        a plan, not a fact: it holds "ViT-L/14" whenever the config says so, even
+        with LOAD_RERANK_MODEL off and no `images_vitl14` collection to score
+        against. `CrossEncoderReranker.mode` is decided from what was actually
+        constructed, so it is the honest source.
+        """
+        if self.reranker.mode != "vit-l14":
+            return None
+        return self.reranker.rerank_encoder.model_name
+
+    def rerank_mode(self) -> str:
+        """`"vit-l14"` or `"exact-cosine"` — what stage 2 is doing right now."""
+        return self.reranker.mode
         self.metrics = self._new_metrics()
         self._heatmap_writes = 0
 
@@ -226,13 +244,9 @@ class SearchEngine:
         results = self._rerank_text(query, raw, query_emb, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
-        return self._finish(
-            "text", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
-        )
+        return self._finish("text", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
-    async def search_image(
-        self, image: Image.Image, top_k: int | None = None
-    ) -> SearchResponse:
+    async def search_image(self, image: Image.Image, top_k: int | None = None) -> SearchResponse:
         """Full three-stage image-similarity search. See search_text re: top_k."""
         top_k = self._effective_top_k(top_k)
 
@@ -250,13 +264,9 @@ class SearchEngine:
         results = self._rerank_image(query_emb, raw, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
 
-        return self._finish(
-            "image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start
-        )
+        return self._finish("image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
-    async def search_similar(
-        self, image_id: str, top_k: int | None = None
-    ) -> SearchResponse:
+    async def search_similar(self, image_id: str, top_k: int | None = None) -> SearchResponse:
         """
         Find images like one already in the index, by its id.
 
@@ -355,7 +365,7 @@ class SearchEngine:
         """
         Generate base64-encoded heatmap for a specific image + text query.
         Called on-demand when the user clicks "Show Heatmap".
-        
+
         Uses query-conditional attention: highlights image regions relevant to the query.
         """
         filepath = self._resolve_local_path(image_id)
@@ -566,10 +576,7 @@ class SearchEngine:
         ids = raw["ids"][0]
         meta_by_id = dict(zip(ids, raw["metadatas"][0], strict=True))
         # ChromaDB cosine distance → similarity.
-        retrieval_by_id = {
-            i: 1.0 - d
-            for i, d in zip(ids, raw["distances"][0], strict=True)
-        }
+        retrieval_by_id = {i: 1.0 - d for i, d in zip(ids, raw["distances"][0], strict=True)}
 
         return [
             self._build_result(

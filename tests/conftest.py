@@ -23,9 +23,20 @@ class DummyEngine:
             "modes": {"text": 3, "image": 1, "similar": 0},
         }
         self.added_images = []
+        # Mirrors the shipped configuration: stage 2 is exact cosine in the
+        # retrieval space, so no rerank model is loaded. Tests that need the
+        # other state set these two attributes.
+        self.active_rerank_model = None
+        self.mode = "exact-cosine"
 
     def get_index_size(self):
         return 1
+
+    def active_rerank_model_name(self):
+        return self.active_rerank_model
+
+    def rerank_mode(self):
+        return self.mode
 
     def add_image(self, path):
         self.added_images.append(path)

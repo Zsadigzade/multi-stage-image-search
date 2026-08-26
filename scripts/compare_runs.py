@@ -22,6 +22,7 @@ interval over the per-query differences.
     python scripts/compare_runs.py baseline.json ensemble.json
     python scripts/compare_runs.py a.json b.json --by-stratum
 """
+
 import argparse
 import json
 import sys
@@ -42,15 +43,12 @@ def check_comparable(a: dict, b: dict) -> None:
     for field in ("mode", "queries_file", "index_sha256", "pool"):
         if a.get(field) != b.get(field):
             raise SystemExit(
-                f"runs are not comparable: {field} differs "
-                f"({a.get(field)!r} vs {b.get(field)!r})"
+                f"runs are not comparable: {field} differs ({a.get(field)!r} vs {b.get(field)!r})"
             )
     if set(a["per_query"]) != set(b["per_query"]):
         only_a = len(set(a["per_query"]) - set(b["per_query"]))
         only_b = len(set(b["per_query"]) - set(a["per_query"]))
-        raise SystemExit(
-            f"query sets differ: {only_a} only in A, {only_b} only in B"
-        )
+        raise SystemExit(f"query sets differ: {only_a} only in A, {only_b} only in B")
 
 
 def bootstrap_ci(diffs: np.ndarray, resamples: int = RESAMPLES) -> tuple[float, float]:

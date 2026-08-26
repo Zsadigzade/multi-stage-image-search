@@ -1,5 +1,13 @@
 # For Part 2 — `/api/stats` advertises a reranker that is not loaded
 
+> **RESOLVED 2026-08-26.** Fixed along the shape suggested below:
+> `SearchEngine.active_rerank_model_name()` returns a name only when a rerank
+> encoder was constructed against a matching collection, `None` otherwise, and
+> `rerank_mode()` names what stage 2 is doing. Two tests assert both states
+> through `DummyEngine`. Verified over HTTP against the rebuilt container:
+> `{"rerank_model": null, "rerank_mode": "exact-cosine"}`. The rest of this note
+> is kept as the record of the defect.
+
 Raised by Part 3. `backend/app.py` is Part 2's file, so this is a request, not
 an edit.
 

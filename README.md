@@ -260,7 +260,7 @@ python scripts/smoke_deploy.py https://<owner>-<space>.hf.space
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/health` | liveness + index size |
-| `GET /api/stats` | index size, device, model names |
+| `GET /api/stats` | index size, device, and the models actually loaded — `rerank_model` is `null` with `rerank_mode: "exact-cosine"` unless a ViT-L/14 collection exists, rather than echoing the configured name |
 | `GET /api/metrics` | rolling search and heatmap latencies |
 | `POST /api/search/text` | `{"query": "a dog", "top_k": 24}` |
 | `POST /api/search/image` | multipart upload; `?top_k=` in the query string |

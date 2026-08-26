@@ -165,10 +165,13 @@ but "conditional" does not mean "dramatic on every image".
   `retrieval_score == rerank_score` to four decimals. **Do not describe it as
   improving results.** Genuine ViT-L/14 reranking activates only once an
   `images_vitl14` collection exists.
-- **`/api/stats` reports `rerank_model: "ViT-L/14"` even when no reranker is
-  loaded.** It echoes `settings.CLIP_RERANK_MODEL` without consulting
-  `LOAD_RERANK_MODEL`. Known; see
-  `reports/handoff/for-part-2-stats-rerank-model.md`.
+- **`/api/stats` reports the rerank model that is *loaded*, not the one
+  configured** — `null` plus `"rerank_mode": "exact-cosine"` on this deployment.
+  It used to echo `settings.CLIP_RERANK_MODEL` unconditionally and answer
+  `"ViT-L/14"` with no reranker in the process. Fixed via
+  `SearchEngine.active_rerank_model_name()`; the write-up of the defect is at
+  `reports/handoff/for-part-2-stats-rerank-model.md`. Do not "restore" the
+  config echo — a config value is a plan, a loaded model is a fact.
 - **Uploads are queries, never corpus.** Nothing a user submits enters ChromaDB.
   An older build did index uploads; `scripts/purge_stray_entries.py` exists
   because of it.

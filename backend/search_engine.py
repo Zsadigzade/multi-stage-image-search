@@ -102,6 +102,9 @@ class SearchEngine:
         if self.skip_rerank:
             logger.info("SKIP_RERANK_ON_CPU is set, so stage 2 is off and we keep stage 1 order.")
 
+        self.metrics = self._new_metrics()
+        self._heatmap_writes = 0
+
         logger.info(
             f"SearchEngine ready in {time.time() - t0:.1f}s. "
             f"Index has {self.collection.count()} images."
@@ -120,8 +123,6 @@ class SearchEngine:
     def rerank_mode(self) -> str:
         """What stage 2 is doing right now: "vit-l14" or "exact-cosine"."""
         return self.reranker.mode
-        self.metrics = self._new_metrics()
-        self._heatmap_writes = 0
 
     @staticmethod
     def _new_metrics() -> dict:

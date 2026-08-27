@@ -20,6 +20,26 @@ def _engine() -> SearchEngine:
     return engine
 
 
+class _FakeEncoder:
+    """Enough of CLIPEncoder for __init__ to finish, with no weights loaded."""
+
+    device = "cpu"
+    model_name = "ViT-B/32"
+
+
+class _FakeCollection:
+    def count(self):
+        return 0
+
+
+class _FakeChroma:
+    def get_or_create_collection(self, name, metadata=None):
+        return _FakeCollection()
+
+    def list_collections(self):
+        return []
+
+
 # ---------------------------------------------------------------------------
 # Latency buckets
 # ---------------------------------------------------------------------------
@@ -75,6 +95,39 @@ def test_a_broken_metrics_dict_does_not_break_a_search():
     engine.metrics = None  # whatever went wrong upstream
 
     engine._record_search("text", 40.0, 0.2, 40.5)  # must not raise
+
+
+def test_a_real_constructor_sets_up_the_metrics(monkeypatch):
+    """The constructor has to create the buckets, not just _record_search.
+
+    Every other test here builds the engine with __new__ and sets metrics by
+    hand, so none of them ever ran __init__. That is how two lines of dead code
+    after a return in rerank_mode() went unnoticed: self.metrics was never
+    created, _record_search swallowed the AttributeError, and /api/metrics
+    answered count 0 forever while the whole suite stayed green.
+    """
+    from backend import search_engine as se
+
+    monkeypatch.setattr(se, "CLIPEncoder", lambda **kwargs: _FakeEncoder())
+    monkeypatch.setattr(se.chromadb, "PersistentClient", lambda path: _FakeChroma())
+    monkeypatch.setattr(se.settings, "SKIP_RERANK_ON_CPU", False)
+
+    engine = se.SearchEngine()
+
+    assert engine.metrics is not None, "the constructor never created the buckets"
+    assert set(engine.metrics) == {
+        "retrieval_ms",
+        "rerank_ms",
+        "total_ms",
+        "heatmap_ms",
+        "modes",
+    }
+    assert engine._heatmap_writes == 0
+
+    # And the buckets actually take samples, rather than being silently dropped.
+    engine._record_search("text", 40.0, 0.2, 40.5)
+    assert list(engine.metrics["total_ms"]) == [40.5]
+    assert engine.metrics["modes"]["text"] == 1
 
 
 # ---------------------------------------------------------------------------

@@ -1,8 +1,7 @@
-"""
-CLIP Encoder: wraps OpenAI CLIP for both image and text embedding.
+"""Wrapper around OpenAI CLIP for encoding text and images.
 
-Stage 1 (retrieval): ViT-B/32 — fast, ~340MB
-Stage 2 (reranking): ViT-L/14 — more accurate, ~600MB
+Stage 1 uses ViT-B/32, which is fast and about 340MB.
+Stage 2 would use ViT-L/14, which is better but about 600MB.
 """
 
 import logging
@@ -22,19 +21,15 @@ PATCH_GRIDS = {
     "ViT-L/14": (16, 16),
 }
 
-# Which transformer block Grad-CAM reads, as a fraction of depth. Measured on
-# COCO samples: blocks around 0.75 depth localise the queried object, the last
-# blocks give a zero or inverted map, and early blocks are close to noise.
+# Which transformer block Grad-CAM reads from, as a fraction of the depth. I
+# tried this on COCO images: around 0.75 the map points at the right object, the
+# last blocks give an empty or inverted map, and the early blocks are noise.
 GRADCAM_DEPTH = 0.75
 
 
-# Prompt templating. CLIP was trained on captions, not on bare nouns, so the
-# published zero-shot numbers wrap the class name in a sentence and average
-# several wordings. A subset of the OpenAI ImageNet prompt set, chosen to vary
-# framing and scale without asserting anything about the image.
-#
-# Off by default: whether it helps *this* index and *these* queries is a
-# measured question, not an assumption. See reports/metrics/prompt-template.md.
+# CLIP was trained on captions, not single words, so the published zero-shot
+# results put the word in a sentence and average a few wordings. These are a few
+# of the OpenAI ImageNet prompts. Off by default, see the config comment.
 PROMPT_TEMPLATES = (
     "a photo of a {}.",
     "a photo of the {}.",
@@ -49,11 +44,10 @@ TEMPLATE_MODES = ("off", "single", "ensemble")
 
 
 def prompt_variants(text: str, mode: str) -> list[str]:
-    """
-    Expand a query into the strings that will actually be tokenized.
+    """Turn a query into the strings that actually get tokenized.
 
-    One source of truth for the backend and the evaluator: a templating result
-    measured offline has to describe the strings the served path really encodes.
+    The backend and the evaluator both call this, so a measurement of templating
+    describes the same strings the real search uses.
     """
     if mode == "off":
         return [text]
@@ -65,13 +59,11 @@ def prompt_variants(text: str, mode: str) -> list[str]:
 
 
 def _configured_template_mode() -> str:
-    """
-    Read the default mode from settings.
+    """Read the default mode out of the settings.
 
-    `backend/` is on sys.path when the app runs but not when this module is
-    imported as `backend.models.clip_encoder`, so the fallback puts it there
-    rather than quietly defaulting -- a silent default here would mean the
-    served path stopped templating and no test would notice.
+    backend/ is on sys.path when the server runs but not when this file is
+    imported as backend.models.clip_encoder, so add it instead of silently
+    picking a default that would not match what the server does.
     """
     try:
         from config import settings
@@ -84,12 +76,11 @@ def _configured_template_mode() -> str:
 
 
 def _fallback_image_attention(image: Image.Image, model_name: str) -> np.ndarray:
-    """
-    Last-resort saliency when the ViT internals cannot be read.
+    """Last resort when the attention weights cannot be read at all.
 
-    This is NOT attention — it is the image's own luminance, downsampled to the
-    patch grid. It exists only so the endpoint degrades instead of erroring, and
-    callers log a warning when it is used.
+    This is not attention. It is just the brightness of the image shrunk to the
+    patch grid, so the endpoint returns something instead of failing. Callers log
+    a warning when it happens, because the picture would not explain the model.
     """
     grid_h, grid_w = PATCH_GRIDS.get(model_name, (7, 7))
     resized = image.convert("L").resize((grid_w, grid_h), Image.Resampling.BICUBIC)
@@ -110,8 +101,8 @@ class CLIPEncoder:
     ):
         self.model_name = model_name
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        # Explicit argument wins so the evaluator can sweep the three conditions
-        # in one process without mutating global settings.
+        # An explicit argument wins, so the evaluator can test all three modes in
+        # one run without changing the global settings.
         if template_mode is None:
             template_mode = _configured_template_mode()
         if template_mode not in TEMPLATE_MODES:
@@ -128,13 +119,11 @@ class CLIPEncoder:
     # ------------------------------------------------------------------
 
     def encode_text(self, text: str) -> np.ndarray:
-        """
-        Return a normalised 512-D (ViT-B/32) or 768-D (ViT-L/14) vector.
+        """Encode a query into a normalised vector, 512-D or 768-D by model.
 
-        Under a templating mode the query is expanded into several sentences,
-        each encoded, and the unit vectors averaged before a final renormalise —
-        the standard CLIP prompt ensemble. With the mode off (the default) this
-        is one tokenize of the raw string, as it always was.
+        In a templating mode the query becomes several sentences, each one is
+        encoded, and the vectors are averaged and normalised again. With the mode
+        off, which is the default, the raw string is encoded once.
         """
         variants = prompt_variants(text, self.template_mode)
         tokens = clip.tokenize(variants, truncate=True).to(self.device)
@@ -159,7 +148,7 @@ class CLIPEncoder:
         return features.cpu().float().numpy()[0]
 
     def encode_images_batch(self, images: list[Image.Image], batch_size: int = 32) -> np.ndarray:
-        """Encode a list of PIL images, returning shape (N, D)."""
+        """Encode several images at once. Returns shape (N, D)."""
         all_features: list[np.ndarray] = []
 
         for i in range(0, len(images), batch_size):
@@ -177,14 +166,11 @@ class CLIPEncoder:
         return self.encode_image(img)
 
     # ------------------------------------------------------------------
-    # CLIP similarity score (proper, using logit_scale)
+    # Similarity scores
     # ------------------------------------------------------------------
 
     def compute_similarity(self, text_embedding: np.ndarray, image_embedding: np.ndarray) -> float:
-        """
-        Compute CLIP's native similarity (logit-scaled cosine) between
-        a text and image embedding. Higher = more relevant.
-        """
+        """CLIP's own similarity score between a text and an image. Higher is better."""
         t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)
         i = torch.from_numpy(image_embedding).unsqueeze(0).to(self.device)
         logit_scale = self.model.logit_scale.exp()
@@ -195,31 +181,28 @@ class CLIPEncoder:
     def compute_similarities_batch(
         self, text_embedding: np.ndarray, image_embeddings: np.ndarray
     ) -> np.ndarray:
-        """
-        Vectorised version: returns shape (N,) of similarity scores.
-        Used during reranking to score all top-K candidates at once.
-        """
-        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)  # (1, D)
-        imgs = torch.from_numpy(image_embeddings).to(self.device)  # (N, D)
+        """Same thing for many images at once. Returns shape (N,)."""
+        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)
+        imgs = torch.from_numpy(image_embeddings).to(self.device)
         logit_scale = self.model.logit_scale.exp()
         with torch.no_grad():
-            scores = (logit_scale * (t @ imgs.T)).squeeze(0)  # (N,)
+            scores = (logit_scale * (t @ imgs.T)).squeeze(0)
         return scores.cpu().float().numpy()
 
     # ------------------------------------------------------------------
-    # Patch-level attention (for heatmaps)
+    # Attention over patches, used for the heatmaps
     # ------------------------------------------------------------------
 
     def _collect_attention_weights(self, image: Image.Image) -> list[torch.Tensor]:
-        """
-        Run the visual encoder and capture the per-layer attention matrices.
+        """Encode the image and grab the attention matrix of every layer.
 
-        CLIP's `ResidualAttentionBlock.attention()` hardcodes `need_weights=False`,
-        so `nn.MultiheadAttention` returns `(output, None)` and a plain forward hook
-        can never see the weights. We temporarily wrap each block's `attn.forward`
-        to force `need_weights=True`, then restore the originals.
+        This cannot be done with a normal forward hook. CLIP's attention blocks
+        call MultiheadAttention with need_weights=False, so the weights are thrown
+        away before a hook could see them and the hook only gets None. Instead we
+        swap each block's attn.forward for a wrapper that turns need_weights back
+        on, run the model, then put the original functions back.
 
-        Returns a list of (L, L) head-averaged attention matrices, one per layer.
+        Returns one (L, L) matrix per layer, averaged over the heads.
         """
         tensor = self.preprocess(image).unsqueeze(0).to(self.device)
         blocks = list(self.model.visual.transformer.resblocks)
@@ -232,11 +215,11 @@ class CLIPEncoder:
                 try:
                     out = original(query, key, value, average_attn_weights=True, **kwargs)
                 except TypeError:
-                    # torch < 1.11 has no average_attn_weights; it averages by default
+                    # Older torch has no average_attn_weights and averages anyway.
                     out = original(query, key, value, **kwargs)
                 weights = out[1]
                 if weights is not None:
-                    # (batch, L, S) with batch == 1
+                    # Shape is (batch, L, S) and the batch is always 1 here.
                     attentions.append(weights.detach().float().cpu()[0])
                 return out
 
@@ -254,23 +237,21 @@ class CLIPEncoder:
         return attentions
 
     def get_image_attention(self, image: Image.Image) -> np.ndarray:
-        """
-        Query-agnostic saliency via multi-layer Attention Rollout
-        (Abnar & Zuidema, 2020) over the CLIP ViT.
+        """Attention Rollout (Abnar and Zuidema, 2020). Does not use the query.
 
-        Per layer: average heads, add the identity to account for the residual
-        stream, renormalise rows. Then compose layers as
-        Ã = A_L · A_{L-1} · … · A_1 and read row 0 (the CLS token) to get how
-        much each input patch contributes to the pooled image embedding.
+        For each layer: average the heads, add the identity matrix because of the
+        residual connection, then normalise the rows. Multiply the layers together
+        and read row 0, which is the CLS token, to see how much each patch fed
+        into the final image vector.
 
-        Returns shape (num_patches,) — 49 for ViT-B/32, 256 for ViT-L/14.
+        Returns one score per patch, so 49 for ViT-B/32 and 256 for ViT-L/14.
         """
         attentions = self._collect_attention_weights(image)
 
         if not attentions:
             logger.warning(
-                "No attention weights captured from %s — falling back to luminance "
-                "saliency, which does NOT explain the model.",
+                "No attention weights captured from %s, falling back to brightness, "
+                "which does not explain the model.",
                 self.model_name,
             )
             return _fallback_image_attention(image, self.model_name)
@@ -282,20 +263,17 @@ class CLIPEncoder:
             a_aug = a_aug / a_aug.sum(dim=-1, keepdim=True)
             rollout = a_aug if rollout is None else a_aug @ rollout
 
-        # Row 0 is the CLS token; columns 1: are the image patches.
+        # Row 0 is the CLS token and everything after column 0 is a patch.
         return rollout[0, 1:].numpy().astype(float)
 
     def _patch_embeddings(self, image: Image.Image) -> torch.Tensor | None:
-        """
-        Per-patch embeddings projected into CLIP's joint image-text space.
+        """One embedding per patch, in the same space as the text embeddings.
 
-        `VisionTransformer.forward` pools to the CLS token *before* applying
-        `ln_post` and `proj`, discarding the spatial tokens. We hook the
-        transformer output (LND), then apply `ln_post` and `proj` to *every*
-        token instead of only CLS — giving each patch a vector directly
-        comparable to a text embedding.
+        CLIP normally keeps only the CLS token before the last two steps, ln_post
+        and proj, and throws the patch tokens away. So we hook the transformer
+        output and run those two steps on every token instead of only on CLS.
 
-        Returns (num_patches, D), L2-normalised, or None if the hook saw nothing.
+        Returns (num_patches, D) normalised, or None if the hook caught nothing.
         """
         tensor = self.preprocess(image).unsqueeze(0).to(self.device)
         captured: dict[str, torch.Tensor] = {}
@@ -316,36 +294,34 @@ class CLIPEncoder:
 
         visual = self.model.visual
         with torch.no_grad():
-            x = tokens.permute(1, 0, 2)  # LND -> NLD
-            x = visual.ln_post(x)  # applied to all tokens, not just CLS
+            x = tokens.permute(1, 0, 2)  # LND to NLD
+            x = visual.ln_post(x)  # on all tokens, not only CLS
             if visual.proj is not None:
                 x = x @ visual.proj
-            x = x[0, 1:]  # drop CLS -> (num_patches, D)
+            x = x[0, 1:]  # drop CLS, leaving (num_patches, D)
             x = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
         return x.float().cpu()
 
     def get_query_conditional_attention(self, image: Image.Image, query: str) -> np.ndarray:
-        """
-        Query-conditional relevance map via Grad-CAM on the visual transformer.
+        """Grad-CAM on the vision transformer. This one does depend on the query.
 
-        Backpropagates the image-text cosine similarity to an intermediate block's
-        token activations and weights each patch by grad · activation. Because the
-        gradient comes from the similarity to *this* query, the map changes with
-        the query — that is the whole point of the feature.
+        It computes the cosine similarity between the image and the query, calls
+        backward, and scores each patch by gradient times activation. The gradient
+        comes from this query, so a different query gives a different map, which is
+        the whole point of the feature.
 
-        Two details that are easy to get wrong:
+        Two things here are easy to get wrong:
 
-        - The layer must be intermediate. `VisionTransformer.forward` pools only
-          the CLS token, so at the final block the patch tokens feed nothing
-          downstream and their gradient is exactly zero — a last-layer Grad-CAM
-          here returns an all-zero map. `GRADCAM_DEPTH` picks a block that still
-          influences CLS through later attention.
-        - Negative relevance is clipped, but if that empties the map (the query
-          matches nothing in the image) the unclipped signal is returned rather
-          than a flat image.
+        - The layer has to be somewhere in the middle. CLIP only keeps the CLS
+          token at the end, so in the last block the patch tokens feed nothing and
+          their gradient is exactly zero, which gives a completely empty map.
+          GRADCAM_DEPTH picks a block that still reaches CLS through later layers.
+        - Negative scores are clipped away, but if that leaves nothing at all,
+          which happens when the query matches none of the image, return the
+          unclipped values instead of a flat picture.
 
-        Returns shape (num_patches,); the renderer min-max normalises it.
+        Returns one score per patch. attention_viz normalises them.
         """
         blocks = self.model.visual.transformer.resblocks
         layer = max(0, min(len(blocks) - 1, int(len(blocks) * GRADCAM_DEPTH)))
@@ -381,7 +357,7 @@ class CLIPEncoder:
             logger.warning("No Grad-CAM activations captured; using patch similarity.")
             return self._patch_similarity(image, query)
 
-        # tokens: (L, batch, D) in LND layout; index 0 along L is the CLS token.
+        # tokens is (L, batch, D) and position 0 along L is the CLS token.
         cam = (tokens.grad * tokens).sum(dim=-1)[:, 0].detach()
         cam = cam[1:]
 
@@ -392,14 +368,12 @@ class CLIPEncoder:
         return positive.float().cpu().numpy().astype(float)
 
     def _patch_similarity(self, image: Image.Image, query: str) -> np.ndarray:
-        """
-        Fallback relevance map: cosine similarity between each projected patch
-        token and the query embedding.
+        """Backup map: cosine similarity between each patch and the query.
 
-        Query-conditional and cheap, but noticeably noisier than Grad-CAM — CLIP
-        only ever trains the CLS token for the joint space, so patch tokens carry
-        a large query-agnostic component that can invert the map. Used only when
-        Grad-CAM is unavailable.
+        It is cheap and it does depend on the query, but it is much noisier than
+        Grad-CAM. CLIP only ever trains the CLS token for the shared space, so the
+        patch vectors carry a lot that has nothing to do with the query and the map
+        can even come out inverted. Only used when Grad-CAM fails.
         """
         patches = self._patch_embeddings(image)
         if patches is None:

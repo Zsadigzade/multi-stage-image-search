@@ -1,17 +1,11 @@
-"""
-SearchEngine: orchestrates the three-stage retrieval pipeline.
+"""The three stages of the search pipeline.
 
-  Stage 1 — Retrieval: CLIP ViT-B/32 + ChromaDB cosine search → top-50
-  Stage 2 — Reranking: CLIP ViT-L/14 rescoring          → top-10
-  Stage 3 — Explainability: Attention-Rollout heatmap    → on demand
+  Stage 1, retrieval: CLIP ViT-B/32 + ChromaDB cosine search, top 50
+  Stage 2, re-scoring: exact cosine over those candidates, top 10
+  Stage 3, explainability: heatmap for one image, only when asked for
 
-Design principles (laptop-friendly):
-- Models loaded once at startup and reused.
-- Embeddings are pre-computed (via indexing notebook / script) so NO CLIP
-  inference happens during a typical search if the DB is warm.
-- Reranking uses stored ViT-B/32 embeddings + the stronger ViT-L/14 TEXT
-  encoder (query-side only), which is lightweight.
-- Heatmaps are generated on-demand per image click, not for all results.
+The models load once at startup. Image embeddings are computed ahead of time by
+the indexing script, so a normal text search does no image inference.
 """
 
 import base64
@@ -32,21 +26,18 @@ from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-# How many recent samples each latency bucket keeps. Percentiles over fewer than
-# a handful of these mean very little, which is why the API reports the count
-# alongside them.
+# How many recent timings each latency bucket keeps. /api/metrics also returns the
+# count, because a percentile over three samples means nothing.
 METRIC_SAMPLES = 200
 
-# Heatmap cache eviction used to list the whole cache directory on every single
-# request, just to find out whether it needed to do anything. It now sweeps once
-# per this many writes. The counter is per-process and resets on restart, so the
-# cache can briefly sit above HEATMAP_CACHE_MAX_FILES — acceptable for a JPEG
-# cache, which this is, rather than a quota, which it is not.
+# Clean up the heatmap cache once every 50 writes instead of on every request.
+# Checking the folder every time meant listing the whole directory just to find
+# out there was nothing to delete.
 HEATMAP_SWEEP_INTERVAL = 50
 
 
 class UnknownImage(LookupError):
-    """Raised when a caller names an image id the index does not hold."""
+    """Raised when an image id is not in the index."""
 
 
 @dataclass
@@ -72,22 +63,20 @@ class SearchEngine:
     def __init__(self):
         t0 = time.time()
 
-        # --- CLIP retrieval encoder (always loaded) ---
+        # Retrieval encoder, always loaded.
         self.retrieval_encoder = CLIPEncoder(
             model_name=settings.CLIP_RETRIEVAL_MODEL,
         )
 
-        # --- ChromaDB ---
         self.chroma_client = chromadb.PersistentClient(path=settings.DB_PATH)
         self.collection = self.chroma_client.get_or_create_collection(
             name="images",
             metadata={"hnsw:space": "cosine"},
         )
 
-        # --- Optional ViT-L/14 rerank space ---
-        # Only worth loading the 600MB rerank model if a matching collection of
-        # 768-D image embeddings exists; otherwise its vectors have nothing to be
-        # compared against and it would sit in RAM unused.
+        # Optional ViT-L/14 reranker. Only load the 600MB model if the matching
+        # collection of 768-D embeddings exists, otherwise there is nothing to
+        # compare its vectors against and it would just eat RAM.
         rerank_collection = self._get_rerank_collection()
         rerank_encoder: CLIPEncoder | None = None
         if (
@@ -108,10 +97,10 @@ class SearchEngine:
             self.retrieval_encoder, rerank_encoder, rerank_collection
         )
 
-        # Stage 2 can be skipped entirely on slow CPUs.
+        # Stage 2 can be turned off completely on a slow CPU.
         self.skip_rerank = settings.SKIP_RERANK_ON_CPU and self.retrieval_encoder.device == "cpu"
         if self.skip_rerank:
-            logger.info("SKIP_RERANK_ON_CPU is set — stage 2 disabled, using retrieval order.")
+            logger.info("SKIP_RERANK_ON_CPU is set, so stage 2 is off and we keep stage 1 order.")
 
         logger.info(
             f"SearchEngine ready in {time.time() - t0:.1f}s. "
@@ -119,38 +108,28 @@ class SearchEngine:
         )
 
     def active_rerank_model_name(self) -> str | None:
-        """
-        The rerank model that is actually loaded, or None when stage 2 is exact
-        cosine in the retrieval space.
+        """Name of the rerank model that is loaded, or None if stage 2 is plain cosine.
 
-        Reported instead of `settings.CLIP_RERANK_MODEL` because that setting is
-        a plan, not a fact: it holds "ViT-L/14" whenever the config says so, even
-        with LOAD_RERANK_MODEL off and no `images_vitl14` collection to score
-        against. `CrossEncoderReranker.mode` is decided from what was actually
-        constructed, so it is the honest source.
+        We read the reranker's own mode instead of settings.CLIP_RERANK_MODEL,
+        because the setting says "ViT-L/14" even when nothing was loaded.
         """
         if self.reranker.mode != "vit-l14":
             return None
         return self.reranker.rerank_encoder.model_name
 
     def rerank_mode(self) -> str:
-        """`"vit-l14"` or `"exact-cosine"` — what stage 2 is doing right now."""
+        """What stage 2 is doing right now: "vit-l14" or "exact-cosine"."""
         return self.reranker.mode
         self.metrics = self._new_metrics()
         self._heatmap_writes = 0
 
     @staticmethod
     def _new_metrics() -> dict:
-        """
-        Recent latencies, per stage rather than per request.
+        """Recent latencies, one bucket per stage instead of one per request.
 
-        A single mean over whole-request times hid the two things worth knowing:
-        which stage the time went to, and what the slow end of the distribution
-        looks like. Stage 2 costing 0.2 ms against stage 1's 40 ms is the
-        headline measurement of this pipeline, and it is invisible in a total.
-
-        `modes` counts how the samples were produced, so a percentile can be read
-        with the knowledge that, say, most of it came from text search.
+        Stage 2 costs about 0.2 ms against stage 1's 40 ms, which is the main
+        measurement of this pipeline and is invisible in a single total. "modes"
+        counts which kind of search the samples came from.
         """
         return {
             "retrieval_ms": deque(maxlen=METRIC_SAMPLES),
@@ -163,7 +142,7 @@ class SearchEngine:
     def _record_search(
         self, mode: str, retrieval_ms: float, rerank_ms: float, total_ms: float
     ) -> None:
-        """Best effort: a metrics failure must never fail a search."""
+        """Never let a metrics problem break a search."""
         try:
             self.metrics["retrieval_ms"].append(retrieval_ms)
             self.metrics["rerank_ms"].append(rerank_ms)
@@ -174,9 +153,9 @@ class SearchEngine:
             logger.debug("Could not record search metrics")
 
     def add_image(self, image_path: str) -> str:
-        """Index a single image file into ChromaDB and generate thumbnail.
+        """Add one image file to ChromaDB and make its thumbnail.
 
-        Returns the new image id (stem of filename).
+        Returns the new image id, which is the filename without the extension.
         """
         try:
             from pathlib import Path
@@ -215,13 +194,10 @@ class SearchEngine:
     # ------------------------------------------------------------------
 
     async def search_text(self, query: str, top_k: int | None = None) -> SearchResponse:
-        """
-        Full three-stage text search.
+        """Text search through both stages.
 
-        `top_k` is how many results the caller wants back. It cannot exceed the
-        candidate pool stage 1 retrieves — stage 2 can only order what it was
-        given — so it is clamped to RETRIEVAL_TOP_K rather than silently
-        promising more than the pipeline can produce.
+        top_k is how many results the caller wants. Stage 2 can only reorder the
+        candidates stage 1 found, so top_k is clamped to RETRIEVAL_TOP_K.
         """
         if not query.strip():
             return SearchResponse()
@@ -230,7 +206,7 @@ class SearchEngine:
 
         t_start = time.time()
 
-        # Stage 1 — Retrieval
+        # Stage 1: retrieval
         t1 = time.time()
         query_emb = self.retrieval_encoder.encode_text(query)
         raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K)
@@ -239,7 +215,7 @@ class SearchEngine:
         if not raw["ids"][0]:
             return SearchResponse()
 
-        # Stage 2 — Reranking
+        # Stage 2: re-scoring
         t2 = time.time()
         results = self._rerank_text(query, raw, query_emb, top_k=top_k)
         rerank_ms = (time.time() - t2) * 1000
@@ -247,7 +223,7 @@ class SearchEngine:
         return self._finish("text", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
     async def search_image(self, image: Image.Image, top_k: int | None = None) -> SearchResponse:
-        """Full three-stage image-similarity search. See search_text re: top_k."""
+        """Image search through both stages. top_k works the same as in search_text."""
         top_k = self._effective_top_k(top_k)
 
         t_start = time.time()
@@ -267,14 +243,10 @@ class SearchEngine:
         return self._finish("image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
     async def search_similar(self, image_id: str, top_k: int | None = None) -> SearchResponse:
-        """
-        Find images like one already in the index, by its id.
+        """Find images similar to one already in the index, using its id.
 
-        The frontend used to answer this by downloading the full image into the
-        browser, wrapping it in a File, and posting it back to /api/search/image
-        — a round trip carrying an image the server had indexed itself. The
-        embedding is already stored, so there is nothing to encode: this is the
-        only search mode that runs no CLIP inference at all.
+        The embedding is already stored, so nothing has to be encoded. This is the
+        only search mode that runs no CLIP inference.
 
         Raises UnknownImage if the id is not in the collection.
         """
@@ -289,9 +261,8 @@ class SearchEngine:
             raise UnknownImage(image_id)
 
         query_emb = np.asarray(embeddings[0], dtype=np.float32)
-        # One candidate more than usual, because the query image is its own
-        # nearest neighbour and is about to be dropped. Without the extra slot a
-        # request for the maximum 50 results could only ever return 49.
+        # Ask for one extra candidate, because the query image is its own nearest
+        # neighbour and gets dropped below. Otherwise asking for 50 gives back 49.
         raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K + 1)
         raw = self._drop_candidate(raw, image_id)
         retrieval_ms = (time.time() - t1) * 1000
@@ -309,13 +280,11 @@ class SearchEngine:
 
     @staticmethod
     def _drop_candidate(raw: dict, image_id: str) -> dict:
-        """
-        Remove one id from a ChromaDB result, keeping the parallel lists aligned.
+        """Remove one id from a ChromaDB result and keep the lists lined up.
 
-        Every list here is indexed by the same position, so dropping from one
-        and not the others would silently pair each remaining id with its
-        neighbour's score and metadata. That is why this filters by index rather
-        than by value, once, for all four lists.
+        ids, metadatas, distances and embeddings all use the same positions. If we
+        removed an item from one list only, every following result would end up
+        with its neighbour's filename and score. So filter all four by index.
         """
         ids = list(raw["ids"][0])
         keep = [i for i, candidate in enumerate(ids) if candidate != image_id]
@@ -343,13 +312,10 @@ class SearchEngine:
         rerank_ms: float,
         t_start: float,
     ) -> SearchResponse:
-        """
-        Stamp the timings, record them, and build the response.
+        """Take the timings, save them, and build the response.
 
-        The reported `total_ms` and the recorded one are now the same reading.
-        They used to be two separate `time.time()` calls a few microseconds
-        apart, which meant the metric and the response could never quite be
-        reconciled.
+        total_ms is measured once and used for both, so the number in the response
+        and the number in /api/metrics are the same reading.
         """
         total_ms = (time.time() - t_start) * 1000
         self._record_search(mode, retrieval_ms, rerank_ms, total_ms)
@@ -362,18 +328,17 @@ class SearchEngine:
         )
 
     def get_heatmap(self, image_id: str, query: str) -> str:
-        """
-        Generate base64-encoded heatmap for a specific image + text query.
-        Called on-demand when the user clicks "Show Heatmap".
+        """Make the heatmap for one image and one text query, as base64 JPEG.
 
-        Uses query-conditional attention: highlights image regions relevant to the query.
+        The attention depends on the query, so the same image gives a different
+        map for a different query.
         """
         filepath = self._resolve_local_path(image_id)
         if not filepath:
             raise FileNotFoundError(f"Image not found locally: {image_id}")
 
         image = Image.open(filepath).convert("RGB")
-        # Build cache key using image path mtime, query, and model name
+        # Cache key: image id, query, model name and the file's modified time.
         try:
             mtime = os.path.getmtime(filepath)
         except Exception:
@@ -383,7 +348,7 @@ class SearchEngine:
         key_hash = hashlib.sha256(key_str.encode()).hexdigest()
         cache_path = os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}.jpg")
 
-        # Return cached heatmap if available
+        # Use the cached file if we already made this one.
         try:
             if os.path.isfile(cache_path):
                 with open(cache_path, "rb") as f:
@@ -394,7 +359,7 @@ class SearchEngine:
 
         t0 = time.time()
 
-        # Use query-conditional attention if query provided, fallback to image attention
+        # With a query use Grad-CAM, without one fall back to plain attention.
         if query and query.strip():
             try:
                 attention = self.retrieval_encoder.get_query_conditional_attention(image, query)
@@ -404,7 +369,7 @@ class SearchEngine:
         else:
             attention = self.retrieval_encoder.get_image_attention(image)
 
-        # Generate heatmap base64 string, cache on disk (raw JPEG bytes), then return base64
+        # Render the overlay, then save the JPEG bytes to the cache folder.
         try:
             b64 = generate_heatmap_base64(
                 image,
@@ -437,13 +402,10 @@ class SearchEngine:
         return b64
 
     def _sweep_heatmap_cache(self) -> None:
-        """
-        Drop the oldest cached heatmaps back down to the configured ceiling.
+        """Delete the oldest cached heatmaps until we are back under the limit.
 
-        Called once per HEATMAP_SWEEP_INTERVAL writes rather than on every
-        request. The old code ran this listdir-and-stat sweep on every heatmap
-        call, including the overwhelming majority that were nowhere near the
-        limit — an O(cache size) scan to answer "no".
+        Runs once every HEATMAP_SWEEP_INTERVAL writes. Running it on every request
+        meant listing the whole folder just to find out nothing had to go.
         """
         try:
             max_files = getattr(settings, "HEATMAP_CACHE_MAX_FILES", 500)
@@ -474,11 +436,10 @@ class SearchEngine:
     # ------------------------------------------------------------------
 
     def _get_rerank_collection(self):
-        """
-        Return the ViT-L/14 embedding collection if it has been built, else None.
+        """Return the ViT-L/14 collection if it was built, otherwise None.
 
-        Populated by re-indexing the corpus with ViT-L/14 (see the Colab notebook).
-        Absent by default, which is why stage 2 normally runs as exact cosine.
+        It is made by re-indexing everything with ViT-L/14 in the Colab notebook.
+        It does not exist by default, which is why stage 2 is normally exact cosine.
         """
         try:
             existing = {c.name for c in self.chroma_client.list_collections()}
@@ -498,19 +459,18 @@ class SearchEngine:
 
     @staticmethod
     def _effective_top_k(top_k: int | None) -> int:
-        """
-        Resolve the requested result count against what stage 1 will retrieve.
+        """Work out how many results to return, given what stage 1 fetched.
 
-        Kept in one place because three call sites need the same answer and a
-        drift between them would show up as "the picker works for text search
-        but not for image search".
+        In one place because text, image and similar search all need the same
+        answer. If they drifted apart the result picker would work on one tab and
+        not on another.
         """
         if top_k is None:
             top_k = settings.RERANK_TOP_K
         return max(1, min(int(top_k), settings.RETRIEVAL_TOP_K))
 
     def _retrieval_order(self, raw: dict, top_k: int | None = None) -> list[SearchResult]:
-        """Stage-1 order, used when stage 2 is disabled."""
+        """Stage 1 order, used when stage 2 is turned off."""
         top_k = self._effective_top_k(top_k)
         ids = raw["ids"][0]
         metas = raw["metadatas"][0]
@@ -563,19 +523,16 @@ class SearchEngine:
         return self._assemble(raw, reranked)
 
     def _assemble(self, raw: dict, reranked: list[dict]) -> list[SearchResult]:
-        """
-        Pair each reranked id with its metadata and its stage-1 score.
+        """Match each re-scored id back to its metadata and its stage 1 score.
 
-        The candidate lists are still in stage-1 order while `reranked` is in
-        stage-2 order, so every lookup here has to go through the id. The
-        previous version did that with `metas[ids.index(r["id"])]` inside a
-        comprehension — a linear scan per result, so O(n²) over the candidate
-        pool, and one subscript away from silently attaching the wrong filename
-        to a score.
+        The raw lists are still in stage 1 order while reranked is in stage 2
+        order, so everything has to be looked up by id. Using dictionaries here
+        instead of ids.index() inside the loop, which was O(n^2) and easy to get
+        wrong by one position.
         """
         ids = raw["ids"][0]
         meta_by_id = dict(zip(ids, raw["metadatas"][0], strict=True))
-        # ChromaDB cosine distance → similarity.
+        # ChromaDB gives cosine distance, we want similarity.
         retrieval_by_id = {i: 1.0 - d for i, d in zip(ids, raw["distances"][0], strict=True)}
 
         return [
@@ -603,15 +560,14 @@ class SearchEngine:
         )
 
     def _resolve_local_path(self, image_id: str) -> str | None:
-        """
-        Resolve the local filesystem path for an image.
+        """Find the file for an image on this machine.
 
-        Priority order:
-        1. data/images/{filename}   — images downloaded to laptop
-        2. data/thumbnails/{filename} — thumbnails downloaded to laptop
-        3. Stored filepath in ChromaDB metadata (may be a Colab path, will fail on Windows)
+        Tries in order:
+        1. data/images/{filename}, the full size image if we have it
+        2. data/thumbnails/{filename}, which is what we normally have
+        3. the filepath saved in ChromaDB, which is a Colab path and usually wrong
 
-        Returns the first path that actually exists on disk, or None.
+        Returns the first one that exists, or None.
         """
         try:
             result = self.collection.get(ids=[image_id], include=["metadatas"])
@@ -620,18 +576,16 @@ class SearchEngine:
             meta = result["metadatas"][0]
             filename = meta.get("filename", "")
 
-            # Check local images dir
             if filename:
                 local = os.path.join(settings.IMAGES_DIR, filename)
                 if os.path.isfile(local):
                     return local
 
-                # Fallback to local thumbnail if full image is not available.
                 thumb = os.path.join(settings.THUMBNAILS_DIR, filename)
                 if os.path.isfile(thumb):
                     return thumb
 
-            # Check stored filepath (works if running on same machine as indexing)
+            # Only works if the indexing ran on this same machine.
             stored = meta.get("filepath", "")
             if stored and os.path.isfile(stored):
                 return stored

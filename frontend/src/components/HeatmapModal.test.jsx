@@ -7,7 +7,7 @@ import { getHeatmap } from '../services/api'
 
 vi.mock('../services/api', () => ({ getHeatmap: vi.fn() }))
 
-// A 1x1 JPEG is enough: nothing here inspects the pixels.
+// A 1x1 JPEG is enough, nothing here looks at the pixels.
 const FAKE_B64 = '/9j/4AAQSkZJRg=='
 
 function renderModal(target, stats) {
@@ -53,8 +53,8 @@ describe('HeatmapModal request shape', () => {
   })
 
   it('does not request a heatmap when there is no text query', async () => {
-    // Uploads, URL queries and similar-searches all arrive with query: null.
-    // Requesting one anyway would produce an overlay conditioned on nothing.
+    // Uploads, URL searches and similar searches all come in with query: null.
+    // Asking for a heatmap anyway would draw one based on nothing.
     renderModal({ ...TARGET, query: null }, STATS)
 
     await screen.findByText(/not available/i)
@@ -72,9 +72,8 @@ describe('HeatmapModal request shape', () => {
       </QueryClientProvider>
     )
 
-    // The query is part of the cache key precisely because the same image
-    // produces a different map for a different query — which is the property
-    // that proves the feature is query-conditional at all.
+    // The query is part of the cache key because the same image gives a different
+    // map for a different query, which is what makes the feature work at all.
     await waitFor(() => expect(getHeatmap).toHaveBeenCalledWith('img7', 'a red bus'))
   })
 })
@@ -90,8 +89,8 @@ describe('HeatmapModal method caption', () => {
   })
 
   it('follows the API when the depth changes', async () => {
-    // The point of serving these: retuning GRADCAM_DEPTH must not leave the UI
-    // asserting the old figure.
+    // These come from the API so that changing GRADCAM_DEPTH does not leave the UI
+    // showing the old number.
     renderModal(TARGET, {
       ...STATS,
       heatmap: { ...STATS.heatmap, depth_fraction: 0.5, patch_grid: [14, 14] },

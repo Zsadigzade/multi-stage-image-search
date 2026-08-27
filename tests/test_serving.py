@@ -1,10 +1,9 @@
-"""
-Tests for how the deployed container serves things the dev setup got for free.
+"""Tests for the things Docker has to do that the dev setup gets for free.
 
-In development Vite serves the SPA on :5173 and proxies /api and /media to the
-backend on :8000. In the container there is one process and one port, so the
-backend has to serve the built SPA itself — and the result URLs have to point at
-files that actually exist, which is not the same set of files it used to be.
+In development Vite serves the frontend on port 5173 and forwards /api and /media
+to the backend on 8000. In Docker there is one process on one port, so the backend
+serves the built frontend itself, and the image URLs have to point at files that
+really exist.
 """
 
 import os
@@ -13,9 +12,9 @@ import pytest
 
 import backend.app as appmod
 
-# `settings` via backend.app: app.py imports the bare `config` module, so
-# backend.config would be a different Settings instance and patching it would
-# have no effect on the code under test.
+# Import settings through backend.app. app.py imports plain "config", so
+# backend.config would be a second, different Settings object and patching it
+# would not affect the code being tested.
 from backend.app import _result_to_out, settings
 from backend.search_engine import SearchResult
 
@@ -38,9 +37,9 @@ def _result(filename="dummy.jpg"):
 
 def test_full_url_points_at_thumbnails_when_no_full_image_exists(tmp_path, monkeypatch):
     """
-    data/images/ is gone in the deployed build — the 5 000 files in it were
-    byte-identical to the thumbnails. full_url must degrade to the file that is
-    actually on disk instead of emitting a URL that 404s.
+    data/images/ is empty in the deployed build, because its 5000 files were exact
+    copies of the thumbnails. full_url has to fall back to the file that is really
+    there instead of returning a URL that 404s.
     """
     images = tmp_path / "images"
     thumbs = tmp_path / "thumbnails"
@@ -98,10 +97,10 @@ def test_thumbnail_url_falls_back_to_full_image(tmp_path, monkeypatch):
 
 def test_missing_media_directory_does_not_raise(tmp_path, caplog):
     """
-    StaticFiles validates its directory in the constructor and raises
-    RuntimeError. Mounting unconditionally therefore turns a media folder that
-    could not be created — a read-only filesystem, say — into a backend that
-    refuses to start at import time.
+    StaticFiles checks its directory when it is created and raises RuntimeError.
+    So mounting it without checking first turns a media folder that could not be
+    created, for example on a read-only filesystem, into a backend that will not
+    start at all.
     """
     missing = str(tmp_path / "nope")
 
@@ -130,8 +129,8 @@ def test_existing_media_directory_is_mounted(tmp_path):
 
 def test_spa_mount_is_registered_only_when_a_build_exists():
     """
-    A missing frontend/dist must not crash the backend — the dev workflow runs
-    the backend alone all the time. It should just mean no SPA route.
+    A missing frontend/dist must not crash the backend, because running the
+    backend on its own is normal in development. It should just mean no frontend.
     """
     from starlette.routing import Mount
 
@@ -147,7 +146,8 @@ def test_api_routes_win_over_the_spa_mount(client):
     """
     The SPA is mounted at "/", which matches everything. If it were registered
     before the API routes it would swallow them and every endpoint would return
-    index.html with a 200 — the worst possible failure, because it looks alive.
+    index.html with status 200, which is the worst kind of failure because it
+    still looks healthy.
     """
     resp = client.get("/api/health")
 

@@ -1,16 +1,11 @@
 import { Layers, Filter, Clock } from 'lucide-react'
 
-/**
- * What the three stages cost, and how many candidates each one saw.
- *
- * The API has always returned retrieval_ms, rerank_ms and total_candidates, and
- * the UI rendered them as four unlabelled monospace numbers in a row. The
- * staged pipeline is the whole point of this project, so it is worth showing
- * what each stage did rather than only how long the whole thing took.
- *
- * Stage 2 is described as re-scoring, not as improving anything. Measured over
- * 5 000 queries it changed the top 10 for one of them and moved no metric.
- */
+// Shows what each stage cost and how many candidates it looked at. The staged
+// pipeline is the point of the project, so it is worth showing per stage instead
+// of one total.
+//
+// Stage 2 is labelled re-scoring, not reranking. Over 5000 test queries it changed
+// the top 10 for exactly one of them.
 function Stage({ Icon, name, detail, ms }) {
   return (
     <div className="flex items-center gap-2 px-3 py-2">
@@ -36,7 +31,7 @@ export default function PipelineStats({ results, topK, counts, onTopKChange }) {
         <div className="bg-gray-900">
           <Stage
             Icon={Layers}
-            name="Stage 1 — retrieval"
+            name="Stage 1: retrieval"
             detail={`CLIP ViT-B/32 → ${candidates} candidates`}
             ms={results.retrieval_ms}
           />
@@ -44,7 +39,7 @@ export default function PipelineStats({ results, topK, counts, onTopKChange }) {
         <div className="bg-gray-900">
           <Stage
             Icon={Filter}
-            name="Stage 2 — re-scoring"
+            name="Stage 2: re-scoring"
             detail={`exact cosine → ${shown} shown`}
             ms={results.rerank_ms}
           />

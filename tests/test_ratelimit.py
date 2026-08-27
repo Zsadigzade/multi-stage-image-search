@@ -147,7 +147,7 @@ def test_spoofed_forwarded_for_cannot_mint_a_fresh_bucket():
     """
     The whole point. If the leftmost entry were used, a caller sending a random
     X-Forwarded-For per request would get a brand-new bucket every time and the
-    limiter would be decorative — while also evicting honest clients from the LRU.
+    limiter would do nothing at all, and real clients would be pushed out of the LRU.
     """
     keys = {
         ratelimit.client_key(

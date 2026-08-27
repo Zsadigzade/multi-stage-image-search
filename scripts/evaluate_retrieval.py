@@ -1,26 +1,21 @@
-"""
-Measure text-to-image retrieval accuracy on the local index.
+"""Measures how accurate text search is on the local index. Two benchmarks.
 
-Two benchmarks, one script.
+Caption mode is the default and follows notebooks/02_evaluate_pipeline.ipynb: take
+one COCO caption per indexed image, search with it, and see where that image ends
+up. There is exactly one right answer, so Recall@K and MRR make sense here. The
+point is to land near the published zero-shot CLIP ViT-B/32 COCO numbers, which is
+how I know the indexing and the querying are wired up correctly.
 
-**Caption mode** (default) follows notebooks/02_evaluate_pipeline.ipynb: sample
-one COCO caption per indexed image, query the index with it, and check where that
-image lands. Single correct answer, so R@K and MRR are the right metrics. Its job
-is to reproduce the published zero-shot CLIP ViT-B/32 COCO 5k numbers, which is
-the evidence the pipeline is wired correctly.
+Phrase mode (--queries) uses the short queries a real user types, scored against
+the relevant sets built by scripts/build_query_set.py. Recall is not reported
+there: the median relevant set is over 100 images out of 5000, so even a perfect
+ranker could only reach about 8% recall@10. P@10 and hit@1 are printed per group
+and the groups are never averaged together.
 
-**Phrase mode** (`--queries`) scores the short queries the product actually
-receives, against set-valued ground truth built by scripts/build_query_set.py.
-Recall is deliberately not reported there: the median relevant set is over 100
-images out of 5000, so recall@10 would be capped near 8% for a perfect ranker.
-P@10 and hit@1 are reported per stratum and the strata are never pooled.
+Both modes also show what stage 2 changes, by scoring the same candidates again
+with exact cosine. That is a correctness check, not a stronger model.
 
-Both modes also report what stage 2 changes, by re-scoring the same candidate
-pool with exact cosine — which isolates the effect of correcting ChromaDB's
-approximate order, and is not a stronger model.
-
-No GPU needed: only the text encoder runs, and image embeddings are already
-indexed.
+No GPU needed. Only the text encoder runs, the images are already indexed.
 
     python scripts/evaluate_retrieval.py                     # 1000 captions
     python scripts/evaluate_retrieval.py --n 0               # every indexed image
@@ -28,12 +23,11 @@ indexed.
     python scripts/evaluate_retrieval.py --template ensemble --save-scores run.json
     python scripts/evaluate_retrieval.py --parity 50         # evaluator vs SearchEngine
 
-`--save-scores` writes per-query numbers so two runs can be compared as paired
-samples by scripts/compare_runs.py. Comparing two means is not enough: the
-unpaired 1-sigma noise floor on caption R@1 at n=5000 is about 0.65pp.
+--save-scores writes the per-query numbers so scripts/compare_runs.py can compare
+two runs properly. Comparing two averages is not enough, because the noise on
+caption R@1 at 5000 queries is already about 0.65 points.
 
-Caption mode requires data/annotations_raw/annotations/captions_val2017.json —
-download from
+Caption mode needs data/annotations_raw/annotations/captions_val2017.json, from
 http://images.cocodataset.org/annotations/annotations_trainval2017.zip
 """
 
@@ -133,12 +127,11 @@ def load_phrase_queries(path: str, index_hash: str) -> list[dict]:
 
 
 def encode_queries(model, device, texts, template, batch_size=256):
-    """
-    Encode every query once, in batches.
+    """Encode all the queries once, in batches.
 
-    Under a templating mode each query expands into several sentences whose unit
-    vectors are averaged — the same operation CLIPEncoder.encode_text performs, so
-    a number measured here describes what the served path would encode.
+    In a templating mode each query becomes several sentences and the vectors are
+    averaged, exactly like CLIPEncoder.encode_text does, so a result measured here
+    describes what the real server would encode.
     """
     variants_per_query = [prompt_variants(t, template) for t in texts]
     width = len(variants_per_query[0])
@@ -173,11 +166,10 @@ def score_single_truth(ranked: list[str], relevant: set[str]) -> dict:
 
 
 def score_set_truth(ranked: list[str], relevant: set[str]) -> dict:
-    """
-    Phrase mode: many relevant images, so precision applies and recall does not.
+    """Phrase mode: many images are relevant, so use precision and not recall.
 
-    See reports/metrics/PART1_PROTOCOL.md section 3.4 — with a median relevant
-    set of 127 images, recall@10 has a ceiling of 7.9% and reads as failure.
+    With a median of 127 relevant images, recall@10 cannot go above 7.9% even for
+    a perfect ranker, so it would look like a failure. See PART1_PROTOCOL.md.
     """
     result = {f"p@{k}": sum(1 for r in ranked[:k] if r in relevant) / k for k in PRECISION_K_LIST}
     result["hit@1"] = float(bool(ranked) and ranked[0] in relevant)
@@ -216,7 +208,7 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
 
 
 # ----------------------------------------------------------------------
-# Parity — the evaluator is not the product
+# Parity check: this script is not the real search engine
 # ----------------------------------------------------------------------
 
 
@@ -284,12 +276,11 @@ def query_pool(collection, embedding, pool):
 
 
 def load_rerank_space(client, device, texts, template):
-    """
-    Open the ViT-L/14 collection and encode every query in its 768-D space.
+    """Open the ViT-L/14 collection and encode the queries in its 768-D space.
 
-    Stage 1 still retrieves in ViT-B/32 — the pool is unchanged — so this measures
-    exactly what the served path would do: reorder the same 50 candidates using a
-    stronger model, bounded above by the pool ceiling recall@50.
+    Stage 1 still searches in ViT-B/32, so the 50 candidates are the same ones. This
+    measures what the server would do: reorder those same 50 with a better model,
+    which can never beat recall@50.
     """
     name = settings.RERANK_COLLECTION_NAME
     if name not in {c.name for c in client.list_collections()}:

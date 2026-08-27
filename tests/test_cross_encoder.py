@@ -24,9 +24,9 @@ class FakeCollection:
 
 CANDIDATES = np.array(
     [
-        [1.0, 0.0, 0.0],  # a — matches the query direction exactly
-        [0.0, 1.0, 0.0],  # b — orthogonal
-        [0.7, 0.7, 0.0],  # c — partial match
+        [1.0, 0.0, 0.0],  # a, points exactly the same way as the query
+        [0.0, 1.0, 0.0],  # b, at right angles to it
+        [0.7, 0.7, 0.0],  # c, half way between
     ],
     dtype=np.float32,
 )

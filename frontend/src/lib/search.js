@@ -1,13 +1,7 @@
-/**
- * Search-mode logic, extracted from App.jsx so it can be tested without a DOM.
- *
- * Both functions here were previously expressions inside the component: the
- * URL sniff inline in handleTextSearch, and the query key inline in the render
- * body. Neither was reachable from a test without mounting the whole app and a
- * QueryClientProvider, which is why neither had one.
- */
+// Search mode helpers. These used to be written inline inside App.jsx, but then
+// testing them meant rendering the whole app, so they live here instead.
 
-/** The four things a search can be. */
+// The four kinds of search.
 export const MODES = {
   TEXT: 'text',
   UPLOAD: 'upload',
@@ -15,39 +9,18 @@ export const MODES = {
   SIMILAR: 'similar',
 }
 
-/**
- * Does this look like a URL pointing at an image file?
- *
- * Kept deliberately narrow. It decides whether typing something switches the
- * app into a different search mode, and a false positive means a user's text
- * query is silently sent to a completely different endpoint. The caller is
- * responsible for making that switch visible — see MODE_LABELS.
- *
- * @param {string} value
- * @returns {boolean}
- */
+// Does this look like a link to an image file? The pattern is strict on purpose,
+// because a wrong guess here sends the user's text query to the wrong endpoint.
+// The search bar shows which mode it picked.
 export function looksLikeImageUrl(value) {
   if (typeof value !== 'string') return false
   return /^https?:\/\/.+\.(jpg|jpeg|png|webp|bmp|gif)(\?.*)?$/i.test(value.trim())
 }
 
-/**
- * The TanStack Query key for a search.
- *
- * `topK` is part of the key on purpose: it is what makes the result-count
- * picker refetch instead of re-rendering the same cached ten results. Drop it
- * and the picker becomes decorative, which is exactly what happened to `top_k`
- * on the server side before it was pinned by a test.
- *
- * @param {object} state
- * @param {string} state.mode - one of MODES
- * @param {string} [state.textQuery]
- * @param {File}   [state.imageFile]
- * @param {string} [state.imageUrl]
- * @param {string} [state.similarToId]
- * @param {number} state.topK
- * @returns {Array} a stable, serialisable query key
- */
+// The cache key TanStack Query uses for a search.
+//
+// topK has to be in the key. Without it, changing the number of results would
+// just show the same cached results again and the picker would do nothing.
 export function buildSearchQueryKey({
   mode,
   textQuery = '',
@@ -62,10 +35,9 @@ export function buildSearchQueryKey({
     case MODES.URL:
       return ['search', MODES.URL, imageUrl, topK]
     case MODES.UPLOAD:
-      // The File itself cannot go in a key — two different files picked in the
-      // same session would compare unequal on every render and refetch forever.
-      // Name plus size plus mtime is the cheapest thing that distinguishes two
-      // uploads without holding the bytes.
+      // A File object cannot go in the key, because two File objects are never
+      // equal and it would refetch on every render. Name, size and modified time
+      // are enough to tell two uploads apart.
       return [
         'search',
         MODES.UPLOAD,
@@ -78,12 +50,7 @@ export function buildSearchQueryKey({
   }
 }
 
-/**
- * Is there enough state to actually run a search in this mode?
- *
- * @param {object} state - same shape as buildSearchQueryKey's argument
- * @returns {boolean}
- */
+// Do we have enough to actually run a search in this mode?
 export function canSearch({ mode, textQuery = '', imageFile = null, imageUrl = null, similarToId = null }) {
   switch (mode) {
     case MODES.SIMILAR:
@@ -98,12 +65,7 @@ export function canSearch({ mode, textQuery = '', imageFile = null, imageUrl = n
   }
 }
 
-/**
- * What the user typed or picked, for display.
- *
- * @param {object} state
- * @returns {string}
- */
+// What to show the user as "you searched for this".
 export function describeQuery({ mode, textQuery = '', imageFile = null, imageUrl = null, similarToId = null }) {
   switch (mode) {
     case MODES.SIMILAR:
@@ -118,34 +80,21 @@ export function describeQuery({ mode, textQuery = '', imageFile = null, imageUrl
   }
 }
 
-/**
- * The text query a heatmap should be conditioned on, or null if there is none.
- *
- * Only a text search has one. An upload, a URL and a similar-search have no
- * words behind them, and passing a filename or an id here would produce a
- * heatmap conditioned on "000000391895.jpg" — a real overlay, computed from a
- * meaningless query, which is precisely the failure this project has already
- * shipped once.
- *
- * @param {object} state
- * @returns {string|null}
- */
+// Which text the heatmap should be based on, or null if there is none.
+//
+// Only a text search has real words behind it. Sending a filename or an image id
+// here would still draw a heatmap, but it would be a heatmap for the text
+// "000000391895.jpg", which means nothing.
 export function heatmapQueryFor({ mode, textQuery = '' }) {
   if (mode !== MODES.TEXT) return null
   return textQuery.trim() ? textQuery : null
 }
 
-/**
- * Turn an axios failure into something worth showing a user.
- *
- * The single "Search failed. Is the backend running?" string was wrong for two
- * of the three cases it covered. A rate-limit refusal in particular is a
- * demonstrable feature of this server, and reporting it as a dead backend
- * during a live demo is worse than saying nothing.
- *
- * @param {any} error - an axios error, or anything else that got thrown
- * @returns {{kind: string, title: string, detail: string}}
- */
+// Turn an axios error into a message that is worth showing.
+//
+// There used to be one message for everything: "Search failed. Is the backend
+// running?". That is wrong for a rate limit or a missing image, and it looks bad
+// in a demo when the server is fine.
 export function describeError(error) {
   const status = error?.response?.status
   const detail = error?.response?.data?.detail

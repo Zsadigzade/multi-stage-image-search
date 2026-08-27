@@ -92,7 +92,8 @@ def cache_dir(tmp_path, monkeypatch):
 
 
 def _fill(cache_dir, n):
-    """n cached heatmaps, oldest first — mtimes forced so ordering is not luck."""
+    """Make n cached heatmaps, oldest first. The mtimes are set by hand so the
+    order is not down to luck."""
     for i in range(n):
         path = cache_dir / f"{i:04d}.jpg"
         path.write_bytes(b"x")

@@ -15,36 +15,33 @@ class Settings(BaseSettings):
     # CLIP models
     # Stage 1: fast retrieval (small, ~340MB)
     CLIP_RETRIEVAL_MODEL: str = "ViT-B/32"
-    # Stage 2: reranking (larger, ~600MB) — set same as retrieval if RAM is tight
+    # Stage 2: reranking (larger, ~600MB). Set it to the retrieval model if RAM is tight.
     CLIP_RERANK_MODEL: str = "ViT-L/14"
 
-    # Prompt templating for text queries: "off", "single", or "ensemble".
-    # CLIP was trained on captions rather than bare nouns, so wrapping a query
-    # in "a photo of a {}" and averaging several wordings is what the published
-    # zero-shot numbers do. Default off until measured on this index — see
-    # reports/metrics/prompt-template.md. Applied in CLIPEncoder.encode_text,
-    # so it reaches text search and stage-2 rerank scoring; Grad-CAM tokenizes
-    # the raw query separately and is unaffected.
+    # Prompt templating for text queries: "off", "single" or "ensemble".
+    # CLIP was trained on captions, not single words, so the published zero-shot
+    # results wrap the query in "a photo of a {}". I measured both modes on this
+    # index and neither helped, so it stays off. See reports/metrics/prompt-template.md.
     PROMPT_TEMPLATE_MODE: str = "off"
 
     # Search settings
     RETRIEVAL_TOP_K: int = 50  # Candidates from ChromaDB
-    # Default results returned when a request does not ask for a specific count.
-    # Callers override it per request with top_k (see app.MAX_TOP_K for the cap).
-    RERANK_TOP_K: int = 24  # Final results after reranking
+    # How many results to return when the request does not say. A request can ask
+    # for its own number with top_k, up to app.MAX_TOP_K.
+    RERANK_TOP_K: int = 24
     RERANK_BATCH_SIZE: int = 8  # Lower = less RAM, 8 safe for CPU
 
-    # ChromaDB collection holding 768-D ViT-L/14 image embeddings. When this
-    # collection exists, stage 2 becomes genuine ViT-L/14 reranking; when it does
-    # not, stage 2 is exact cosine re-scoring in the ViT-B/32 retrieval space.
+    # ChromaDB collection with the 768-D ViT-L/14 embeddings. If it exists then
+    # stage 2 is real ViT-L/14 reranking. If not, stage 2 is exact cosine in the
+    # same ViT-B/32 space as stage 1.
     RERANK_COLLECTION_NAME: str = "images_vitl14"
 
     # Performance
     # Set to True to skip stage 2 entirely when running on CPU
     SKIP_RERANK_ON_CPU: bool = False
-    # Set to False if your laptop can't load both CLIP models at once.
-    # Ignored unless RERANK_COLLECTION_NAME exists — no point loading a model
-    # whose embedding space has nothing to compare against.
+    # Set to False if the laptop cannot hold both CLIP models at once. Ignored
+    # unless RERANK_COLLECTION_NAME exists, because there would be nothing for
+    # the second model to compare against anyway.
     LOAD_RERANK_MODEL: bool = True
 
     # Server
@@ -52,41 +49,36 @@ class Settings(BaseSettings):
     PORT: int = 8000
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]
 
-    # Built React bundle. When this directory contains an index.html the backend
-    # serves the SPA itself at "/", which is how the container runs: one process,
-    # one port, same origin, and CORS stops mattering. In development Vite serves
-    # the SPA instead and this stays empty.
+    # Built React bundle. If this folder has an index.html the backend serves the
+    # frontend itself at "/", which is how the Docker image runs: one process, one
+    # port, no CORS. In development Vite serves it instead.
     FRONTEND_DIST: str = ""
 
-    # Rate limiting (see backend/ratelimit.py). Sized for a public demo on two
-    # shared cores, not for throughput.
+    # Rate limiting, see backend/ratelimit.py. These numbers are for a public demo
+    # on two shared cores, not for throughput.
     RATE_LIMIT_ENABLED: bool = True
     RATE_LIMIT_SEARCH_PER_MIN: int = 60
     RATE_LIMIT_SEARCH_BURST: int = 20
-    # 30/min sustained with a burst of 10: a results page shows 10 images, and a
-    # visitor who opens most of their heatmaps is behaving normally, not abusing
-    # anything. 30 heatmaps is about 10 s of CPU per minute per client, which is
-    # still a bound worth having.
+    # Heatmaps are the expensive endpoint, so they get their own smaller budget.
+    # A results page shows 10 images and someone opening most of their heatmaps is
+    # normal, but 30 a minute is already about 10 seconds of CPU per client.
     RATE_LIMIT_HEAVY_PER_MIN: int = 30
     RATE_LIMIT_HEAVY_BURST: int = 10
-    # Only enable behind a reverse proxy that overwrites X-Forwarded-For. With
-    # no proxy in front, the header is caller-controlled and defeats the limiter.
+    # Only turn this on behind a proxy that overwrites X-Forwarded-For. Without a
+    # proxy the header comes from the caller, who can then fake a new IP per request.
     TRUST_FORWARDED_FOR: bool = False
-    # How many proxies sit in front of this process. X-Forwarded-For is read from
-    # the right by this many hops, because everything to the left of the innermost
-    # trusted proxy is caller-supplied and therefore forgeable.
+    # How many proxies are in front of us. X-Forwarded-For is read this many hops
+    # from the right, because anything further left was written by the caller.
     TRUSTED_PROXY_HOPS: int = 1
 
     # Image serving
     THUMBNAIL_SIZE: tuple[int, int] = (256, 256)
     MAX_IMAGE_UPLOAD_MB: int = 10
-    # Incoming image handling
-    # Maximum dimension (width or height) for uploaded images. Larger images
-    # will be downscaled to this value while keeping aspect ratio.
+    # Biggest side an uploaded image may have. Anything larger is scaled down,
+    # keeping the aspect ratio.
     MAX_IMAGE_DIMENSION: int = 1600
-    # Heatmap cache (on-disk)
+    # On-disk heatmap cache. Oldest files are deleted once we pass the limit.
     HEATMAP_CACHE_DIR: str = ""
-    # Maximum number of cached heatmap files to keep (LRU eviction)
     HEATMAP_CACHE_MAX_FILES: int = 500
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
@@ -149,10 +141,8 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# Ensure directories exist at import time. A read-only mount is not fatal: the
-# container bakes the index in read-only and only the heatmap cache is written,
-# so a failure here should surface when a write is actually attempted rather
-# than crash the process at import.
+# Make the data folders on import. Failing here is not fatal, because in Docker
+# the index is read-only anyway and only the heatmap cache gets written.
 for d in [
     settings.IMAGES_DIR,
     settings.EMBEDDINGS_DIR,

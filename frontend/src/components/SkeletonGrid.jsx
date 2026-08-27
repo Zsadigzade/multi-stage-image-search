@@ -1,10 +1,5 @@
-/**
- * Placeholder cards shown while a search is in flight.
- *
- * Deliberately the same grid and the same aspect ratio as ResultsGrid: the
- * point is that the page does not reflow when results land. A spinner in a
- * blank area, which is what this replaced, makes the whole layout jump.
- */
+// Grey placeholder cards shown while a search is running. Same grid and same
+// shape as the real results, so the page does not jump when they arrive.
 export default function SkeletonGrid({ count = 24 }) {
   return (
     <div

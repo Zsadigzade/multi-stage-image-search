@@ -1,14 +1,13 @@
-"""
-Per-IP rate limiting for the public deployment.
+"""Rate limiting per IP address, for when the app is public.
 
-A public URL exposes two endpoints that cost real CPU: heatmap generation
-(~335 ms per uncached call) and the server-side URL fetcher. On the two vCPUs a
-free container gets, a single client looping over either one starves everyone
-else, so both get a much smaller budget than plain text search.
+Two endpoints cost real CPU: making a heatmap (about 335 ms if it is not cached)
+and fetching an image URL. The free hosting gives two shared cores, so one client
+looping on either of those slows down everyone. They get a smaller budget than
+normal text search.
 
-Deliberately in-process and in-memory. The deployment is a single container with
-a single worker, so a shared store would add a dependency and buy nothing. If
-this ever runs multiple workers, this file is the thing that has to change.
+The counters are kept in memory in this process. That is fine because we deploy
+one container with one worker. Running more than one worker would need a shared
+store like Redis, and this file is what would have to change.
 """
 
 from __future__ import annotations
@@ -21,12 +20,12 @@ from dataclasses import dataclass
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 
-# Paths that are never limited: liveness has to answer even while a client is
-# being throttled, and static assets are served by the OS page cache anyway.
+# Never limited. The health check must still answer while a client is blocked,
+# and static files are cheap to serve.
 _UNLIMITED_PREFIXES = ("/media/", "/assets/")
 _UNLIMITED_EXACT = ("/api/health",)
 
-# Expensive: model inference or an outbound fetch per request.
+# The expensive ones: they run the model or fetch a URL.
 _HEAVY_PREFIXES = ("/api/search/image",)
 _HEAVY_SUFFIXES = ("/heatmap",)
 
@@ -38,13 +37,15 @@ class _Bucket:
 
 
 class TokenBucketLimiter:
-    """
-    Classic token bucket, one bucket per key.
+    """Token bucket algorithm, one bucket per client.
 
-    `capacity` is the burst a fresh client may spend at once; `refill_per_sec`
-    is the sustained rate it recovers at. The bucket table is an LRU capped at
-    `max_keys` — keying an unbounded dict on a client-controlled value is a
-    memory-exhaustion primitive.
+    Each client has a bucket of tokens. A request costs one token. Tokens come
+    back at refill_per_sec, up to capacity. So capacity is how many requests can
+    be made at once and refill_per_sec is the long term rate.
+
+    The buckets are kept in an OrderedDict used as an LRU with at most max_keys
+    entries. The key is the client IP, which the caller controls, so an unlimited
+    dict here would let someone fill our memory.
     """
 
     def __init__(
@@ -86,7 +87,7 @@ class TokenBucketLimiter:
             return False
 
     def retry_after(self, key: str) -> float:
-        """Seconds until this key has a whole token again."""
+        """How many seconds until this client has one full token again."""
         with self._lock:
             bucket = self._buckets.get(key)
             if bucket is None:
@@ -102,18 +103,18 @@ class TokenBucketLimiter:
 
 
 # ---------------------------------------------------------------------------
-# Request classification
+# Which limit applies to which request
 # ---------------------------------------------------------------------------
 
 
 def classify_path(path: str) -> str | None:
-    """Return the limiter class for a path, or None if it is not limited."""
+    """Return "heavy", "search", or None when the path is not limited."""
     if path in _UNLIMITED_EXACT:
         return None
     if path.startswith(_UNLIMITED_PREFIXES):
         return None
     if not path.startswith("/api/"):
-        # The SPA and its assets.
+        # The React app and its files.
         return None
     if path.startswith(_HEAVY_PREFIXES) or path.endswith(_HEAVY_SUFFIXES):
         return "heavy"
@@ -121,21 +122,18 @@ def classify_path(path: str) -> str | None:
 
 
 def client_key(request, trust_forwarded_for: bool, trusted_hops: int = 1) -> str:
-    """
-    Identify the caller.
+    """Work out which client a request came from.
 
-    Behind a reverse proxy every request arrives from the same socket peer, so
-    the forwarded header is the only thing that distinguishes clients — but that
-    header is caller-controlled and trivially spoofed when there is no proxy in
-    front. Hence the explicit flag rather than "use it if present".
+    Behind a proxy every request looks like it comes from the proxy, so the only
+    way to tell clients apart is the X-Forwarded-For header. But with no proxy in
+    front that header is just something the caller typed, which is why it is only
+    used when TRUST_FORWARDED_FOR is on.
 
-    Read from the *right*, not the left. Proxies append, so the header arrives as
-    `spoofed…, real-client, proxy1, …, proxyN-1` — the leftmost entry is whatever
-    the caller invented, and using it hands out a fresh bucket per request, which
-    defeats the limiter completely and evicts honest clients from the LRU while
-    doing it. Entry `-trusted_hops` is the address the innermost trusted proxy
-    actually observed, so `trusted_hops` must equal the number of proxies in
-    front of this process.
+    Read the header from the right, not the left. Each proxy appends, so it looks
+    like "faked, real client, proxy1, proxy2". The first entry is whatever the
+    caller wrote. Using it would give every request a brand new bucket and the
+    limiter would stop working. trusted_hops has to match how many proxies are
+    actually in front of us.
     """
     if trust_forwarded_for:
         forwarded = request.headers.get("x-forwarded-for")
@@ -143,9 +141,8 @@ def client_key(request, trust_forwarded_for: bool, trusted_hops: int = 1) -> str
             parts = [p.strip() for p in forwarded.split(",") if p.strip()]
             if parts:
                 hops = max(1, trusted_hops)
-                # Fewer entries than expected hops means the chain is shorter
-                # than configured; the leftmost is then the best available and
-                # no more spoofable than the peer already is.
+                # If there are fewer entries than configured hops, take the first
+                # one, since that is the best we have.
                 return parts[-hops] if len(parts) >= hops else parts[0]
     client = getattr(request, "client", None)
     host = getattr(client, "host", None) if client else None
@@ -153,12 +150,12 @@ def client_key(request, trust_forwarded_for: bool, trusted_hops: int = 1) -> str
 
 
 # ---------------------------------------------------------------------------
-# Module-level policy
+# Current settings
 # ---------------------------------------------------------------------------
 
 
 class _Policy:
-    """Live limiter configuration. One instance, rebuilt by `configure()`."""
+    """The limiter settings in use. One object for the whole process."""
 
     def __init__(self):
         self.enabled = True
@@ -210,12 +207,12 @@ policy = _Policy()
 
 
 def configure(**kwargs) -> None:
-    """Reconfigure the live policy. Resets all buckets."""
+    """Change the settings. This also empties every bucket."""
     policy.configure(**kwargs)
 
 
 def reset() -> None:
-    """Restore shipped defaults and drop every bucket. Used by tests."""
+    """Put the defaults back and empty every bucket. Used by the tests."""
     policy.enabled = True
     policy.trust_forwarded_for = False
     policy.trusted_hops = 1

@@ -1,23 +1,17 @@
-"""
-Compare two evaluation runs as paired samples.
+"""Compares two evaluation runs query by query, not mean against mean.
 
-Two runs of scripts/evaluate_retrieval.py over the same query set differ only in
-the condition under test, and every query appears in both. That makes them paired
-samples, and paired samples are compared per query — not by subtracting one mean
-from the other.
+Both runs use the same queries and differ only in the setting being tested, so
+the results are paired. Comparing the two averages instead would hide the noise:
+at 5000 queries the standard error on R@1 is about 0.65 points, so a 1 point
+improvement read off two means can easily be nothing. I already had a "+18.7 ms"
+result in this project that turned out to be drift.
 
-This matters because the unpaired noise floor is large: at n = 5000 the 1-sigma
-standard error on caption R@1 is about 0.65 pp, so a 1 pp gap read off two means
-is inside drift. This project has already published a "+18.7 ms" result that was
-entirely measurement drift. Per-query pairing removes almost all of that variance,
-because both conditions see the same query.
+For each metric it prints the mean difference (B - A) and a bootstrap 95%
+confidence interval of the per-query differences.
 
-Reported per metric: the mean difference (B - A) and a bootstrap 95% confidence
-interval over the per-query differences.
-
-    improved            CI lies entirely above 0
-    regressed           CI lies entirely below 0
-    no detectable change CI contains 0   <-- reported as such, never as a small win
+    improved             the interval is fully above 0
+    regressed            the interval is fully below 0
+    no detectable change the interval contains 0
 
     python scripts/compare_runs.py baseline.json ensemble.json
     python scripts/compare_runs.py a.json b.json --by-stratum

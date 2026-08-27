@@ -1,11 +1,8 @@
-"""
-Attention-based visual heatmap generation.
+"""Draws the heatmap overlay.
 
-Uses the CLS-to-patch attention from CLIP's ViT encoder to highlight
-which image regions the model attends to, then blends it as a
-colourmap overlay on the original image.
-
-Technique: Attention Rollout (single-layer variant — last layer only)
+The scores come from clip_encoder, one per image patch. Here they are turned into
+a small grid, stretched up to the size of the image, coloured, and blended over
+the original picture.
 """
 
 import io
@@ -17,11 +14,11 @@ from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-# ViT patch grid sizes by model
+# How many patches each model splits a 224x224 image into.
 PATCH_GRID = {
     "ViT-B/32": (7, 7),  # 224/32 = 7
     "ViT-B/16": (14, 14),  # 224/16 = 14
-    "ViT-L/14": (16, 16),  # 224/14 ≈ 16
+    "ViT-L/14": (16, 16),  # 224/14 is about 16
 }
 
 
@@ -33,63 +30,50 @@ def generate_heatmap(
     colormap: int = cv2.COLORMAP_JET,
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
-    """
-    Overlay an attention heatmap onto `image` and return JPEG bytes.
+    """Draw the heatmap over the image and return it as JPEG bytes.
 
-    Args:
-        image: Original PIL image.
-        attention_weights: 1-D array of patch attention scores (from CLIPEncoder).
-        model_name: CLIP model name — used to infer spatial grid.
-        alpha: Heatmap opacity (0=invisible, 1=opaque).
-        colormap: OpenCV colormap constant (default: JET = blue→green→red).
-        output_size: (width, height) to resize the output; None = keep original.
-
-    Returns:
-        JPEG bytes of the overlaid image.
-
-    Raises:
-        ValueError: If attention weights don't match expected patch grid.
+    attention_weights is one score per patch. model_name decides the grid shape.
+    alpha is how strong the overlay is, 0 invisible and 1 fully opaque. The
+    default colormap is JET, so blue is low and red is high. output_size resizes
+    the result, or None keeps the original size.
     """
     grid_h, grid_w = PATCH_GRID.get(model_name, (7, 7))
     n_patches = grid_h * grid_w
 
-    # Validate or adjust attention weights
-    weights = attention_weights.flatten()  # Flatten in case 2D
+    weights = attention_weights.flatten()
 
+    # The number of scores should match the grid. If it does not, try to work the
+    # grid out from the count, and pad or cut as a last resort.
     if len(weights) != n_patches:
         logger.warning(
-            f"Attention shape mismatch: got {len(weights)} patches, "
-            f"expected {n_patches} ({grid_h}×{grid_w}) for {model_name}. "
-            f"Attempting to resize..."
+            f"Expected {n_patches} patches ({grid_h}x{grid_w}) for {model_name} "
+            f"but got {len(weights)}, trying to fix it."
         )
-        # Try to infer grid from actual patch count
         sqrt_patches = int(np.sqrt(len(weights)))
         if sqrt_patches * sqrt_patches == len(weights):
             grid_h, grid_w = sqrt_patches, sqrt_patches
-            logger.info(f"Auto-detected grid: {grid_h}×{grid_w}")
+            logger.info(f"Using a {grid_h}x{grid_w} grid instead")
         else:
-            # Pad or trim
             if len(weights) < n_patches:
                 weights = np.pad(weights, (0, n_patches - len(weights)), mode="edge")
             else:
                 weights = weights[:n_patches]
             logger.info(f"Resized attention to {len(weights)} patches")
 
-    # Normalise to [0, 1]
+    # Scale the scores into 0..1 so the colours always use the full range.
     w_min, w_max = weights.min(), weights.max()
     if w_max > w_min:
         weights = (weights - w_min) / (w_max - w_min)
     else:
         weights = np.zeros_like(weights)
 
-    # Reshape to spatial grid
+    # Turn the flat list of scores back into a 7x7 grid.
     heatmap_small = weights.reshape(grid_h, grid_w).astype(np.float32)
 
-    # Convert original image to numpy
     orig_w, orig_h = image.size
     orig_np = np.array(image.convert("RGB"))
 
-    # Upscale heatmap to original image resolution
+    # Stretch the small grid up to the size of the image.
     heatmap_full = cv2.resize(
         heatmap_small,
         (orig_w, orig_h),
@@ -97,12 +81,12 @@ def generate_heatmap(
     )
     heatmap_full = np.clip(heatmap_full, 0.0, 1.0)
 
-    # Apply colormap (returns BGR uint8)
+    # Colour it. OpenCV works in BGR, so convert back to RGB for PIL.
     heatmap_uint8 = (heatmap_full * 255).astype(np.uint8)
-    colored = cv2.applyColorMap(heatmap_uint8, colormap)  # BGR
-    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)  # RGB
+    colored = cv2.applyColorMap(heatmap_uint8, colormap)
+    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)
 
-    # Alpha blend: overlay = alpha * heatmap + (1-alpha) * original
+    # Mix the two pictures: alpha of the heatmap plus the rest of the original.
     blended = alpha * colored_rgb.astype(np.float32) + (1.0 - alpha) * orig_np.astype(np.float32)
     blended = np.clip(blended, 0, 255).astype(np.uint8)
 
@@ -111,7 +95,6 @@ def generate_heatmap(
     if output_size is not None:
         result_image = result_image.resize(output_size, Image.LANCZOS)
 
-    # Encode to JPEG bytes
     buf = io.BytesIO()
     result_image.save(buf, format="JPEG", quality=88)
     buf.seek(0)
@@ -124,7 +107,7 @@ def generate_heatmap_base64(
     model_name: str = "ViT-B/32",
     alpha: float = 0.45,
 ) -> str:
-    """Return base64-encoded JPEG string (for embedding in JSON responses)."""
+    """Same as generate_heatmap but base64, so it fits in a JSON response."""
     import base64
 
     raw = generate_heatmap(image, attention_weights, model_name, alpha)

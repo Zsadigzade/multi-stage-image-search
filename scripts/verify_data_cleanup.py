@@ -1,10 +1,9 @@
 #!/usr/bin/env python
-"""
-Prove the stale data/ directories hold nothing the live index and thumbnail pair
-lack, before anything is moved. Read-only sqlite throughout -- takes no write
-lock, so it cannot collide with whoever owns the runtime.
+"""Checks that the old data/ folders contain nothing the live index and
+thumbnails do not already have, before anything gets moved or deleted.
 
-Deletion here is irreversible: none of these directories are in git.
+It opens sqlite read only, so it takes no write lock and cannot get in the way of
+a running server. None of these folders are in git, so deleting them is permanent.
 """
 
 from __future__ import annotations
@@ -15,10 +14,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Where the candidate directories live. Defaults to data/ itself; pass the
-# quarantine directory to re-run the same proof before deleting it for good:
+# Which folder to check. Defaults to data/. Pass another one to run the same check
+# on it before deleting it:
 #
-#   python scripts/verify_data_cleanup.py <quarantine-dir>
+#   python scripts/verify_data_cleanup.py <folder>
 DATA = os.path.join(ROOT, "data")
 CANDIDATE_DIR = sys.argv[1] if len(sys.argv) > 1 else DATA
 

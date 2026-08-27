@@ -1,14 +1,13 @@
-"""
-Guards for the measurement machinery: prompt templating and the metric scorers.
+"""Tests for the measurement code: prompt templating and the metric scorers.
 
-These are fast — no CLIP weights. The slow counterpart, which proves templating
-actually changes an embedding rather than only changing a config value, lives in
+These are fast and do not download CLIP. The slow test that proves templating
+really changes an embedding, instead of only changing a setting, is in
 tests/test_clip_attention.py.
 
-The metric tests exist because the phrase benchmark deliberately does NOT report
-recall (with a median relevant set of 127 images out of 5000, recall@10 caps at
-7.9%), and a scorer that quietly conflated precision with recall would produce a
-plausible-looking table that meant nothing.
+The metric tests are here because the phrase benchmark on purpose does not report
+recall, since with a median of 127 relevant images out of 5000 recall@10 cannot go
+above 7.9%. A scorer that mixed up precision and recall would print a table that
+looked fine and meant nothing.
 """
 
 import importlib.util
@@ -26,7 +25,7 @@ SCRIPTS = os.path.join(os.path.dirname(__file__), "..", "scripts")
 
 
 def _load(name: str):
-    """Import a script by path — scripts/ is not a package."""
+    """Import a script by its path, because scripts/ is not a package."""
     spec = importlib.util.spec_from_file_location(name, os.path.join(SCRIPTS, f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -67,7 +66,7 @@ def test_config_rejects_an_unknown_mode():
 
 
 def test_config_default_is_off():
-    """Templating ships off until measured — see reports/metrics/prompt-template.md."""
+    """Templating stays off, see reports/metrics/prompt-template.md."""
     from backend.config import Settings
 
     assert Settings().PROMPT_TEMPLATE_MODE == "off"

@@ -1,22 +1,17 @@
-"""
-Render heatmap evidence into media/.
+"""Renders the heatmap example picture into media/.
 
-For each query the script runs a real search, takes the top result, and renders
-that one image three ways: untouched, explained by the query that retrieved it,
-and explained by an unrelated query. The third panel is the point — before the
-attention fix every panel was identical, because the map was the image's own
-luminance and never saw the text at all.
-
-Two modes, same output:
+For each query it runs a real search, takes the best result, and draws that image
+three times: plain, explained by the query that found it, and explained by an
+unrelated query. The third panel is the important one. Before the attention bug
+was fixed all three looked the same, because the map was really just the
+brightness of the image and never saw the text.
 
     python scripts/generate_heatmap_examples.py
-        In-process. Loads CLIP and opens data/chroma_db directly.
+        Loads CLIP and opens data/chroma_db directly.
 
     python scripts/generate_heatmap_examples.py --api http://localhost:8000
-        Over HTTP against a running deployment. Loads no model and opens no
-        database, so it cannot collide with whoever owns the runtime, and it
-        renders what the *deployed artifact* actually produces rather than what
-        a local checkout would.
+        Talks to a running server over HTTP instead. Loads no model and opens no
+        database, so it shows what the deployed version really produces.
 """
 
 import asyncio
@@ -84,7 +79,7 @@ def _sheet(rows) -> int:
 
 
 # ---------------------------------------------------------------------------
-# API mode — no model, no database
+# API mode: no model and no database, just HTTP
 # ---------------------------------------------------------------------------
 
 

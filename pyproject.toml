@@ -3,60 +3,55 @@ name = "multi-stage-image-search"
 version = "1.0.0"
 description = "Multi-stage CLIP image search: retrieval, re-scoring, Grad-CAM explainability."
 requires-python = ">=3.10"
-# Runtime dependencies deliberately live in backend/requirements.txt, which is
-# what the Dockerfile and CI both install. This table exists for the dev tools
-# only; nothing builds this project as a package.
+# The real dependencies are in backend/requirements.txt, which is what Docker and
+# CI install. This section is only for the dev tools. Nothing installs this
+# project as a package.
 dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    # Pinned rather than floated: a ruff minor release can add rules, and a lint
-    # step that starts failing on a day nobody changed any code is a lint step
-    # people learn to ignore. CI installs this exact version.
+    # Pinned to an exact version. A new ruff release can add rules and turn CI red
+    # on a day when nobody changed any code. CI installs this same version.
     "ruff==0.16.0",
 ]
 
 [tool.pytest.ini_options]
-# Put the repo root on sys.path so `import backend.app` works under a bare
-# `pytest` invocation, not only under `python -m pytest`.
+# Put the project root on sys.path so "import backend.app" works with plain
+# pytest, not only with python -m pytest.
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
 markers = [
-    "slow: needs the real CLIP weights (~338MB download) — excluded from CI",
+    "slow: needs the real CLIP weights, about 338MB, so CI skips these",
 ]
 
 [tool.ruff]
 target-version = "py310"
 line-length = 100
-# reports/ is excluded because ruff formats Python fenced in markdown, and the
-# Stage 1 reports quote Colab cells as illustration. Restyling a submitted
-# document's snippets is a change to the report, not to the code it describes.
+# reports/ is excluded because ruff also formats Python inside markdown code
+# blocks, and the reports quote Colab cells as examples. Reformatting those would
+# be editing the report, not the code.
 extend-exclude = ["notebooks", "ImageSearch-20260510T085641Z-3-001", "reports"]
 
 [tool.ruff.lint]
-# Chosen for defects, not for style.
+# These rules are about bugs, not about style.
 #
-#   E4/E7/E9  import and statement errors, syntax-level problems
-#   F         pyflakes: unused imports, unused variables, undefined names
-#   I         import sorting
-#   UP        pyupgrade: constructs this project's Python floor makes obsolete
-#   B         bugbear: raise-without-from, zip without strict, mutable defaults
+#   E4/E7/E9  import and statement errors
+#   F         unused imports, unused variables, undefined names
+#   I         import order
+#   UP        old syntax that this Python version does not need
+#   B         common bugs: raise without from, zip without strict, mutable defaults
 #
-# Deliberately absent:
+# Left out on purpose:
 #
-#   E501 (line too long) — 63 occurrences, all pure formatting. Reflowing them
-#   would collide with the other two agents working in this tree; the repo-wide
-#   format pass happens once, solo, after all three parts land.
+#   E501 (line too long), which is only formatting.
 #
-#   BLE001 (blind except) and S110 (try-except-pass) — 24 occurrences, and every
-#   one is a deliberate best-effort guard around metrics, caching, or file
-#   logging, where failing the request would be worse than losing the sample.
-#   Adding them would mean either 24 noqa comments or a behaviour-change sweep
-#   dressed up as a lint config.
+#   BLE001 (bare except) and S110 (try/except/pass). All 24 of those are on
+#   purpose, around metrics, caching and file logging, where losing one sample is
+#   better than failing the request.
 select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests reach into private engine internals on purpose — that is where the
-# mapping logic being characterized lives.
+# The tests import private engine internals on purpose, because that is where the
+# mapping code they check lives.
 "tests/*" = ["E402"]

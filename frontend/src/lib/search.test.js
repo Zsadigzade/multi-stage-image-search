@@ -9,9 +9,7 @@ import {
   looksLikeImageUrl,
 } from './search'
 
-// ---------------------------------------------------------------------------
 // URL detection
-// ---------------------------------------------------------------------------
 
 describe('looksLikeImageUrl', () => {
   it.each([
@@ -37,8 +35,8 @@ describe('looksLikeImageUrl', () => {
   })
 
   it('does not fire on a sentence that merely mentions an image URL', () => {
-    // The regex is anchored at both ends. Unanchored, this sentence would
-    // reroute a perfectly good text query to the image endpoint.
+    // The pattern is anchored at both ends. Without that, this sentence would be
+    // sent to the image endpoint instead of being searched as text.
     expect(looksLikeImageUrl('find me something like https://example.com/cat.jpg')).toBe(false)
   })
 
@@ -53,9 +51,7 @@ describe('looksLikeImageUrl', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // Query keys
-// ---------------------------------------------------------------------------
 
 describe('buildSearchQueryKey', () => {
   it('includes topK, which is what makes the result picker refetch', () => {
@@ -98,8 +94,8 @@ describe('buildSearchQueryKey', () => {
   })
 
   it('does not put the File object itself in the key', () => {
-    // Two Files never compare equal, so a File in the key means every render
-    // looks like a new query and the app refetches forever.
+    // Two File objects are never equal, so a File in the key would make every
+    // render look like a new search and refetch forever.
     const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
     const key = buildSearchQueryKey({ mode: MODES.UPLOAD, imageFile: file, topK: 24 })
 
@@ -121,9 +117,7 @@ describe('buildSearchQueryKey', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Readiness
-// ---------------------------------------------------------------------------
+// Is the search ready to run
 
 describe('canSearch', () => {
   it('refuses an empty or whitespace-only text query', () => {
@@ -141,16 +135,14 @@ describe('canSearch', () => {
   })
 
   it('does not let one mode be satisfied by another mode\'s input', () => {
-    // Leftover state from a previous search must not make the current mode look
-    // ready — that fires a request with the wrong body.
+    // Leftover state from an earlier search must not make this mode look ready,
+    // because then we would send a request with the wrong body.
     expect(canSearch({ mode: MODES.SIMILAR, textQuery: 'a dog', similarToId: null })).toBe(false)
     expect(canSearch({ mode: MODES.UPLOAD, imageUrl: 'https://x/y.jpg', imageFile: null })).toBe(false)
   })
 })
 
-// ---------------------------------------------------------------------------
-// Heatmap conditioning
-// ---------------------------------------------------------------------------
+// Which query the heatmap uses
 
 describe('heatmapQueryFor', () => {
   it('returns the text query for a text search', () => {
@@ -158,8 +150,8 @@ describe('heatmapQueryFor', () => {
   })
 
   it('returns null for every mode with no words behind it', () => {
-    // A filename or an id here would produce a real overlay computed from a
-    // meaningless query, which looks exactly like a working feature.
+    // A filename or an id would still draw an overlay, and it would look like the
+    // feature works even though the query means nothing.
     expect(heatmapQueryFor({ mode: MODES.UPLOAD, textQuery: 'stale' })).toBeNull()
     expect(heatmapQueryFor({ mode: MODES.URL, textQuery: 'stale' })).toBeNull()
     expect(heatmapQueryFor({ mode: MODES.SIMILAR, textQuery: 'stale' })).toBeNull()

@@ -1,10 +1,9 @@
 #!/usr/bin/env python
-"""
-Capture demo-script evidence from a running deployment, over HTTP.
+"""Records what a running server answers for the demo queries, over HTTP.
 
-Records what the candidate supervisor-demo queries actually return, and proves
-the heatmap is query-conditional by byte-diffing two different queries against
-the same image. Stdlib only, so it does not touch the project venv.
+It also compares the bytes of two heatmaps of the same image with different
+queries, to show the heatmap really does depend on the query. Standard library
+only, so it does not need the project venv.
 
     python capture_demo.py http://localhost:8000 > out.md
 """
@@ -17,9 +16,8 @@ import sys
 import time
 import urllib.request
 
-# Candidate demo queries. Chosen to walk a supervisor from "obvious" to
-# "compositional" to "abstract", which is the argument the demo has to make:
-# CLIP is not keyword matching.
+# Demo queries, going from an obvious one, to a phrase, to something abstract, to
+# show that CLIP is not just matching keywords.
 DEMO_QUERIES = [
     "a red double decker bus",
     "a man riding a skateboard",

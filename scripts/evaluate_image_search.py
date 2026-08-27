@@ -1,21 +1,16 @@
-"""
-Measure image-to-image retrieval on the local index.
+"""Measures image to image search on the local index.
 
-`search_image` and `search_image_url` have shipped unmeasured. There is no prior
-number to beat and no human-authored ground truth for "images like this one", so
-the protocol here is weaker than the text one and says so.
+Nobody wrote a ground truth for "images like this one", so this test is weaker
+than the text one and it says so. How it works:
 
-Protocol (reports/metrics/PART1_PROTOCOL.md section 10):
-
-- Query with a held-out image's own stored embedding, then drop it from its own
-  results — otherwise rank 1 is always the query itself and P@10 is inflated.
-- A result counts as relevant when it shares at least one COCO category with the
-  query image, excluding the head categories (`person`, `chair`, `car`, ...).
-  Sharing `person` is true of over half the corpus and would say nothing.
-- Report P@10 against the same statistic under **random ranking** over the same
-  query images. Without that control the number cannot be read: on a corpus where
-  a third of images share some category, a P@10 of 0.4 could be skill or could be
-  the base rate.
+- Query with an image's own stored embedding, then remove that image from its own
+  results, otherwise it is always first and P@10 looks better than it is.
+- A result counts as relevant if it shares a COCO category with the query image,
+  ignoring the very common ones like person, chair and car. Over half the corpus
+  contains a person, so sharing that says nothing.
+- Also compute P@10 for random ranking over the same query images. Without that
+  control the number cannot be read: a P@10 of 0.4 might be good, or it might be
+  what you get by chance on this corpus.
 
     python scripts/evaluate_image_search.py
     python scripts/evaluate_image_search.py --n 500 --seed 7

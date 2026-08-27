@@ -1,15 +1,14 @@
-"""
-Remove index entries that were injected by image-upload searches.
+"""Removes index entries that got in through image upload searches.
 
-Before the fix, `POST /api/search/image` added every uploaded query image to the
-index, so the corpus silently grew and Recall@K stopped being comparable across
-runs. COCO ids are 12-digit numbers; upload ids are uuid4 hex. Anything that is
-not a COCO id is a stray.
+An older version of POST /api/search/image added every uploaded image to the
+index, so the corpus grew whenever somebody searched and the Recall@K numbers
+stopped being comparable. COCO ids are 12 digits and upload ids are uuid hex, so
+anything that is not 12 digits is a leftover.
 
-The image files on disk are left alone — only the index entries are removed.
+Only the index entries are deleted, the files on disk are left alone.
 
-    python scripts/purge_stray_entries.py           # report only
-    python scripts/purge_stray_entries.py --apply   # actually delete
+    python scripts/purge_stray_entries.py           # just report
+    python scripts/purge_stray_entries.py --apply   # really delete
 """
 
 import argparse
@@ -46,7 +45,7 @@ def main() -> int:
         return 0
 
     if not args.apply:
-        print("\ndry run — re-run with --apply to delete")
+        print("\ndry run, use --apply to actually delete")
         return 0
 
     collection.delete(ids=stray)

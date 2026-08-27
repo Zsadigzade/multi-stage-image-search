@@ -25,7 +25,7 @@ def test_stats_reports_no_rerank_model_when_none_is_loaded(client, engine):
     """
     The field used to echo settings.CLIP_RERANK_MODEL, so /api/stats answered
     "ViT-L/14" on a process running with LOAD_RERANK_MODEL off and no
-    images_vitl14 collection — asserting a capability the code did not have, and
+    images_vitl14 collection, so it claimed a feature the code did not have, and
     contradicting the report's own finding that stage 2 is not a reranker.
 
     A config value is a plan; a loaded model is a fact. This asserts the fact.

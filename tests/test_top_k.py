@@ -1,13 +1,12 @@
-"""
-Tests for the caller-chosen result count.
+"""Tests for top_k, the number of results the caller asks for.
 
-`top_k` was in the request schema from the beginning and was silently ignored:
-the endpoint called `search_text(body.query)` and the engine used the global
-`RERANK_TOP_K`, so a caller asking for 25 results got 10 and no error. These
-tests pin the parameter to actual behaviour, in all three search modes.
+top_k was in the request schema from the start and did nothing. The endpoint
+called search_text(body.query) and the engine used the global RERANK_TOP_K, so
+asking for 25 results gave 10 and no error at all. These tests check it now works
+in all three search modes.
 
-Because `top_k` is now caller-controlled input on a public URL, the bounds
-matter as much as the happy path.
+top_k comes from the user on a public URL, so the limits matter as much as the
+normal case.
 """
 
 import io
@@ -138,7 +137,7 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
 
 
 # ---------------------------------------------------------------------------
-# Bounds — top_k is caller-controlled input on a public URL
+# Limits, since top_k comes straight from the caller
 # ---------------------------------------------------------------------------
 
 

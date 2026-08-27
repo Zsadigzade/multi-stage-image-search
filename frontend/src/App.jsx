@@ -17,13 +17,12 @@ import PipelineStats from './components/PipelineStats'
 import HeatmapModal from './components/HeatmapModal'
 import { BarChart2, AlertTriangle, Type, Upload, Link2, Images } from 'lucide-react'
 
-// Offered result counts. Capped at 50 because stage 1 retrieves 50 candidates
-// and stage 2 can only order what it was given; the API rejects anything higher.
+// Result counts the user can pick. The maximum is 50 because stage 1 only fetches
+// 50 candidates, and the API refuses anything bigger.
 const RESULT_COUNTS = [10, 24, 50]
 
-// What each mode is called, and its icon. The app used to switch between text
-// and image search silently — pasting a URL ending in .jpg rerouted the query to
-// a different endpoint with no indication that anything had changed.
+// Names and icons for the search modes. The app used to switch from text to image
+// search without saying so, which was confusing when a pasted link ended in .jpg.
 const MODE_LABELS = {
   [MODES.TEXT]: { label: 'text query', Icon: Type },
   [MODES.UPLOAD]: { label: 'uploaded image', Icon: Upload },
@@ -32,7 +31,7 @@ const MODE_LABELS = {
 }
 
 export default function App() {
-  // --- Search state ---
+  // Search state
   const [textQuery, setTextQuery] = useState('')
   const [imageFile, setImageFile] = useState(null)
   const [imageUrl, setImageUrl] = useState(null)
@@ -42,21 +41,21 @@ export default function App() {
   const [triggered, setTriggered] = useState(false)
   const [topK, setTopK] = useState(24)
 
-  // The exact string that was auto-detected as a URL, so the switch can be
-  // undone. Null whenever the mode was chosen deliberately.
+  // The text that was detected as a URL, kept so the user can undo the switch.
+  // Null when the mode was chosen on purpose.
   const [autoSwitchedFrom, setAutoSwitchedFrom] = useState(null)
 
-  // --- Heatmap modal state ---
+  // Heatmap popup state
   const [heatmapTarget, setHeatmapTarget] = useState(null)
 
-  // --- Stats ---
+  // Stats shown in the footer
   const { data: stats } = useQuery({
     queryKey: ['stats'],
     queryFn: getStats,
     refetchInterval: 30_000,
   })
 
-  // --- Search ---
+  // The search query itself
   const searchState = { mode: searchMode, textQuery, imageFile, imageUrl, similarToId, topK }
 
   const {
@@ -83,7 +82,7 @@ export default function App() {
     retry: false,
   })
 
-  // --- Handlers ---
+  // Event handlers
   const resetQueryInputs = useCallback(() => {
     setImageFile(null)
     setImageUrl(null)
@@ -94,8 +93,8 @@ export default function App() {
   const handleTextSearch = useCallback((query) => {
     const trimmed = query.trim()
 
-    // A pasted image URL is treated as an image query. The mode chip below says
-    // so and offers a way back — this used to happen silently.
+    // A pasted image link becomes an image search. The chip under the box says so
+    // and lets the user go back to text search.
     if (looksLikeImageUrl(trimmed)) {
       resetQueryInputs()
       setImageUrl(trimmed)
@@ -133,9 +132,8 @@ export default function App() {
   }, [resetQueryInputs])
 
   const handleSimilarSearch = useCallback((result) => {
-    // Asks the server for neighbours of an image it already indexed. This used
-    // to download the full image into the browser, wrap it in a File, and
-    // re-upload it — a round trip carrying an image the server had itself.
+    // Ask the server for neighbours of an image it already has. The old version
+    // downloaded the image into the browser and uploaded it straight back.
     resetQueryInputs()
     setSimilarToId(result.image_id)
     setPreviewUrl(result.thumbnail_url)
@@ -158,14 +156,13 @@ export default function App() {
       filename: result.filename,
       thumbnailUrl: result.thumbnail_url,
       fullUrl: result.full_url,
-      // Null for every non-text mode: there are no words to condition on, and a
-      // filename here would produce a real overlay computed from a meaningless
-      // query.
+      // Null in every mode except text search. There are no words to work with,
+      // and a filename would give an overlay that means nothing.
       query: heatmapQueryFor({ mode: searchMode, textQuery }),
     })
   }, [searchMode, textQuery])
 
-  // --- Derived ---
+  // Values worked out from the state above
   const hasResults = searchResults?.results?.length > 0
   const showEmpty = triggered && !isLoading && !isError && !hasResults
   const mode = MODE_LABELS[searchMode]

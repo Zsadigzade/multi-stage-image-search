@@ -1,231 +1,408 @@
 # Multi-Stage Image Search
 
-Semantic image search over MS-COCO: type a description, get ranked images back, and
-ask the model *why* it picked any one of them. CLIP embeddings in ChromaDB for
-retrieval, exact re-scoring for ordering, and Grad-CAM over the vision transformer
-for a query-conditional explanation of each result.
+Search 5000 MS-COCO photos by typing a description, then ask the model why it
+picked any result and get a heatmap over that image. It also takes a photo or an
+image link as the query instead of text.
 
-Runs on a laptop with no GPU. The 5 000-image index answers a text query in about
-**40 ms**.
+CLIP embeddings in ChromaDB do the searching, exact cosine re-scores the
+candidates, and Grad-CAM over the vision transformer draws the explanation. It
+runs on a laptop with no GPU, and a text query takes about 40 ms.
 
 ![Search results](media/results-page.png)
 
 ---
 
-## What it does
+## What you need
 
-- **Text search** — "a red double decker bus" ranks 5 000 COCO images by CLIP similarity.
-- **Image search** — upload a photo or paste an image URL to find visually similar images.
-- **Explainability** — for any result, overlay a heatmap showing which regions drove the
-  match *for that specific query*.
+- Python 3.10 or newer
+- Node 18 or newer
+- About 1 GB of disk for the CLIP weights and the index
+- No GPU. Everything in this README was measured on a CPU
+
+## Install and run
+
+```powershell
+.\start.ps1
+```
+
+That makes the virtual environment, installs the Python and npm packages, and
+starts the backend and the frontend together. Then open <http://localhost:5173>.
+
+The backend listens on port 8000 and Vite forwards `/api` and `/media` to it, so
+you only need the one address.
+
+The CLIP weights (338 MB) download the first time the backend starts, so the first
+run takes a few minutes longer than the ones after it.
+
+To run it in Docker instead, which is how it deploys, everything is served on one
+port:
+
+```powershell
+docker compose up --build     # then open http://localhost:8000
+```
+
+## Get an index first
+
+Searching does nothing until there are images in the database. Two ways to do it:
+
+**Use the COCO index.** Run `notebooks/01_colab_index_coco.ipynb` on Google Colab
+with a T4 GPU. It takes about 20 minutes for val2017 and saves a `chroma_db`
+folder and a `thumbnails` folder to your Google Drive. Download both and put them
+in `data/`, so you end up with `data/chroma_db/` and `data/thumbnails/`.
+
+**Index your own photos.** Put them in `data/images/` and run:
+
+```powershell
+python scripts/index_images.py
+python scripts/index_images.py --images C:\path\to\photos    # or another folder
+```
+
+This is much slower without a GPU, which is why COCO goes through Colab.
+
+Check it worked:
+
+```powershell
+curl http://localhost:8000/api/health      # {"status":"ok","indexed_images":5000}
+```
+
+`data/images/` is empty on purpose in the normal setup. The 5000 files that used
+to be there were exact copies of the thumbnails, so they were 67 MB for nothing.
+The folder itself has to stay, because the path lookup checks it first and then
+falls back to the thumbnail. If you do have full size originals, put them there
+and the heatmaps are computed on those instead.
+
+## How to use it
+
+**Text search.** Type a description, for example "a red double decker bus", and
+the 5000 images are ranked by how well they match. Results come back as you stop
+typing.
+
+**Image search.** Upload a photo, or paste a link that ends in `.jpg`, `.png` or
+similar. Pasting such a link switches the app into image mode and says so under
+the box, so you can switch it back if you meant to search for the text.
+
+**Find similar.** Every result has a button to find images like that one. This is
+the fastest search in the app, because the embedding is already stored and nothing
+has to be encoded.
+
+**Heatmap.** Click a result to see which parts of the image made it match. The
+overlay is red where the model looked and blue where it did not. It only appears
+for text searches, because an upload has no words to explain.
+
+**Result count.** The picker at the top switches between 10, 24 and 50 results.
+50 is the maximum, because stage 1 only ever fetches 50 candidates.
+
+## Troubleshooting
+
+**"No images indexed yet" or an empty page.** The index is missing. Check
+`data/chroma_db/` exists and `curl http://localhost:8000/api/health` reports more
+than 0 images. See "Get an index first".
+
+**First start hangs for a long time.** It is downloading the CLIP weights, 338 MB.
+Watch the terminal, it prints "Loading CLIP ViT-B/32".
+
+**Port 8000 or 5173 already in use.** Something else is running, often an old
+backend from a previous session. Close it, or change `PORT` in `backend/.env`.
+
+**Images are broken in the results.** `data/thumbnails/` is missing or does not
+match the index. The two have to come from the same Colab run.
+
+**429 Too Many Requests.** The rate limiter is doing its job. Wait the number of
+seconds in the `Retry-After` header. See Configuration if you want to raise it.
+
+**The heatmap button does nothing.** It is disabled for uploads, image links and
+similar searches, because there is no text query to explain.
+
+**Changes to the backend do not show up.** Restart it. A `--reload` server can
+keep serving the old code, and it will not tell you.
 
 ## How it works
 
 ```
-query ──▶ Stage 1: retrieval        CLIP ViT-B/32 text encoder → ChromaDB (HNSW, cosine)
-          5 000 images → top 50                                          ~40 ms
-              │
-              ▼
-          Stage 2: re-scoring       exact cosine over the retrieved candidates
-          top 50 → top 10                                                <1 ms
-              │
-              ▼
-          Stage 3: explanation      Grad-CAM on the ViT, on demand per image
-          one image → heatmap                                    ~335 ms / 9 ms cached
+query -> Stage 1: retrieval        CLIP ViT-B/32 text encoder, ChromaDB (HNSW, cosine)
+         5000 images to top 50                                          ~40 ms
+             |
+             v
+         Stage 2: re-scoring       exact cosine over those same candidates
+         top 50 to top 10                                               <1 ms
+             |
+             v
+         Stage 3: explanation      Grad-CAM on the ViT, only when asked
+         one image to a heatmap                                 ~335 ms, 9 ms cached
 ```
 
-**Stage 1** encodes the query once and hands it to ChromaDB, which searches 5 000
-pre-computed image embeddings with approximate nearest neighbours. Image embeddings are
-generated ahead of time in Colab, so a normal text search runs no image inference at all.
+**Stage 1** encodes the query once and gives it to ChromaDB, which searches 5000
+image embeddings that were computed ahead of time in Colab. So a normal text
+search runs no image inference at all.
 
-**Stage 2 is a correctness pass, not a stronger model — and at this index size it is
-very nearly a no-op.** ChromaDB's HNSW index is approximate, so this stage re-scores the
-retrieved candidates with exact cosine similarity in the same ViT-B/32 space, which can
-reorder near-ties the index got wrong. Measured over 5 000 queries, it changed the top 10
-for **1 of them**, and moved no metric at all (see below). At 5 000 images HNSW is
-already returning the exact order. Kept because it costs 0.2 ms — it reuses the query
-vector from stage 1 — and because it becomes load-bearing as the index grows and the
-approximation degrades.
+**Stage 2 is a correctness pass, not a stronger model, and at this size it does
+almost nothing.** ChromaDB's HNSW index is approximate, so this stage scores the
+same candidates again with exact cosine in the same ViT-B/32 space, which can fix
+near-ties the index got in the wrong order. Over 5000 queries it changed the top
+10 for 1 of them and moved no metric at all. At 5000 images HNSW is already
+returning the exact order. It stays because it costs 0.2 ms, since it reuses the
+query vector from stage 1, and because it starts to matter as the index grows.
 
-A genuinely stronger reranker is wired but not enabled: if a ChromaDB collection named
-`images_vitl14` exists, stage 2 switches to scoring against 768-D ViT-L/14 embeddings
-instead, and the ViT-L/14 model is loaded for it. Building that collection means
-re-indexing the corpus with ViT-L/14 in Colab. Until then the rerank model is not
-loaded, because a 600 MB model whose embedding space has nothing to compare against
-is just occupied RAM.
+A real reranker is wired up but off. If a ChromaDB collection called
+`images_vitl14` exists, stage 2 switches to scoring against 768-D ViT-L/14
+embeddings and loads that model. Building the collection means re-indexing
+everything with ViT-L/14 in Colab. Until then the model is not loaded, because
+600 MB with nothing to compare against is just wasted RAM.
 
-**Stage 3** backpropagates the image-text similarity into an intermediate transformer
-block and weights each patch by gradient × activation. See below for why the layer
-choice matters.
+**Stage 3** backpropagates the image-text similarity into a middle transformer
+block and scores each patch by gradient times activation.
 
 ## Explainability
 
-Same image, two different queries. The map moves:
+The same image with two different queries. The map moves:
 
 ![Query-conditional heatmaps](media/heatmap_examples.png)
 
-Left: the retrieved image. Middle: the heatmap for the query that retrieved it.
-Right: the heatmap for an unrelated query, as a control.
-
-Regenerate these yourself:
+Left is the image, middle is the heatmap for the query that found it, right is the
+heatmap for an unrelated query as a control. Regenerate them with:
 
 ```powershell
 python scripts/generate_heatmap_examples.py
 ```
 
-Two implementation details that are easy to get wrong, both learned the hard way here:
+Two details here are easy to get wrong, and both went wrong in this project first:
 
-- **Attention hooks on CLIP capture nothing.** `ResidualAttentionBlock.attention()`
-  calls `nn.MultiheadAttention` with `need_weights=False`, so the module returns
-  `(output, None)` and a forward hook sees no weights. Reading attention requires
-  temporarily wrapping `attn.forward` to force `need_weights=True`. Without that, the
-  code silently falls through to whatever fallback exists and still returns a
-  plausible-looking image — which is exactly what happened in this project until the
-  behaviour was tested rather than eyeballed.
-- **Grad-CAM must read an intermediate block.** `VisionTransformer.forward` pools only
-  the CLS token, so at the final block the patch tokens feed nothing downstream and
-  their gradient is exactly zero. Grad-CAM there returns a blank map. This
-  implementation reads at 75 % of depth, which localised the queried object on every
-  sample tested; the last two blocks gave zero or inverted maps.
+- **A normal hook on CLIP's attention captures nothing.**
+  `ResidualAttentionBlock.attention()` calls `nn.MultiheadAttention` with
+  `need_weights=False`, so it returns `(output, None)` and a forward hook sees no
+  weights. Reading the attention means wrapping `attn.forward` to turn
+  `need_weights` back on. Without that the code quietly falls back to something
+  else and still returns a picture that looks convincing, which is exactly what
+  happened here until it was tested instead of eyeballed.
+- **Grad-CAM has to read a middle block.** `VisionTransformer.forward` keeps only
+  the CLS token, so in the last block the patch tokens feed nothing and their
+  gradient is exactly zero, which gives a blank map. This reads at 75% of the
+  depth, which found the right object on every image I tried. The last two blocks
+  gave empty or inverted maps.
 
-**Limitations.** ViT-B/32 has a 7×7 patch grid, so a heatmap is 49 values upscaled to
-the full image — good enough to see *where*, too coarse for object boundaries. The map
-explains the retrieval model, not the reranker. For queries that match nothing in the
-image, the map is noise; that is honest behaviour, not a bug.
+**Limits.** ViT-B/32 uses a 7x7 patch grid, so a heatmap is 49 numbers stretched
+over the whole image. That is enough to see roughly where, not enough for object
+outlines. It explains the retrieval model, not stage 2. If the query matches
+nothing in the image the map is noise, which is honest rather than broken.
 
-A second, query-agnostic map is available via multi-layer Attention Rollout
-(`get_image_attention`), used when no query is supplied.
+There is also a query-agnostic map through Attention Rollout
+(`get_image_attention`), used when no query is given.
 
-## Measured performance
+## Speed
 
-5 000 COCO val2017 images, CPU only (no GPU), median of 10 queries after warm-up:
+5000 COCO val2017 images, CPU only, median of 10 queries after a warm-up:
 
 | Stage | Time |
 |---|---|
-| Retrieval (encode + ANN search) | 39.6 ms |
+| Retrieval (encode + search) | 39.6 ms |
 | Re-scoring | 0.2 ms |
 | **Total text search** | **39.9 ms** |
-| Heatmap, first request | ~335 ms |
+| Heatmap, first time | ~335 ms |
 | Heatmap, cached | ~9 ms |
-| Engine startup (model load + DB open) | 2.3 s |
+| Startup (load model + open database) | 2.3 s |
 
-Read `/api/metrics` while the server runs for live figures.
+`/api/metrics` shows live numbers while the server runs.
 
-The result count does not move these numbers. Stage 1 always retrieves
-`RETRIEVAL_TOP_K` candidates regardless of how many results are asked for, so
-returning 50 instead of 10 costs **+0.5 ms** — measured interleaved, 30 queries
-per condition, because a naive sequential run showed a spurious +18.7 ms that
-was entirely drift.
+Asking for more results does not change this. Stage 1 always fetches
+`RETRIEVAL_TOP_K` candidates no matter how many results are wanted, so returning
+50 instead of 10 costs +0.5 ms. That was measured interleaved, 30 queries per
+condition, because running one condition after the other showed a +18.7 ms
+difference that was entirely drift.
 
-Inside the container on this Windows/Docker host the same queries run at about
-77 ms rather than 40 ms. That gap is virtualisation overhead, not a regression:
-it is present at every result count.
+Inside Docker on this Windows machine the same queries take about 77 ms instead of
+40 ms. A later measurement with the runs interleaved and shuffled put the paired
+difference at -2.8 ms with a 95% interval of [-14.2, +8.6], so the container costs
+nothing measurable and the gap above is the machine, not the container.
 
-## Retrieval accuracy
+## Accuracy
 
-Text-to-image retrieval over all 5 000 indexed images. One randomly chosen COCO caption
-per image is used as the query, and the metric is where that image ranks:
+Text to image over all 5000 indexed images. One random COCO caption per image is
+used as the query, and the metric is where that image ends up:
 
 | Metric | Stage 1 | + Stage 2 |
 |---|---|---|
 | Recall@1 | 30.4 % | 30.4 % |
 | Recall@5 | 55.0 % | 55.0 % |
 | Recall@10 | 65.9 % | 65.9 % |
+| Recall@50 | 89.0 % | 89.0 % |
 | MRR | 0.421 | 0.421 |
 
-5 000 queries, seed 42, MRR over a 50-candidate pool (a miss scores 0). Reproduce:
+5000 queries, seed 42, over a 50-candidate pool, where a miss scores 0. Reproduce:
 
 ```powershell
 python scripts/evaluate_retrieval.py --n 0
 ```
 
-Two things worth reading off this table.
+Three things to read off this table.
 
-**The numbers are in the right place.** Zero-shot CLIP ViT-B/32 on COCO 5k text-to-image
-is reported at roughly 30 % R@1 and 66 % R@10 in the literature, and this index lands
-within about a point of that. That is a useful signal that indexing, storage and querying
-are wired correctly — an embedding pipeline with a subtle bug (wrong normalisation,
-mismatched preprocessing, drifted model) typically lands far below its published baseline
-rather than slightly off it.
+**The numbers are where they should be.** Zero-shot CLIP ViT-B/32 on COCO 5k text
+to image is published at roughly 30% R@1 and 66% R@10, and this index is within
+about a point of that. That is the real evidence the pipeline is wired correctly:
+a bug in an embedding pipeline, like wrong normalisation or mismatched
+preprocessing, usually lands far below the published baseline, not slightly off it.
 
-**Stage 2 does nothing measurable here.** It changed the top 10 for 1 query out of 5 000
-and moved no metric. Reporting it as a "reranking stage" that improves results would be
-false; it is retained as cheap insurance for larger indexes, where HNSW's approximation
-actually starts to cost recall. Whether ViT-L/14 reranking helps is a separate open
-question that needs the `images_vitl14` collection to answer.
+**Recall@50 is the ceiling for stage 2.** Stage 1 fetches 50 candidates and any
+stage 2 can only reorder them, so 89.0% is the best any reranker could ever reach
+while R@1 sits at 30.4%. That 58.6 point gap is why a stronger stage 2 is worth
+building, and checking it cost one line.
 
-The evaluation runs entirely on CPU: only captions are encoded, and image embeddings are
-already indexed. No GPU or Colab session is needed.
+**Stage 2 does nothing measurable here.** It changed the top 10 for 1 query out of
+5000 and moved no metric. Calling it a reranking stage that improves results would
+be false. It is kept as cheap insurance for a bigger index.
 
-## Quick start
+Captions are not what users actually type, so there is a second benchmark of 318
+short phrases in `eval/phrase_queries_v1.json`:
 
-Requires Python 3.10+ and Node 18+.
-
-```powershell
-.\start.ps1          # creates the venv, installs deps, starts backend + frontend
-```
-
-Then open <http://localhost:5173>. The backend serves on port 8000 and Vite proxies
-`/api` and `/media` to it.
-
-Or run the deployed image instead, which needs only Docker and serves everything on
-one port:
+| Query type | n | mean relevant | P@10 | hit@1 |
+|---|---|---|---|---|
+| single noun (`dog`, `pizza`) | 63 | 117 | 86.3 % | 90.5 % |
+| common category (`person`, `car`) | 15 | 483 | 63.3 % | 73.3 % |
+| pair (`dog and couch`) | 240 | 18 | 15.1 % | 25.4 % |
 
 ```powershell
-docker compose up --build     # then open http://localhost:8000
+python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json
 ```
 
-You need an index before searching. Either:
+These are reported per row and never averaged together, because the relevant sets
+run from 8 images to 2693 and one pooled average would just track difficulty.
+Recall is not reported at all here: the median category covers 127 of the 5000
+images, so recall@10 could not go above 7.9% even for a perfect ranker. The 15.1%
+on pairs is a real weakness, single words work far better than combinations.
 
-- **Use the prepared COCO index** — run `notebooks/01_colab_index_coco.ipynb` in Colab
-  (T4 GPU, ~20 min for val2017) and download the resulting `chroma_db` and
-  `thumbnails` into `data/`.
-- **Index your own folder** — `python scripts/index_images.py <folder>`.
+Image to image search scores P@10 of 72.2% against 3.9% for random ranking over
+the same 500 query images. The random control belongs next to it, because the
+ground truth is derived from shared COCO categories rather than written by a
+person, and without a control the number has no scale.
 
-`data/images/` is optional and currently empty. It is where full-resolution
-originals go if you have them; heatmaps are then computed on those instead of on
-the 256 px thumbnails, and results link to them. Without it every image URL
-resolves to the thumbnail, which is what the deployed build does — the copies
-that used to sit there were byte-identical to the thumbnails, so they were 67 MB
-that bought nothing.
+Everything above runs on CPU in about 3.5 minutes. Only captions get encoded, the
+images are already indexed, so no GPU and no Colab session is needed.
+
+## API
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/health` | is it alive, and how many images are indexed |
+| `GET /api/stats` | index size, device, and which models are actually loaded |
+| `GET /api/metrics` | recent search and heatmap latencies |
+| `POST /api/search/text` | `{"query": "a dog", "top_k": 24}` |
+| `POST /api/search/image` | multipart upload, `?top_k=` goes in the URL |
+| `POST /api/search/image_url` | `{"url": "https://...", "top_k": 24}` |
+| `GET /api/similar/{id}` | images like one already indexed |
+| `GET /api/images/{id}/heatmap?query=...` | the overlay, as a base64 JPEG |
+
+`/api/stats` reports the model that is loaded, not the one in the config, so
+`rerank_model` is `null` and `rerank_mode` is `"exact-cosine"` unless a ViT-L/14
+collection exists.
+
+Uploaded and fetched images are **only used as queries** and never written into
+the index. An older version added every upload to ChromaDB, which meant searching
+could grow the dataset and quietly invalidate every accuracy number above.
+`scripts/purge_stray_entries.py` cleans up entries left over from that.
+
+`top_k` is how many results come back, from 1 to 50, defaulting to `RERANK_TOP_K`.
+The limit is not arbitrary: stage 1 fetches `RETRIEVAL_TOP_K` candidates and stage
+2 can only reorder them, so a bigger request is refused with a 422 instead of
+quietly returning fewer results than asked for.
+
+`POST /api/search/image_url` makes the server fetch a URL you give it, so it
+resolves the host first and refuses private, loopback, link-local and metadata
+addresses, limits the download size, and only accepts `http` and `https`.
+
+Every `/api` route except `/api/health` is rate limited per IP. Over the limit you
+get a `429` with a `Retry-After` header.
+
+## Configuration
+
+`backend/.env`, see `.env.example`:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `CLIP_RETRIEVAL_MODEL` | `ViT-B/32` | must match the model that built the index |
+| `CLIP_RERANK_MODEL` | `ViT-L/14` | only loaded if `images_vitl14` exists |
+| `RETRIEVAL_TOP_K` | 50 | candidates fetched from ChromaDB |
+| `RERANK_TOP_K` | 24 | results returned when a request omits `top_k` |
+| `SKIP_RERANK_ON_CPU` | False | turn stage 2 off completely on CPU |
+| `MAX_IMAGE_UPLOAD_MB` | 10 | bigger uploads are refused |
+| `HEATMAP_CACHE_MAX_FILES` | 500 | oldest cached heatmaps get deleted |
+| `FRONTEND_DIST` | `frontend/dist` | if it has an `index.html`, the frontend is served at `/` |
+| `RATE_LIMIT_ENABLED` | True | per-IP token buckets |
+| `RATE_LIMIT_SEARCH_PER_MIN` | 60 | text search, stats, metrics |
+| `RATE_LIMIT_HEAVY_PER_MIN` | 30 | heatmaps, uploads, URL fetches |
+| `TRUST_FORWARDED_FOR` | False | only set True behind a proxy that rewrites the header |
+| `TRUSTED_PROXY_HOPS` | 1 | how many proxies are in front |
+
+### Rate limiting
+
+Two endpoints cost real CPU, making a heatmap (about 335 ms uncached) and fetching
+a URL, so they get a smaller budget than text search. Over the limit is a `429`
+with `Retry-After`. `/api/health` is never limited, so the health check still
+answers while a client is blocked.
+
+The buckets live in this process's memory, which is right for one container and
+wrong for anything scaled out. `TRUST_FORWARDED_FOR` exists because behind a proxy
+every request comes from the same socket and the forwarded header is the only way
+to tell clients apart, while with no proxy that same header is whatever the caller
+typed and would defeat the limiter completely.
+
+When it is trusted, the header is read **from the right**, `TRUSTED_PROXY_HOPS`
+entries in. Proxies append to it, so the leftmost entry is the caller's, and keying
+on that gives every request a fresh budget while still looking like it works.
+
+One real limitation: everyone behind the same NAT counts as one client. For a
+public demo that is the right trade, but a whole lecture hall shares one budget.
+
+## Tests
+
+```powershell
+pytest                  # everything
+pytest -m "not slow"    # what CI runs, 169 tests, under a second
+pytest -m slow          # 15 tests that load the real CLIP weights
+cd frontend; npm run test -- --run    # 42 frontend tests
+```
+
+The `slow` tests are the important ones for explainability. They check that two
+different queries give two different heatmaps and that the map is not the
+degenerate fallback. Those are the assertions that would have caught the silent
+failure described above, and CI cannot run them without downloading 338 MB of
+weights, so run them locally before touching the attention code.
+
+CI runs the fast suite, `ruff check`, `ruff format --check` and a frontend build on
+every push.
 
 ## Deployment
 
-The container is one process on one port: uvicorn serves the API, the `/media`
-files and the built React bundle from the same origin, so there is no CORS
-configuration and no second service. The 5 000-image index (82 MB) and the CLIP
-weights (338 MB) are both baked into the image, so a cold start reads local files
-rather than waiting on a CDN.
-
-Proof that the built image actually works, rather than merely builds:
-[reports/deploy/smoke-2026-08-25.md](reports/deploy/smoke-2026-08-25.md). The
-build fails if the index arrives as git-lfs pointer files, which would otherwise
-produce a green build serving an empty index.
+The container is one process on one port. Uvicorn serves the API, the `/media`
+files and the built React app from the same place, so there is no CORS setup and
+no second service. The index (82 MB) and the CLIP weights (338 MB) are both baked
+into the image, so a cold start reads local files.
 
 ```powershell
-docker compose up --build                          # build and run locally on :8000
+docker compose up --build                          # build and run on :8000
 python scripts/smoke_deploy.py http://localhost:8000
 ```
 
-`smoke_deploy.py` is the gate: it checks the index really holds 5 000 images, that
-the SPA is served without shadowing `/api`, that every image URL the API hands the
-browser resolves to actual bytes, that the rate limiter refuses a flood — and that
-two different queries produce two byte-different heatmaps. That last check is the
-point of the script. A heatmap that silently ignores its query still renders a
-convincing picture, which is exactly how the original bug survived for months.
+`smoke_deploy.py` is the real check. It runs over HTTP from outside and verifies
+the index really holds 5000 images, that the frontend is not covering `/api`, that
+every image URL gives back actual bytes, that `top_k` is honoured and its limit
+refused, that the rate limiter stops a flood, and that two different queries give
+two byte-different heatmaps for the same image.
+
+That last check is the point of the whole script. A heatmap that ignores its query
+still draws a convincing picture, which is how the original bug survived for
+months. A green build proves nothing on its own.
 
 ### Hugging Face Spaces
 
-The image is shaped for a free Docker Space: it runs as UID 1000, reads `$PORT`,
-and trusts `X-Forwarded-For` because the platform terminates TLS in front of the
-container. `docker-compose.yml` overrides that flag back to `False`, since with no
-proxy in front the header is whatever the caller claims.
+The image is built for a free Docker Space: it runs as UID 1000, reads `$PORT`,
+and trusts `X-Forwarded-For` because the platform handles TLS in front of the
+container. `docker-compose.yml` sets that flag back to `False` for local runs,
+where there is no proxy.
 
 One-time setup:
 
 1. Create a **Docker** Space and clone it next to this repo.
 2. Commit the index into the Space with git-lfs. It is gitignored here and never
-   travels through CI, so this is a one-time manual push — run it from the Space
+   goes through CI, so this is a manual one-time push. Run it from the Space
    clone, not from this repo:
    ```bash
    cd <space-clone>
@@ -237,146 +414,91 @@ One-time setup:
    git commit -m "Add COCO val2017 index"
    git push
    ```
-   Check `git lfs ls-files | wc -l` afterwards — it should report about 5 000
-   files. A count of zero means the tracking rules were added after the files
-   were staged, and the index has just been committed as plain text.
+   Then check `git lfs ls-files | wc -l`, which should report about 5000 files. A
+   count of 0 means the tracking rules were added after the files were staged, and
+   the index has just been committed as plain text.
 3. In the GitHub repo, add a write-scoped Hugging Face token as the `HF_TOKEN`
    secret and the Space id (`owner/name`) as the `HF_SPACE` variable.
 
-After that, `.github/workflows/deploy-hf.yml` pushes code to the Space on every
-green `main`. It syncs code only and excludes `data/`, so a deploy cannot blank
-the index — a Space that builds perfectly and then serves zero images is the
-failure mode worth engineering against. Until both settings exist the workflow
-reports "not configured" and succeeds, leaving CI green.
+After that `.github/workflows/deploy-hf.yml` pushes the code to the Space on every
+green `main`. It syncs code only and skips `data/`, so a deploy cannot wipe the
+index. A Space that builds perfectly and then serves zero images is the failure
+worth designing against. Until both settings exist the workflow says "not
+configured" and passes.
 
-Verify a deploy the same way as a local one:
+Check a deployed Space the same way as a local one:
 
 ```powershell
 python scripts/smoke_deploy.py https://<owner>-<space>.hf.space
 ```
 
-## API
-
-| Endpoint | Purpose |
-|---|---|
-| `GET /api/health` | liveness + index size |
-| `GET /api/stats` | index size, device, and the models actually loaded — `rerank_model` is `null` with `rerank_mode: "exact-cosine"` unless a ViT-L/14 collection exists, rather than echoing the configured name |
-| `GET /api/metrics` | rolling search and heatmap latencies |
-| `POST /api/search/text` | `{"query": "a dog", "top_k": 24}` |
-| `POST /api/search/image` | multipart upload; `?top_k=` in the query string |
-| `POST /api/search/image_url` | `{"url": "https://...", "top_k": 24}` |
-| `GET /api/images/{id}/heatmap?query=...` | base64 JPEG overlay |
-
-Uploaded and fetched images are treated as **queries only** — they are never written
-into the index. An earlier version added every upload to ChromaDB, which meant any
-search could silently grow the corpus and invalidate accuracy measurements.
-`scripts/purge_stray_entries.py` removes entries left behind by that behaviour.
-
-`top_k` selects how many results come back, from 1 to 50, and defaults to
-`RERANK_TOP_K`. The ceiling is not arbitrary: stage 1 retrieves `RETRIEVAL_TOP_K`
-candidates and stage 2 can only order what it was given, so a larger request is
-rejected with a 422 rather than quietly returning fewer results than asked for.
-The UI exposes 10 / 24 / 50 next to the result count.
-
-`POST /api/search/image_url` makes the server fetch a URL you supply, so it resolves
-the host first and refuses private, loopback, link-local and metadata addresses, caps
-the download size, and accepts only `http`/`https`.
-
-Every `/api` route except `/api/health` is rate limited per client IP; over the
-budget the response is `429` with a `Retry-After` header. See Configuration.
-
-## Configuration
-
-`backend/.env` (see `.env.example`):
-
-| Setting | Default | Notes |
-|---|---|---|
-| `CLIP_RETRIEVAL_MODEL` | `ViT-B/32` | must match the model that built the index |
-| `CLIP_RERANK_MODEL` | `ViT-L/14` | only loaded if `images_vitl14` exists |
-| `RETRIEVAL_TOP_K` | 50 | candidates pulled from ChromaDB |
-| `RERANK_TOP_K` | 24 | results returned when a request omits `top_k` |
-| `SKIP_RERANK_ON_CPU` | False | skip stage 2 entirely on CPU |
-| `MAX_IMAGE_UPLOAD_MB` | 10 | rejected above this |
-| `HEATMAP_CACHE_MAX_FILES` | 500 | on-disk LRU |
-| `FRONTEND_DIST` | `frontend/dist` | if it holds an `index.html`, the SPA is served at `/` |
-| `RATE_LIMIT_ENABLED` | True | per-IP token buckets, see below |
-| `RATE_LIMIT_SEARCH_PER_MIN` | 60 | text search, stats, metrics |
-| `RATE_LIMIT_HEAVY_PER_MIN` | 30 | heatmaps, uploads, URL fetches |
-| `TRUST_FORWARDED_FOR` | False | set True **only** behind a proxy that rewrites the header |
-| `TRUSTED_PROXY_HOPS` | 1 | how many proxies sit in front; `X-Forwarded-For` is read from the right by this many |
-
-### Rate limiting
-
-A public URL exposes two endpoints that cost real CPU — heatmap generation
-(~335 ms uncached) and the server-side URL fetcher — so they get their own, much
-smaller budget than text search. Over the limit is `429` with a `Retry-After`
-header; `/api/health` is never limited, so liveness still answers while a client
-is being throttled.
-
-The buckets live in process memory, which is correct for a single-container
-deployment and wrong for anything horizontally scaled. `TRUST_FORWARDED_FOR`
-exists because behind a proxy every request shares one socket peer and the
-forwarded header is the only thing separating clients — while with no proxy that
-same header is caller-controlled and would defeat the limiter entirely.
-
-When it is trusted, the header is read **from the right**, `TRUSTED_PROXY_HOPS`
-entries in. Proxies append, so the leftmost entry is whatever the caller put
-there; keying buckets on it hands every request a fresh budget and turns the
-limiter off while appearing to work. Set the hop count to the number of proxies
-actually in front of the process.
-
-One honest limitation: clients behind a shared NAT are one key. On a public demo
-that is the right trade — the alternative is no bound at all — but it means a
-lecture hall on one network shares a budget.
-
-## Tests
-
-```powershell
-pytest                  # everything
-pytest -m "not slow"    # what CI runs, ~0.4 s
-pytest -m slow          # loads real CLIP weights (~338 MB on first run)
-```
-
-The `slow` tests are the ones that matter for explainability: they assert that two
-different queries produce two different heatmaps, and that the map is not the
-degenerate fallback. Those are the assertions that would have caught the silent
-failure described above, and CI cannot run them without downloading the weights.
-
-CI runs the fast suite plus a frontend production build on every push.
+The build also fails on purpose if the index arrives as git-lfs pointer files,
+which would otherwise give a green build serving an empty index.
 
 ## Layout
 
 ```
 backend/
-  app.py                  FastAPI routes, upload validation, SSRF guard, SPA mount
-  search_engine.py        three-stage orchestration, heatmap cache, metrics
-  config.py               pydantic-settings, reads backend/.env
-  ratelimit.py            per-IP token buckets for the public deployment
+  app.py                  FastAPI routes, upload checks, SSRF guard, frontend mount
+  search_engine.py        the three stages, heatmap cache, latency metrics
+  config.py               settings, reads backend/.env
+  ratelimit.py            per-IP token buckets
+  pipeline.py             the indexing code itself
   models/
     clip_encoder.py       CLIP wrapper, attention rollout, Grad-CAM
-    cross_encoder.py      stage-2 re-scoring, optional ViT-L/14 mode
-    attention_viz.py      heatmap rendering and overlay
-frontend/src/             React 18 + Vite + Tailwind + TanStack Query
-notebooks/                Colab indexing and evaluation
-scripts/                  indexing, index maintenance, evaluation, figures, smoke test
-tests/                    fast unit tests + slow model-backed tests
-reports/                  supervisor reports, deploy evidence, measurement records
-Dockerfile                three stages: npm build, pip venv, slim runtime
-docker-compose.yml        the same image, locally, on :8000
+    cross_encoder.py      stage 2, and the optional ViT-L/14 mode
+    attention_viz.py      draws the heatmap overlay
+frontend/src/
+  App.jsx                 the main app and the search flows
+  components/             search bar, results grid, image card, heatmap popup
+  lib/search.js           search mode logic, kept out of the component to be testable
+  services/api.js         axios client
+data/
+  chroma_db/              ChromaDB, one collection called images, 5000 embeddings
+  thumbnails/             5000 JPEGs at 256 px, the only image files that exist
+  images/                 empty on purpose, see "Get an index first"
+  annotations_raw/        COCO annotations, only the evaluation scripts need these
+notebooks/                Colab notebooks for indexing and evaluating
+scripts/                  indexing, evaluation, figures, deployment checks
+tests/                    169 fast tests plus 15 that load the real model
+reports/                  supervisor reports, measurements, deployment evidence
+Dockerfile                three stages: npm build, pip install, slim runtime
+docker-compose.yml        the same image locally on :8000
+start.ps1 / start.bat     venv setup plus backend and frontend together
 ```
+
+Everything under `data/` is gitignored.
+
+### Scripts
+
+| Script | What it does | Needs a model? |
+|---|---|---|
+| `index_images.py` | build the index from local images | yes, loads CLIP |
+| `evaluate_retrieval.py` | Recall@K and MRR, or P@10 for phrases | yes, text encoder only |
+| `evaluate_image_search.py` | image to image accuracy, with a random control | no |
+| `build_query_set.py` | build the phrase benchmark from COCO annotations | no |
+| `compare_runs.py` | compare two runs query by query | no |
+| `import_vitl14.py` | import ViT-L/14 vectors as a second collection | no |
+| `purge_stray_entries.py` | remove uploads that got into the index | no |
+| `smoke_deploy.py <url>` | the real deployment check, over HTTP | no |
+| `capture_demo.py <url>` | record what the demo queries return | no |
+| `generate_heatmap_examples.py` | render `media/heatmap_examples.png` | yes, or `--api <url>` |
+| `measure_container_latency.py` | Docker against host latency, interleaved | no |
+| `verify_data_cleanup.py [dir]` | check the index and thumbnails agree | no |
 
 ## Roadmap
 
-- Build the `images_vitl14` collection so stage 2 becomes a real reranker, and measure
-  whether it actually improves on the 30.4 % / 65.9 % baseline above. Currently the only
-  open question worth answering — stage 2 as it stands changes nothing.
-- Scale from val2017 (5 k) to train2017 (118 k) and re-measure latency. Note that this
-  breaks the current deployment shape: 118 k images do not belong baked into a
-  container image, so the index would have to move to a mounted volume or object
-  storage.
+- Build the `images_vitl14` collection so stage 2 becomes a real reranker, and
+  measure whether it beats the 30.4% / 65.9% baseline above. Recall@50 says there
+  is 58.6 points of room, so it is the one open question worth answering.
+- Go from val2017 (5k) to train2017 (118k) and measure the latency again. This
+  breaks the current deployment though: 118k images do not belong baked into a
+  container image, so the index would have to move to a mounted volume.
+- Improve two-word queries. P@10 is 86.3% on single nouns and 15.1% on pairs, so
+  the model is not combining terms well.
 
 ## Credits
 
-CLIP by OpenAI. Dataset: [MS-COCO](https://cocodataset.org) 2017. Attention Rollout
-follows Abnar & Zuidema (2020); the query-conditional map is Grad-CAM (Selvaraju et al.)
-applied to the vision transformer.
+CLIP is by OpenAI. The dataset is [MS-COCO](https://cocodataset.org) 2017.
+Attention Rollout follows Abnar & Zuidema (2020), and the query-conditional map is
+Grad-CAM (Selvaraju et al.) applied to the vision transformer.

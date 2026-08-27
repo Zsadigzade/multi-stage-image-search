@@ -1,18 +1,16 @@
-"""
-Characterization tests for the stage-2 mapping in SearchEngine.
+"""Tests that pin down how stage 2 maps its results back to metadata.
 
-These exist because a cleanup pass was about to be justified with "if a test
-starts failing, the cleanup is wrong" — and no test covered `_rerank_text` or
-`_rerank_image` at all. `_retrieval_order` was the only covered path, which is
-the one stage 2 does *not* take.
+I wrote these before cleaning up that code, because nothing covered _rerank_text
+or _rerank_image at all. The only tested path was _retrieval_order, which is the
+one stage 2 does not use.
 
-The delicate part is not the ranking: the reranker returns ids in its own order,
-and the engine has to pull each id's metadata and its *stage-1* score back out of
-lists that are still in stage-1 order. Getting that wrong pairs the right
-filenames with the wrong scores — invisible in a demo, fatal in a report.
+The tricky part is not the ranking. The reranker returns the ids in a new order,
+but the metadata and the stage 1 scores are still in the old order, so everything
+has to be looked up by id. Getting that wrong puts the right filenames next to the
+wrong scores, which looks completely fine in a demo.
 
-Every test here passes against the pre-cleanup implementation. That is the whole
-point: they pin behaviour, not intent.
+All of these pass against the old code too. That is the point: they lock in the
+behaviour that already worked.
 """
 
 import numpy as np
@@ -23,10 +21,9 @@ from backend.search_engine import SearchEngine
 
 
 class StubReranker:
-    """
-    Returns a caller-supplied order, so a test can force the reranked order to
-    differ from the retrieval order — which is the only condition under which a
-    positional-lookup bug is visible.
+    """Returns whatever order the test gives it, so the reranked order can be made
+    different from the retrieval order. That is the only case where a lookup by
+    position instead of by id actually shows up.
     """
 
     def __init__(self, order: list[str], scores: dict[str, float] | None = None):
@@ -61,9 +58,9 @@ def _raw(n: int) -> dict:
     """
     A ChromaDB query result with n candidates in stage-1 order, best first.
 
-    Distances rise with index, so the stage-1 similarity of `img{i}` is
-    `1 - i/100` — a distinct value per id, which is what lets a test prove the
-    right score followed the right id.
+    The distances go up with the index, so the stage 1 score of img{i} is
+    1 - i/100. Every id gets its own value, which is how a test can show that the
+    right score stayed with the right id.
     """
     return {
         "ids": [[f"img{i}" for i in range(n)]],
@@ -76,7 +73,7 @@ def _raw(n: int) -> dict:
 
 
 def _engine(reranker, skip_rerank=False) -> SearchEngine:
-    """A SearchEngine with no models and no ChromaDB — just the mapping logic."""
+    """A SearchEngine with no models and no database, only the mapping code."""
     engine = SearchEngine.__new__(SearchEngine)
     engine.reranker = reranker
     engine.skip_rerank = skip_rerank

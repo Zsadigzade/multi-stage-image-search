@@ -1,19 +1,17 @@
 #!/usr/bin/env python
-"""
-Prove a running deployment actually works, over HTTP, from outside.
+"""Checks that a running deployment really works, over HTTP, from outside.
 
     python scripts/smoke_deploy.py http://localhost:8000
     python scripts/smoke_deploy.py https://<user>-<space>.hf.space
 
-This exists because "the container started" and "the search works" are different
-claims, and this project has already been bitten once by the difference: the
-heatmap code returned a plausible-looking image for months while silently
-falling through to a fallback. So the checks here assert on behaviour that a
-broken build cannot fake — that the index holds the expected number of images,
-that a query returns the image a human would expect, and above all that two
-different queries against the same image produce two different heatmaps.
+"The container started" and "the search works" are two different things. The
+heatmap code here returned a nice looking picture for months while quietly using
+a fallback that ignored the query. So these checks look at things a broken build
+cannot fake: the index holds the right number of images, a query returns the
+image a person would expect, and two different queries on the same image give two
+different heatmaps.
 
-Exit code 0 means every check passed. Anything else means do not claim it works.
+Exit code 0 means everything passed. Anything else means do not say it works.
 """
 
 from __future__ import annotations
@@ -31,7 +29,7 @@ import urllib.request
 EXPECTED_INDEX_SIZE = 5000
 
 # Queries chosen to be unambiguous in COCO val2017. The assertion is not "the
-# right image comes first" — CLIP's R@1 is 30 %, so demanding that would make
+# right image comes first". CLIP only gets R@1 of 30%, so demanding that would make
 # the smoke test flap. It is that the top result's caption-level subject is
 # plausible, which we approximate by requiring a healthy similarity score.
 PROBE_QUERIES = [
@@ -89,7 +87,7 @@ def check_reachable(base: str, wait_seconds: int) -> None:
                 print(f"  health responded after {wait_seconds - int(deadline - time.time())}s")
                 return
             last = f"HTTP {status}"
-        except Exception as exc:  # noqa: BLE001 — any failure means "not up yet"
+        except Exception as exc:  # noqa: BLE001 (any error just means not up yet)
             last = str(exc)
         time.sleep(2)
     raise SmokeFailure(f"never became reachable within {wait_seconds}s (last: {last})")
@@ -122,7 +120,7 @@ def check_spa(base: str) -> None:
     # everything, and /api/health would be a 200 full of index.html.
     _, headers, _ = _request(base + "/api/health")
     if "text/html" in headers.get("content-type", ""):
-        raise SmokeFailure("/api/health served HTML — the SPA mount is shadowing the API")
+        raise SmokeFailure("/api/health returned HTML, so the frontend is covering the API")
     print("  SPA served at / and not shadowing /api")
 
 
@@ -266,14 +264,14 @@ def check_heatmaps_are_query_conditional(base: str, results: list[dict]) -> None
     b = heatmap(query_b)
 
     if len(a) < 1000:
-        raise SmokeFailure(f"heatmap payload is {len(a)} bytes — too small to be a real overlay")
+        raise SmokeFailure(f"heatmap is only {len(a)} bytes, too small to be a real image")
 
     digest_a = hashlib.sha256(a).hexdigest()[:12]
     digest_b = hashlib.sha256(b).hexdigest()[:12]
     if digest_a == digest_b:
         raise SmokeFailure(
             f"heatmaps for '{query_a}' and '{query_b}' are byte-identical ({digest_a}). "
-            "The map is not conditioned on the query — the explainability claim is false."
+            "The heatmap does not depend on the query, so it explains nothing."
         )
     print(f"  heatmaps differ by query: {digest_a} vs {digest_b} on image {image_id}")
 
@@ -304,7 +302,7 @@ def check_rate_limit(base: str) -> None:
     if saw_429:
         print("  rate limiter refused a heatmap flood with 429")
     else:
-        print("  NOTE: no 429 after 25 heatmap calls — limiter disabled or set very high")
+        print("  NOTE: no 429 after 25 heatmap calls, so the limiter is off or very high")
 
 
 # ---------------------------------------------------------------------------

@@ -1,14 +1,12 @@
-"""
-Tests for GET /api/similar/{image_id}.
+"""Tests for GET /api/similar/{image_id}.
 
-Two things here are easy to get wrong and invisible when they are:
+Two things here are easy to get wrong and hard to notice:
 
-1. The query image is its own nearest neighbour. Drop it after truncating and a
-   request for 50 quietly returns 49 — the same class of defect as `top_k` being
-   accepted and discarded, which this repo has already shipped once.
-2. A ChromaDB result is four parallel lists indexed by position. Filtering one
-   without the others pairs each surviving id with its neighbour's score and
-   metadata, which looks like plausible results and is not.
+1. The query image is always its own closest match. If it is removed after the
+   list is cut to size, asking for 50 results quietly gives back 49.
+2. A ChromaDB result is four lists that line up by position. Filtering one of them
+   without the others gives every result its neighbour's score and filename, which
+   still looks like a normal page of results.
 """
 
 import asyncio
@@ -264,9 +262,9 @@ def test_similar_labels_the_query_machine_readably(client, similar_engine):
 
 def test_similar_is_rate_limited_as_a_search_not_as_heavy_work():
     """
-    Deliberate, not incidental. It is the cheapest endpoint in the app — one
-    Chroma lookup, one Chroma query, zero model inference — so it belongs in the
-    same class as text search rather than with uploads and heatmaps.
+    This is on purpose. It is the cheapest endpoint in the app, one lookup and one
+    query with no model at all, so it belongs with text search rather than with
+    uploads and heatmaps.
     """
     assert ratelimit.classify_path("/api/similar/abc123") == "search"
 
@@ -281,9 +279,9 @@ def test_unknown_image_is_one_class_per_import_path():
     silently misses. The same footgun is already called out for ratelimit at the
     top of app.py.
 
-    Production is consistent — the engine app.py catches for is the engine it
-    constructed — but anything raising this exception from a `backend.`-prefixed
-    import must use appmod's class.
+    In production this is consistent, because the engine app.py catches for is the
+    engine it built itself. But anything that raises this exception from a
+    backend.-prefixed import has to use appmod's class.
     """
     assert appmod.UnknownImage.__name__ == UnknownImage.__name__
     assert issubclass(appmod.UnknownImage, LookupError)
@@ -293,7 +291,7 @@ def test_unknown_image_is_one_class_per_import_path():
 def test_similar_route_is_registered_before_the_spa_mount():
     """
     The SPA is mounted at "/" and matches everything. A new API route added
-    below it would return index.html with a 200 — a failure that looks healthy.
+    below it would return index.html with status 200, which still looks healthy.
     """
     paths = [getattr(r, "path", None) for r in appmod.app.routes]
     assert "/api/similar/{image_id}" in paths

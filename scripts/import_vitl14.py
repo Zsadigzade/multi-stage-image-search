@@ -1,16 +1,13 @@
-"""
-Import ViT-L/14 image embeddings into the local ChromaDB as `images_vitl14`.
+"""Imports ViT-L/14 embeddings into the local ChromaDB as images_vitl14.
 
-Input is the `.npz` produced by notebooks/03_colab_index_vitl14.ipynb. The
-notebook exports vectors rather than a ChromaDB directory on purpose: extracting
-a Drive zip over `data/chroma_db` would clobber the live `images` collection that
-everything else runs on. This script adds a second collection beside it and never
-touches the first.
+The input is the .npz file from notebooks/03_colab_index_vitl14.ipynb. The
+notebook saves plain vectors instead of a whole ChromaDB folder on purpose,
+because unzipping one over data/chroma_db would overwrite the images collection
+that everything else uses. This script only adds a second collection beside it.
 
-`SearchEngine._get_rerank_collection()` picks the new collection up on the next
-start, and `CrossEncoderReranker` switches from `exact-cosine` to `vit-l14` mode.
-Whether that is an improvement is a separate, pre-registered question — see
-reports/metrics/PART1_PROTOCOL.md section 6.
+After a restart SearchEngine finds the new collection and stage 2 switches from
+exact-cosine to vit-l14 mode. Whether that is actually better is a separate
+question, and the rule for deciding it was written down beforehand.
 
     python scripts/import_vitl14.py ~/Downloads/vitl14_val2017.npz
     python scripts/import_vitl14.py vitl14_val2017.npz --replace

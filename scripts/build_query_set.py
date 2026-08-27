@@ -1,20 +1,16 @@
-"""
-Build the short-phrase retrieval benchmark from COCO instance annotations.
+"""Builds the short phrase benchmark out of the COCO object annotations.
 
-The existing evaluator scores full COCO captions against a single correct image.
-The product receives short phrases and many images are legitimately relevant to
-one, so this benchmark uses set-valued ground truth: an image is relevant to a
-category query when its instance annotations contain that category.
+The other evaluator uses full captions, where each query has exactly one right
+answer. Real users type short phrases, and then many images are equally correct,
+so here an image counts as relevant when its annotations contain the category.
 
-Relevant sets are wildly uneven in val2017 -- `person` covers 2693 of the 5000
-indexed images and `toaster` covers 8 -- so queries are split into strata that
-are never pooled, and recall is not reported at all (see the metrics protocol in
-reports/metrics/PART1_PROTOCOL.md, section 3).
+The relevant sets are very uneven: person is in 2693 of the 5000 images and
+toaster is in 8. So the queries are split into groups that are never averaged
+together, and recall is not reported at all. See reports/metrics/PART1_PROTOCOL.md.
 
-Reads instances_val2017.json straight out of the annotations archive; nothing
-needs to be extracted or downloaded. Relevant sets are intersected with the ids
-actually present in ChromaDB, so a query can never be scored against an image the
-index does not hold.
+It reads instances_val2017.json straight out of the zip, so nothing has to be
+extracted. The relevant sets are cut down to the ids that are really in ChromaDB,
+so a query can never be scored against an image we do not have.
 
     python scripts/build_query_set.py
     python scripts/build_query_set.py --out eval/phrase_queries_v2.json --seed 7

@@ -1,14 +1,12 @@
-"""
-Container-vs-host text-search latency, interleaved and shuffled.
+"""Compares search latency in Docker against latency on the host.
 
-Condition-by-condition would measure the order it was run in: an earlier
-benchmark in this project produced a tidy +18.7 ms that was entirely machine
-drift, and collapsed to +0.5 ms once interleaved. Every query is therefore sent
-to both targets back to back, and the (query, target-first) order is shuffled
-under a fixed seed.
+Running all of one condition and then all of the other measures the order it ran
+in. An earlier benchmark here gave a neat +18.7 ms that way, and it turned out to
+be the machine drifting: interleaved it was +0.5 ms. So every query goes to both
+servers one after the other, and the order is shuffled with a fixed seed.
 
-Server-reported total_ms is used, not wall-clock, so the figure excludes the
-client's own HTTP overhead on the loopback.
+It reads total_ms from the server rather than timing the request here, so the
+number does not include the HTTP overhead of this script.
 """
 
 import json
@@ -48,7 +46,7 @@ QUERIES = [
 # The server rate-limits to 30/min per IP with a burst of 10. That limiter is
 # part of the artifact under test, so it is paced around rather than switched
 # off: PACE keeps each target under the sustained rate, and a 429 is waited out
-# rather than counted. Sleeping between requests cannot bias the result — the
+# rather than counted. Sleeping between requests cannot change the result, since the
 # figure read is the server's own total_ms, not wall-clock.
 PACE = 2.2
 

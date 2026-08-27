@@ -1,19 +1,15 @@
-"""
-Stage-2 reranker for image search.
+"""Stage 2 of the pipeline. It picks one of two modes at startup.
 
-Two modes, chosen at startup by what is actually available on disk:
+1. "exact-cosine", the default.
+   ChromaDB searches with HNSW, which is approximate. This mode scores the same
+   candidates again with exact cosine in the same ViT-B/32 space, so it can fix
+   near-ties that the index put in the wrong order. It is a correctness check and
+   not a better model, so it should not be called a reranker.
 
-1. `exact-cosine` (default)
-   ChromaDB retrieves with approximate HNSW search. This mode re-scores those
-   candidates with exact cosine similarity in the same ViT-B/32 space, which can
-   reorder near-ties that the ANN index got slightly wrong. It is a correctness
-   pass, NOT a stronger model — do not describe it as one.
-
-2. `vit-l14`
-   Genuinely stronger reranking: the query is encoded with ViT-L/14 and scored
-   against 768-D ViT-L/14 image embeddings stored in a second ChromaDB
-   collection. Requires re-indexing the corpus with ViT-L/14 (see the Colab
-   notebook). Only in this mode does the rerank model earn its RAM.
+2. "vit-l14".
+   Real reranking. The query is encoded with ViT-L/14 and compared against 768-D
+   ViT-L/14 image embeddings in a second collection. That collection has to be
+   built first by re-indexing everything with ViT-L/14 in the Colab notebook.
 """
 
 import logging
@@ -26,14 +22,13 @@ logger = logging.getLogger(__name__)
 
 
 class CrossEncoderReranker:
-    """
-    Args:
-        retrieval_encoder: ViT-B/32 encoder — matches the stored 512-D embeddings.
-        rerank_encoder: ViT-L/14 encoder, or None. Used only when `rerank_collection`
-            is also present; otherwise it would produce 768-D vectors that cannot be
-            compared against the 512-D candidates.
-        rerank_collection: ChromaDB collection holding ViT-L/14 image embeddings
-            keyed by the same image ids, or None.
+    """Scores the candidates that stage 1 found.
+
+    retrieval_encoder is the ViT-B/32 encoder, the same one that made the stored
+    512-D vectors. rerank_encoder is the ViT-L/14 encoder or None, and it is only
+    used when rerank_collection is there too, because 768-D vectors cannot be
+    compared with 512-D ones. rerank_collection holds the ViT-L/14 embeddings
+    under the same image ids.
     """
 
     def __init__(
@@ -52,8 +47,8 @@ class CrossEncoderReranker:
         else:
             self.mode = "exact-cosine"
             logger.info(
-                "Reranker ready (exact cosine over ViT-B/32 embeddings — "
-                "reorders ANN near-ties, does not use a stronger model)"
+                "Reranker ready (exact cosine over ViT-B/32 embeddings, "
+                "reorders near-ties only, no stronger model)"
             )
 
     # ------------------------------------------------------------------
@@ -66,13 +61,12 @@ class CrossEncoderReranker:
         top_k: int = 10,
         query_embedding: np.ndarray | None = None,
     ) -> list[dict]:
-        """
-        Re-score top-K candidates. Returns {"id", "rerank_score"} sorted descending.
+        """Score the candidates again and return them sorted, best first.
 
-        `query_embedding` lets stage 1 hand over the vector it already computed;
-        re-encoding the same query costs about as much as the entire retrieval
-        stage. It is only reusable in exact-cosine mode — ViT-L/14 scoring needs
-        the query in its own 768-D space.
+        query_embedding is the vector stage 1 already made. Passing it in avoids
+        encoding the same query twice, which would cost about as much as the whole
+        retrieval stage. It cannot be reused in vit-l14 mode, because there the
+        query has to be encoded into the 768-D space instead.
         """
         if self.mode == "vit-l14":
             scores = self._score_with_rerank_model(query, candidate_ids)
@@ -92,7 +86,7 @@ class CrossEncoderReranker:
         candidate_ids: list[str],
         top_k: int = 10,
     ) -> list[dict]:
-        """Rerank by similarity of the query image embedding against candidates."""
+        """Score candidates against a query image embedding."""
         scores = self._cosine_batch(query_image_embedding, candidate_embeddings)
         return self._rank(candidate_ids, scores, top_k)
 
@@ -101,7 +95,7 @@ class CrossEncoderReranker:
     # ------------------------------------------------------------------
 
     def _score_with_rerank_model(self, query: str, candidate_ids: list[str]) -> np.ndarray | None:
-        """Score candidates in ViT-L/14 space, or None if the vectors are unavailable."""
+        """Score in ViT-L/14 space, or return None if the vectors are missing."""
         try:
             stored = self.rerank_collection.get(ids=candidate_ids, include=["embeddings"])
             by_id = dict(zip(stored["ids"], stored["embeddings"], strict=True))
@@ -127,7 +121,7 @@ class CrossEncoderReranker:
 
     @staticmethod
     def _cosine_batch(query: np.ndarray, candidates: np.ndarray) -> np.ndarray:
-        """Pure numpy cosine similarity; both inputs should be L2-normalised."""
+        """Cosine similarity in numpy. Both inputs get normalised first."""
         q = query / (np.linalg.norm(query) + 1e-8)
         c = candidates / (np.linalg.norm(candidates, axis=1, keepdims=True) + 1e-8)
         return c @ q  # shape (N,)

@@ -9,7 +9,7 @@ export default function HeatmapModal({ target, stats, onClose }) {
   const method = stats?.heatmap
   const [showHeatmap, setShowHeatmap] = useState(true)
 
-  // Fetch heatmap on open (only if we have a text query)
+  // Load the heatmap when the popup opens, but only for a text search.
   const canFetchHeatmap = Boolean(target.query)
 
   const {
@@ -23,7 +23,7 @@ export default function HeatmapModal({ target, stats, onClose }) {
     staleTime: 1000 * 60 * 10,
   })
 
-  // Close on Escape key
+  // Escape closes the popup.
   const handleKeyDown = useCallback(
     (e) => { if (e.key === 'Escape') onClose() },
     [onClose]
@@ -33,7 +33,7 @@ export default function HeatmapModal({ target, stats, onClose }) {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleKeyDown])
 
-  // Prevent body scroll while modal open
+  // Stop the page behind from scrolling.
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }

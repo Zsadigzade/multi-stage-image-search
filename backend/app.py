@@ -1,9 +1,6 @@
 """
-FastAPI backend — main entry point.
-
-Start with:
-    cd backend
-    uvicorn app:app --reload --host 0.0.0.0 --port 8000
+FastAPI backend. Run it with:
+    uvicorn app:app --host 0.0.0.0 --port 8000
 """
 
 import io
@@ -25,9 +22,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 sys.path.insert(0, os.path.dirname(__file__))
-# Imported as a module, not as names: the limiter keeps its state in a
-# module-level singleton, and `import backend.ratelimit` elsewhere would create a
-# second, unrelated copy of it. Everything must reach the same object.
+# Import the module, not the names inside it. The limiter keeps its counters in a
+# module-level object, and importing it a second way makes a second copy.
 import ratelimit
 from config import settings
 from search_engine import (
@@ -40,20 +36,18 @@ from search_engine import (
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s — %(message)s",
+    format="%(asctime)s %(levelname)s %(name)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# Also log to file for basic telemetry. Best effort: a container may run with a
-# read-only or non-writable working directory, and losing the file sink is not a
-# reason to refuse to start — stdout logging still works, and that is what a
-# container platform collects anyway.
+# Also log to a file. If the folder is not writable (can happen in Docker) we just
+# keep logging to stdout instead of crashing on startup.
 try:
     logs_dir = os.path.join(os.path.dirname(__file__), "..", "logs")
     os.makedirs(logs_dir, exist_ok=True)
     file_handler = logging.FileHandler(os.path.join(logs_dir, "backend.log"))
     file_handler.setLevel(logging.INFO)
-    file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s — %(message)s"))
+    file_handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s - %(message)s"))
     logger.addHandler(file_handler)
 except OSError as exc:
     logger.warning(f"File logging disabled ({exc}); logging to stdout only.")
@@ -92,20 +86,14 @@ ratelimit.configure_from_settings(settings)
 app.add_middleware(ratelimit.RateLimitMiddleware)
 
 
-# Serve full-resolution images and thumbnails under /media.
-#
-# Mounted only where the directory exists: StaticFiles validates its directory in
-# the constructor and raises RuntimeError, so on a read-only filesystem — where
-# config.py could not create the directory — an unconditional mount turns a
-# missing media folder into a process that refuses to start.
+# Serve images and thumbnails under /media.
+# Only mount if the folder exists, because StaticFiles raises RuntimeError on a
+# missing directory and that would stop the server from starting at all.
 def _mount_media(url_path: str, directory: str, name: str) -> None:
     if os.path.isdir(directory):
         app.mount(url_path, StaticFiles(directory=directory), name=name)
     else:
-        logger.warning(
-            f"{directory} does not exist — {url_path} will 404. "
-            "Image URLs for that set will not resolve."
-        )
+        logger.warning(f"{directory} does not exist, so {url_path} will return 404.")
 
 
 _mount_media("/media/images", settings.IMAGES_DIR, "images")
@@ -117,9 +105,8 @@ _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 # ---------------------------------------------------------------------------
 
 
-# Upper bound on any result count a caller may ask for. Stage 1 retrieves
-# RETRIEVAL_TOP_K candidates and stage 2 can only order what it was given, so
-# promising more than that would be a promise the pipeline cannot keep.
+# Most results a caller can ask for. Stage 1 only fetches RETRIEVAL_TOP_K
+# candidates and stage 2 just reorders them, so we cannot return more than this.
 MAX_TOP_K = 50
 
 TopK = Field(
@@ -159,13 +146,10 @@ class SearchResponseOut(BaseModel):
 
 
 def _result_to_out(r: SearchResult) -> SearchResultOut:
-    """
-    Build the two URLs the frontend needs, from whichever files exist.
+    """Build the two image URLs the frontend needs.
 
-    The deployed build ships thumbnails only — the former data/images/ held
-    byte-identical copies of them, so it was 67 MB of duplication. Both URLs
-    therefore have to degrade to the file that is actually on disk; emitting a
-    /media/images/ URL unconditionally produced a 404 on every heatmap open.
+    We only ship thumbnails, so data/images/ is usually empty. Each URL falls back
+    to the file that actually exists, otherwise the browser gets a 404.
     """
     has_thumb = os.path.isfile(os.path.join(settings.THUMBNAILS_DIR, r.filename))
     has_full = os.path.isfile(os.path.join(settings.IMAGES_DIR, r.filename))
@@ -241,9 +225,7 @@ def _load_and_prepare_image_from_bytes(data: bytes):
     try:
         img = PILImage.open(io.BytesIO(data)).convert("RGB")
     except Exception:
-        # `from None`: the PIL traceback describes the caller's malformed upload,
-        # not a fault in this server, and chaining it onto the HTTP error only
-        # makes the log noisier.
+        # from None because the PIL error is about the user's file, not our bug.
         raise HTTPException(400, "Invalid image file.") from None
 
     # Downscale very large images to a reasonable max dimension
@@ -259,16 +241,13 @@ async def search_image(
     file: Annotated[UploadFile, File()],
     top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
 ):
-    """
-    Accept a multipart file upload and run image-based search.
+    """Search with an uploaded image.
 
-    `top_k` rides in the query string rather than the body, because the body is
-    multipart form data and mixing a JSON field into it would be worse than the
-    small inconsistency of reading it from the URL.
+    top_k comes from the query string because the body is multipart form data.
 
-    The upload is a *query*, not a corpus addition: it is never written into the
-    index. Indexing it would let any search silently mutate the benchmark set and
-    invalidate Recall@K. Use `scripts/index_images.py` to add images on purpose.
+    The upload is only used as a query. It is never added to the index. If uploads
+    were indexed then searching would keep changing the dataset and all the
+    Recall@K numbers would be wrong. Use scripts/index_images.py to add images.
     """
     eng = _require_engine()
 
@@ -280,12 +259,10 @@ async def search_image(
 
 
 def _assert_fetchable_url(url: str) -> None:
-    """
-    Reject URLs that would make the server fetch from its own network.
+    """Block URLs that point back into our own network (SSRF protection).
 
-    Without this the endpoint is an SSRF primitive: a caller could reach
-    localhost services, private LAN hosts, or a cloud metadata endpoint and read
-    the response through the error message.
+    Without this check someone could make the server fetch localhost or a private
+    LAN address and read the answer out of the error message.
     """
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
@@ -324,8 +301,8 @@ async def search_image_url(body: ImageURLQuery):
             declared = remote.headers.get("Content-Length")
             if declared and int(declared) > max_bytes:
                 raise HTTPException(413, "Image too large.")
-            # Read one byte past the limit so an oversized body is detected even
-            # when Content-Length is absent or lying.
+            # Read one extra byte so we still catch a too-big image when the
+            # Content-Length header is missing or wrong.
             data = remote.read(max_bytes + 1)
     except HTTPException:
         raise
@@ -347,17 +324,11 @@ async def search_similar(
     image_id: str,
     top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
 ):
-    """
-    Find images like one already in the index, by id.
+    """Find images similar to one that is already in the index.
 
-    The frontend previously answered this by downloading the result's full image
-    into the browser, wrapping it in a File, and posting it back to
-    /api/search/image — a full round trip carrying an image this server had
-    indexed itself. The embedding is already stored, so this mode runs no CLIP
-    inference at all.
-
-    The query image is excluded from its own results: it is always its own
-    nearest neighbour, and returning it as the top match reads as a bug.
+    The embedding is already stored, so this runs no CLIP inference at all. The
+    query image itself is left out of the results, otherwise it would always come
+    back as the first match.
     """
     eng = _require_engine()
     try:
@@ -365,9 +336,8 @@ async def search_similar(
     except UnknownImage:
         raise HTTPException(404, f"Image {image_id} is not in the index.") from None
 
-    # A machine-readable marker rather than the filename. The filename would be
-    # a plausible-looking lie — nothing was searched for by name — and it would
-    # then be fed to the heatmap endpoint as if it were a user's text query.
+    # Return a marker instead of the filename. There was no text query here, and
+    # the frontend would pass whatever we put here to the heatmap endpoint.
     return _response_to_out(resp, f"similar:{image_id}")
 
 
@@ -376,9 +346,9 @@ async def get_heatmap(
     image_id: str,
     query: Annotated[str, Query(description="Text query used to generate the heatmap")],
 ):
-    """
-    Returns a JPEG image with the attention heatmap overlay.
-    Called when the user clicks 'Show Heatmap' on a result card.
+    """Return the heatmap overlay as a base64 JPEG.
+
+    Called when the user clicks "Show Heatmap" on a result card.
     """
     eng = _require_engine()
     try:
@@ -387,8 +357,7 @@ async def get_heatmap(
         raise HTTPException(404, f"Image {image_id} not found on disk.") from None
     except Exception as exc:
         logger.error(f"Heatmap error: {exc}")
-        # Chained: a 500 here is this server's fault and the cause belongs in
-        # the traceback, unlike the client-error cases above.
+        # Keep the cause here, a 500 is our bug and we want it in the traceback.
         raise HTTPException(500, "Could not generate heatmap.") from exc
 
     return {"heatmap_base64": heatmap_b64, "image_id": image_id}
@@ -396,15 +365,10 @@ async def get_heatmap(
 
 @app.get("/api/stats")
 async def get_stats():
-    """
-    What the pipeline is made of, including how the heatmaps are produced.
+    """What the pipeline is made of, plus the heatmap settings.
 
-    The explainability parameters are served rather than written into the UI on
-    purpose. The frontend states a method next to every overlay — Grad-CAM at a
-    given fraction of ViT depth, on a given patch grid — and a hardcoded "75 %"
-    would keep asserting itself after someone retuned the constant. The caption
-    is a claim about how the picture was made, so it reads from the same source
-    the picture does.
+    The heatmap values are sent to the frontend instead of being hardcoded there,
+    so the caption under an overlay still matches after the constants change.
     """
     size = engine.get_index_size() if engine else 0
 
@@ -418,12 +382,9 @@ async def get_stats():
         "indexed_images": size,
         "gpu_available": torch.cuda.is_available(),
         "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
-        # What is loaded, not what is configured. This field used to echo
-        # settings.CLIP_RERANK_MODEL unconditionally, so the API answered
-        # "ViT-L/14" while running with LOAD_RERANK_MODEL off and no
-        # images_vitl14 collection to score against — the same defect class as
-        # top_k being accepted and discarded, and a claim the report disavows.
-        # None means stage 2 is exact cosine in the retrieval space.
+        # Report the model that is actually loaded, not the one in the config.
+        # This used to just echo CLIP_RERANK_MODEL, so it answered "ViT-L/14" even
+        # when no reranker was loaded at all. None means stage 2 is plain cosine.
         "rerank_model": engine.active_rerank_model_name() if engine else None,
         "rerank_mode": engine.rerank_mode() if engine else None,
         "heatmap": {
@@ -436,14 +397,10 @@ async def get_stats():
 
 
 def _nearest_rank(samples: list[float], percentile: float) -> float:
-    """
-    Nearest-rank percentile: the smallest observed value at or above the given
-    rank, with no interpolation.
+    """Nearest-rank percentile, no interpolation.
 
-    Chosen over `statistics.quantiles` deliberately. An interpolated p95 is a
-    number between two samples — a latency that was never measured — and these
-    figures go into a report whose argument is that every number traces to a
-    run. Nearest-rank always returns a reading that actually happened.
+    Not statistics.quantiles, because that averages two samples and gives back a
+    latency nobody ever measured. These numbers go into the report.
     """
     ordered = sorted(samples)
     rank = math.ceil(percentile * len(ordered))
@@ -452,12 +409,10 @@ def _nearest_rank(samples: list[float], percentile: float) -> float:
 
 @app.get("/api/metrics")
 async def get_metrics():
-    """
-    Recent latency, per pipeline stage.
+    """Recent latency for each pipeline stage.
 
-    Previously a single mean over whole-request times, which hid both the stage
-    split — stage 1 dominates, stage 2 is a rounding error — and the tail, which
-    is the only part of a latency distribution worth discussing.
+    Split per stage and reported as p50/p95, because one overall mean hides both
+    where the time goes and how bad the slow requests get.
     """
     eng = _require_engine()
     metrics = getattr(eng, "metrics", {}) or {}
@@ -477,25 +432,22 @@ async def get_metrics():
         "rerank": _bucket("rerank_ms"),
         "total": _bucket("total_ms"),
         "heatmap": _bucket("heatmap_ms"),
-        # How the samples were produced. A p95 read without this cannot tell an
-        # upload, which encodes an image, from a similar-search, which encodes
-        # nothing at all.
+        # Which kinds of search produced these samples. An upload encodes an image
+        # and a similar-search encodes nothing, so the p95 means different things.
         "modes": dict(metrics.get("modes", {})),
         "window": METRIC_SAMPLES,
     }
 
 
 # ---------------------------------------------------------------------------
-# Single-page app
+# React frontend
 # ---------------------------------------------------------------------------
 #
-# Mounted last, and only last. A mount at "/" matches every path, so registering
-# it above the API routes would make /api/health return index.html with a 200 —
-# a failure that looks healthy from the outside.
+# This must stay last. A mount on "/" matches every path, so if it were above the
+# API routes then /api/health would return index.html with status 200.
 #
-# In development this directory does not exist and Vite serves the SPA on :5173,
-# proxying /api and /media here. In the container it does exist, and this is the
-# only thing listening: one process, one port, same origin.
+# In development this folder does not exist and Vite serves the frontend on port
+# 5173. In Docker it does exist and this process serves everything.
 
 _spa_index = os.path.join(settings.FRONTEND_DIST, "index.html")
 if os.path.isfile(_spa_index):
@@ -507,6 +459,6 @@ if os.path.isfile(_spa_index):
     logger.info(f"Serving the built frontend from {settings.FRONTEND_DIST}")
 else:
     logger.info(
-        f"No frontend build at {settings.FRONTEND_DIST} — API only. "
+        f"No frontend build at {settings.FRONTEND_DIST}, serving the API only. "
         "Run `npm run build` in frontend/ to serve the SPA from here."
     )

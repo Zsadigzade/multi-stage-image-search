@@ -3,7 +3,7 @@ import { Search, Upload, X, Image as ImageIcon } from 'lucide-react'
 import clsx from 'clsx'
 import { useId } from 'react'
 
-/** Debounce hook */
+// Wait until the user stops typing before searching.
 function useDebounce(value, delay) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
@@ -31,7 +31,7 @@ export default function SearchBar({
   const canvasRef = useRef(null)
   const id = useId()
 
-  // Trigger search when debounced value changes (but not on first mount)
+  // Search when the debounced text changes, but not on the first render.
   useEffect(() => {
     if (debouncedValue !== prevDebounced.current && debouncedValue.trim()) {
       prevDebounced.current = debouncedValue
@@ -39,7 +39,7 @@ export default function SearchBar({
     }
   }, [debouncedValue, onTextSearch])
 
-  // Sync if parent clears
+  // Follow the parent if it clears the box.
   useEffect(() => {
     if (value === '') setInputValue('')
   }, [value])
@@ -59,7 +59,7 @@ export default function SearchBar({
       if (!file) return
       const previewUrl = URL.createObjectURL(file)
       onImageSearch(file, previewUrl)
-      // Reset input so same file can be re-selected
+      // Clear the input so picking the same file again still fires a change.
       e.target.value = ''
     },
     [onImageSearch]
@@ -78,14 +78,14 @@ export default function SearchBar({
   )
 
   const handleOpenCamera = useCallback(async () => {
-    // Attempt to use getUserMedia; if unsupported, fallback to file capture input
+    // Try the camera API first, and fall back to the file picker if it is missing.
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
         setShowCameraCapture(true)
         const stream = await navigator.mediaDevices.getUserMedia({ video: true })
         if (videoRef.current) videoRef.current.srcObject = stream
       } catch (err) {
-        // fallback to input capture on permission error
+        // Permission denied, so use the file picker instead.
         cameraInputRef.current?.click()
       }
     } else {
@@ -106,7 +106,7 @@ export default function SearchBar({
       const file = new File([blob], `capture-${id}.jpg`, { type: 'image/jpeg' })
       const previewUrl = URL.createObjectURL(file)
       onImageSearch(file, previewUrl)
-      // stop video tracks
+      // Turn the camera off.
       const tracks = video.srcObject?.getTracks?.() || []
       tracks.forEach((t) => t.stop())
       setShowCameraCapture(false)
@@ -234,7 +234,7 @@ export default function SearchBar({
               <button onClick={handleCapture} className="btn btn-primary">Capture</button>
               <button
                 onClick={() => {
-                  // stop tracks
+                  // Turn the camera off.
                   const tracks = videoRef.current?.srcObject?.getTracks?.() || []
                   tracks.forEach((t) => t.stop())
                   setShowCameraCapture(false)

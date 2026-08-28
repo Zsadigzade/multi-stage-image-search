@@ -12,6 +12,162 @@ runs on a laptop with no GPU, and a text query takes about 40 ms.
 
 ---
 
+## For the course coordinator
+
+Start here if you are assessing this project. Two paths follow: **run it** (about
+five minutes of your time, plus one download), then **read it** (a map of which
+file does what, and what the measurements do and do not support).
+
+### Run it
+
+**Double-click `RUN_ME.bat`.** That is the whole procedure.
+
+It checks the machine, sets up a private virtual environment inside the project
+folder, installs what it needs, starts the server, waits until it is genuinely
+answering, and opens your browser at **<http://localhost:8000>**.
+
+You need **Python 3.10 or newer** and about 1.5 GB of free disk. Nothing else —
+no Node, no GPU, no Colab account, no Docker, no cloud account. If Python is
+missing, the launcher says so and links the installer rather than failing with a
+stack trace.
+
+**The first run takes several minutes** and needs an internet connection: it
+downloads PyTorch and then the CLIP model (338 MB). The window prints
+`Loading CLIP ViT-B/32` while it works — it has not frozen. **Every run after
+that starts in about five seconds**, offline. If a download is interrupted, just
+run it again; nothing already fetched is re-downloaded.
+
+To stop the server, close the window or press Ctrl+C.
+
+The launcher refuses to start on a problem rather than starting into a broken
+state, so if it does open your browser, the system behind it is working. It
+checks Python's version, that the search index is present *and* non-empty, that
+port 8000 is free, and that the server really answers `/api/health` before
+opening anything. Each refusal prints what to do about it.
+
+<details>
+<summary>Prefer Docker, or not on Windows?</summary>
+
+`RUN_ME.bat` is Windows. The container is the same application on the same port
+and needs neither Python nor Node:
+
+```bash
+docker compose up --build          # then open http://localhost:8000
+```
+
+On macOS or Linux without Docker, run the steps by hand:
+
+```bash
+python -m venv backend/.venv
+backend/.venv/bin/pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+backend/.venv/bin/pip install -r backend/requirements.txt
+cd backend && .venv/bin/uvicorn app:app --port 8000
+```
+
+</details>
+
+### A five-minute tour
+
+Each step exercises a different part of the pipeline. Expected results are from a
+real run, so you can tell working from broken.
+
+**1. Text search.** Type `a red double decker bus`. You should get a grid of buses
+within a second, the top result scoring about `0.33`. Try `a plate of pizza on a
+table` and `a man riding a skateboard` — same behaviour, different photos. There is
+no search button: it fires 400 ms after you stop typing, or immediately on Enter.
+
+**2. The pipeline panel — where the project's claim is visible.** After the first
+search, a three-part strip appears above the results showing what each stage cost:
+*Stage 1 retrieval* (CLIP over 50 candidates), *Stage 2 re-scoring*, and the total.
+Stage 2 will read a fraction of a millisecond against tens for stage 1. That gap is
+the honest picture of what stage 2 is — a cheap correctness pass, not a second
+model. The same strip holds the result-count picker (10 / 24 / 50); 50 is the
+ceiling because stage 1 only ever retrieves 50 candidates and stage 2 can only
+reorder them. The API refuses a larger `top_k` with a 422 rather than silently
+truncating.
+
+**3. Heatmap — the part worth your attention.** Click a result. A red-and-blue
+overlay shows which patches of the image drove the match, red where the model
+looked. It appears only for text searches, because an upload or a similar-search
+has no words to explain.
+
+**The claim to test is that the map depends on your query, not only on the
+image.** Run two queries that both return the same photo — `a red double decker
+bus` and `a bus on a city street` work — then open that photo's heatmap under
+each and compare. The overlay shifts. `media/heatmap_examples.png` is the
+controlled side-by-side if a pair does not overlap; effect size varies honestly,
+obvious on the bus and cat rows and subtle on the dog row. The automated version
+of this check byte-compares two queries against one image and is what
+`scripts/smoke_deploy.py` runs.
+
+This matters because the feature was once broken in a way nothing caught: it drew
+a convincing picture while ignoring the query entirely, and a plausible-looking
+overlay was accepted as evidence for months. The first heatmap on an image takes
+around half a second; after that it is cached and returns instantly.
+
+**4. Image search.** Upload any photo, or paste a link ending in `.jpg`/`.png`.
+Pasting a link switches the app into image mode and says so under the box.
+Uploaded images are used **only as a query** and never enter the index — an index
+that grew when someone searched would invalidate every accuracy number in the
+report.
+
+**5. Find similar.** Every result card has a button for it. This is the fastest
+path in the app because the embedding is already stored, so no model runs at all.
+The query image itself is excluded from its own results.
+
+**6. See the live numbers.** Open <http://localhost:8000/api/metrics>. It reports
+p50 and p95 per stage from the requests *you just made*, and separates retrieval
+from re-scoring. <http://localhost:8000/api/stats> reports which model is actually
+loaded. Both read runtime state, not configuration — `rerank_model: null` there is
+correct and honest, not a defect (see below).
+
+API docs, if you want to poke the endpoints directly:
+<http://localhost:8000/docs>.
+
+### Read it
+
+Suggested reading order, shortest path to understanding the system:
+
+| # | File | Lines | What to look for |
+|---|---|---|---|
+| 1 | `backend/search_engine.py` | 599 | The three stages end to end. Start at `search_text()` — retrieve 50, re-score, return. This is the spine of the project. |
+| 2 | `backend/models/clip_encoder.py` | 384 | The ML. `get_query_conditional_attention()` is the Grad-CAM that makes heatmaps query-dependent; `get_image_attention()` is Attention Rollout (Abnar & Zuidema, 2020) used when there is no query. |
+| 3 | `backend/models/cross_encoder.py` | 127 | Stage 2, and the honest account of what it is. |
+| 4 | `backend/app.py` | 464 | The HTTP surface: routes, upload limits, and the SSRF guard on the fetch-by-URL endpoint. |
+| 5 | `backend/models/attention_viz.py` | 114 | How patch scores become the coloured overlay. |
+| 6 | `frontend/src/App.jsx` + `lib/search.js` | 433 | The UI, and the search-mode logic deliberately kept out of the component so it can be tested. |
+
+`scripts/` holds the evaluation and verification tooling; there is a table of every
+script under [Scripts](#scripts). `reports/SUPERVISOR_REPORT_STAGE2.md` is the
+written report, and every number in it traces to a command stored under `reports/`.
+
+**What the measurements do not support.** These are stated here rather than left
+for you to find:
+
+- **Stage 2 is a correctness pass, not a reranker.** Over 5000 caption queries it
+  changed the top 10 for *one*, and over 318 phrase queries for *none*. It
+  re-scores with exact cosine in the same embedding space as stage 1, so it can
+  only fix near-ties the approximate index got wrong. It is kept because it costs
+  0.3 ms and becomes load-bearing as the index grows. It is never described as
+  improving accuracy, because it does not.
+- **A real ViT-L/14 reranker is wired but has never been run.** The code path
+  exists and activates only if a second collection of 768-D embeddings is built.
+  Until then the larger model is not loaded, which is why `/api/stats` reports
+  `rerank_model: null`. The acceptance rule for that experiment was committed
+  *before* any result existed (`ab4c677`), so it cannot be adjusted afterwards.
+- **Two-word queries are the real weakness.** P@10 is 86.3% on single nouns and
+  **15.1%** on pairs like `dog and couch`. The model does not compose terms well,
+  and this is reported per stratum rather than pooled, because a pooled average
+  would hide it.
+- **Recall@50 of 89.0% is a ceiling, not an achievement.** Stage 1 fetches 50
+  candidates, so no re-ranking of any kind can exceed it while R@1 sits at 30.4%.
+  That 58.6-point gap is the honest measure of remaining headroom.
+
+Accuracy tables, how to reproduce each number, and the reasoning behind them are
+in [Accuracy](#accuracy). Everything above was measured on CPU.
+
+---
+
 ## What you need
 
 - Python 3.10 or newer
@@ -21,6 +177,13 @@ runs on a laptop with no GPU, and a text query takes about 40 ms.
 
 ## Install and run
 
+**Just want to use it?** Double-click `RUN_ME.bat`. It needs only Python 3.10+,
+checks everything first, starts the server and opens the browser at
+<http://localhost:8000>. No Node, because the backend serves the committed React
+build itself. Details in [For the course coordinator](#for-the-course-coordinator).
+
+**Working on the frontend?** Use the dev server instead, so edits hot-reload:
+
 ```powershell
 .\start.ps1
 ```
@@ -29,7 +192,9 @@ That makes the virtual environment, installs the Python and npm packages, and
 starts the backend and the frontend together. Then open <http://localhost:5173>.
 
 The backend listens on port 8000 and Vite forwards `/api` and `/media` to it, so
-you only need the one address.
+you only need the one address. Note that `RUN_ME.bat` serves the *built* bundle in
+`frontend/dist`, so after changing anything under `frontend/src` you need
+`npm run build` for that path to show your work.
 
 The CLIP weights (338 MB) download the first time the backend starts, so the first
 run takes a few minutes longer than the ones after it.
@@ -43,7 +208,23 @@ docker compose up --build     # then open http://localhost:8000
 
 ## Get an index first
 
-Searching does nothing until there are images in the database. Two ways to do it:
+Searching does nothing until there are images in the database. Nothing errors when
+the index is missing — the server starts, the page loads, and results come back
+empty — so check `/api/health` rather than trusting the screen.
+
+Three ways to get one.
+
+**It came with the repository.** The submission repository is expected to ship the
+index, in which case `data/chroma_db/` (15 MB) and `data/thumbnails/` (79 MB) are
+already present after cloning and there is nothing to do. Check rather than assume:
+
+```powershell
+curl http://localhost:8000/api/health      # {"status":"ok","indexed_images":5000}
+```
+
+`5000` means you are ready. `0` means you have a code-only clone — the public
+GitHub mirror gitignores everything under `data/` — so use one of the two options
+below, or ask for the index archive and unzip it into `data/`.
 
 **Use the COCO index.** Run `notebooks/01_colab_index_coco.ipynb` on Google Colab
 with a T4 GPU. It takes about 20 minutes for val2017 and saves a `chroma_db`
@@ -462,12 +643,16 @@ notebooks/                Colab notebooks for indexing and evaluating
 scripts/                  indexing, evaluation, figures, deployment checks
 tests/                    169 fast tests plus 15 that load the real model
 reports/                  supervisor reports, measurements, deployment evidence
+frontend/dist/            the built React bundle, committed so RUN_ME needs no Node
 Dockerfile                three stages: npm build, pip install, slim runtime
 docker-compose.yml        the same image locally on :8000
-start.ps1 / start.bat     venv setup plus backend and frontend together
+RUN_ME.bat                double-click launcher, checks then starts, opens browser
+scripts/run_me.ps1        what RUN_ME.bat actually runs
+start.ps1 / start.bat     dev mode: venv setup plus backend and Vite together
 ```
 
-Everything under `data/` is gitignored.
+Everything under `data/` is gitignored. `frontend/dist/` deliberately is not — see
+the comment in `.gitignore`.
 
 ### Scripts
 

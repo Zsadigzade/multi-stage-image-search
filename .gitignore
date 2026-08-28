@@ -47,9 +47,19 @@ ImageSearch-*/
 
 # Node / React
 frontend/node_modules/
-frontend/dist/
 frontend/.vite/
 frontend/.env.local
+
+# frontend/dist is deliberately committed, not ignored. The backend mounts it at
+# "/" when it exists, so shipping the 265 KB build means RUN_ME.bat needs only
+# Python: no Node, no npm install, no second process, one port. Rebuild it with
+# `npm run build` in frontend/ after changing anything under frontend/src.
+#
+# Both lines are needed, and in this order. The generic `dist/` rule above would
+# otherwise exclude the directory itself, and git will not look inside an excluded
+# directory, so re-including only the contents would have no effect.
+!frontend/dist/
+!frontend/dist/**
 
 # Jupyter
 .ipynb_checkpoints/

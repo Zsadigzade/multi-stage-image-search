@@ -59,17 +59,22 @@ class DummyEngine:
             total_ms=15,
         )
 
-    async def search_image(self, image, top_k=None):
+    async def search_image(self, image, top_k=None, pool=None):
         return self._response()
 
-    async def search_text(self, query, top_k=None):
+    async def search_text(self, query, top_k=None, pool=None):
         return self._response()
 
     def get_heatmap(self, image_id, query):
+        from backend.search_engine import HeatmapResult
+
         img = Image.new("RGB", (1, 1), color=(255, 0, 0))
         buf = io.BytesIO()
         img.save(buf, format="JPEG")
-        return base64.b64encode(buf.getvalue()).decode("utf-8")
+        return HeatmapResult(
+            image_base64=base64.b64encode(buf.getvalue()).decode("utf-8"),
+            localised=True,
+        )
 
 
 @pytest.fixture(autouse=True)

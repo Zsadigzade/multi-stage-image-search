@@ -26,7 +26,10 @@ sys.path.insert(0, os.path.dirname(__file__))
 # module-level object, and importing it a second way makes a second copy.
 import ratelimit
 from config import settings
+from heatmap_quality import load_localisation
+from score_scale import load_anchors
 from search_engine import (
+    MAX_POOL,
     METRIC_SAMPLES,
     SearchEngine,
     SearchResponse,
@@ -116,34 +119,57 @@ _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 # defect the original top_k had.
 MAX_TOP_K = settings.RETRIEVAL_TOP_K
 
+# The schema bound is MAX_POOL, not MAX_TOP_K, because a request that widens its
+# own pool can legitimately ask for more than the default ceiling. The real limit
+# is per-request and lives in _check_top_k; this bound only keeps absurd values out
+# of the handler.
 TopK = Field(
     default=None,
     ge=1,
-    le=MAX_TOP_K,
-    description=f"How many results to return (1-{MAX_TOP_K}). Omit for the server default.",
+    le=MAX_POOL,
+    description=(
+        f"How many results to return. The real ceiling is this request's candidate "
+        f"pool, {MAX_TOP_K} by default and up to {MAX_POOL} if pool is raised. Omit "
+        "for the server default."
+    ),
 )
 
 
-def _check_top_k(top_k: int | None) -> None:
+Pool = Field(
+    default=None,
+    ge=1,
+    le=MAX_POOL,
+    description=(
+        f"How many candidates stage 1 retrieves (1-{MAX_POOL}). Omit for the server "
+        "default. Widening raises the ceiling on what any ranking can reach."
+    ),
+)
+
+
+def _check_top_k(top_k: int | None, pool: int | None = None) -> None:
     """Refuse a top_k the engine could not honour, rather than quietly returning less.
 
-    The schema bound above is fixed when this module is imported. This one reads
-    the setting at request time, so it stays correct if the pool is changed after
-    import -- which is what the tests do, and what a per-request pool size would.
+    Stage 2 can only reorder what stage 1 fetched, so the answerable ceiling is the
+    pool -- the request's own if it set one, otherwise the configured default. The
+    schema bound is fixed when this module is imported and cannot see either, which
+    is why this check reads them at request time.
+
     Refusing is the point: silently returning 20 results for a request that asked
     for 50 is how top_k was broken the first time.
     """
-    if top_k is not None and top_k > settings.RETRIEVAL_TOP_K:
+    ceiling = SearchEngine._effective_pool(pool)
+    if top_k is not None and top_k > ceiling:
         raise HTTPException(
             422,
-            f"top_k={top_k} exceeds the {settings.RETRIEVAL_TOP_K} candidates stage 1 "
-            f"retrieves. Ask for {settings.RETRIEVAL_TOP_K} or fewer.",
+            f"top_k={top_k} exceeds the {ceiling} candidates stage 1 retrieves. "
+            f"Ask for {ceiling} or fewer, or raise pool.",
         )
 
 
 class TextQuery(BaseModel):
     query: str
     top_k: int | None = TopK
+    pool: int | None = Pool
 
 
 class SearchResultOut(BaseModel):
@@ -226,15 +252,16 @@ async def health():
 
 @app.post("/api/search/text", response_model=SearchResponseOut)
 async def search_text(body: TextQuery):
-    _check_top_k(body.top_k)
+    _check_top_k(body.top_k, body.pool)
     eng = _require_engine()
-    resp = await eng.search_text(body.query, top_k=body.top_k)
+    resp = await eng.search_text(body.query, top_k=body.top_k, pool=body.pool)
     return _response_to_out(resp, body.query)
 
 
 class ImageURLQuery(BaseModel):
     url: str
     top_k: int | None = TopK
+    pool: int | None = Pool
 
 
 def _load_and_prepare_image_from_bytes(data: bytes):
@@ -265,6 +292,7 @@ def _load_and_prepare_image_from_bytes(data: bytes):
 async def search_image(
     file: Annotated[UploadFile, File()],
     top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
+    pool: Annotated[int | None, Query(ge=1, le=MAX_POOL)] = None,
 ):
     """Search with an uploaded image.
 
@@ -274,7 +302,7 @@ async def search_image(
     were indexed then searching would keep changing the dataset and all the
     Recall@K numbers would be wrong. Use scripts/index_images.py to add images.
     """
-    _check_top_k(top_k)
+    _check_top_k(top_k, pool)
     eng = _require_engine()
 
     data = await file.read()
@@ -317,7 +345,7 @@ def _assert_fetchable_url(url: str) -> None:
 @app.post("/api/search/image_url", response_model=SearchResponseOut)
 async def search_image_url(body: ImageURLQuery):
     """Fetch an image by URL, resize if needed, and run image-based search."""
-    _check_top_k(body.top_k)
+    _check_top_k(body.top_k, body.pool)
     eng = _require_engine()
 
     _assert_fetchable_url(body.url)
@@ -342,7 +370,7 @@ async def search_image_url(body: ImageURLQuery):
         raise HTTPException(413, "Image too large.")
 
     image = _load_and_prepare_image_from_bytes(data)
-    resp = await eng.search_image(image, top_k=body.top_k)
+    resp = await eng.search_image(image, top_k=body.top_k, pool=body.pool)
     return _response_to_out(resp, body.url)
 
 
@@ -350,6 +378,7 @@ async def search_image_url(body: ImageURLQuery):
 async def search_similar(
     image_id: str,
     top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
+    pool: Annotated[int | None, Query(ge=1, le=MAX_POOL)] = None,
 ):
     """Find images similar to one that is already in the index.
 
@@ -357,10 +386,10 @@ async def search_similar(
     query image itself is left out of the results, otherwise it would always come
     back as the first match.
     """
-    _check_top_k(top_k)
+    _check_top_k(top_k, pool)
     eng = _require_engine()
     try:
-        resp = await eng.search_similar(image_id, top_k=top_k)
+        resp = await eng.search_similar(image_id, top_k=top_k, pool=pool)
     except UnknownImage:
         raise HTTPException(404, f"Image {image_id} is not in the index.") from None
 
@@ -380,7 +409,7 @@ async def get_heatmap(
     """
     eng = _require_engine()
     try:
-        heatmap_b64 = eng.get_heatmap(image_id, query)
+        heatmap = eng.get_heatmap(image_id, query)
     except FileNotFoundError:
         raise HTTPException(404, f"Image {image_id} not found on disk.") from None
     except Exception as exc:
@@ -388,7 +417,26 @@ async def get_heatmap(
         # Keep the cause here, a 500 is our bug and we want it in the traceback.
         raise HTTPException(500, "Could not generate heatmap.") from exc
 
-    return {"heatmap_base64": heatmap_b64, "image_id": image_id}
+    # localised says whether there is a map at all. When it is false the bytes are
+    # the plain picture: a query that matches no part of an image produces a
+    # signal with nothing positive in it, and normalising that into an overlay
+    # produced a confident, inverted map. Reporting the state beats drawing one.
+    return {
+        "heatmap_base64": heatmap.image_base64,
+        "image_id": image_id,
+        "localised": heatmap.localised,
+        "reason": heatmap.reason,
+    }
+
+
+# Read once at import. Regenerating the anchors needs a restart, which is the
+# honest behaviour: the number on screen should change only when someone re-runs
+# the measurement and redeploys, not because a file changed under a live process.
+SCORE_ANCHORS = load_anchors()
+
+# The measured pointing-game result for the map that ships, or None if it was not
+# shipped. Read once, for the same reason as the anchors above.
+HEATMAP_LOCALISATION = load_localisation()
 
 
 @app.get("/api/stats")
@@ -416,11 +464,24 @@ async def get_stats():
         "rerank_model": engine.active_rerank_model_name() if engine else None,
         "rerank_mode": engine.rerank_mode() if engine else None,
         "heatmap": {
-            "method": "Grad-CAM",
+            # Named for what it computes, not for what it resembles. The saliency
+            # is gradient x activation summed over channels; channel-weighted
+            # Grad-CAM proper was implemented and measured against it and did not
+            # win, so calling this Grad-CAM would report a method that is not
+            # running. See reports/metrics/heatmap-localisation.md.
+            "method": "gradient x activation",
             "depth_fraction": GRADCAM_DEPTH,
             "patch_grid": list(grid),
             "conditioned_on": "text query",
+            # How often the hottest patch lands on the queried object, with the
+            # random-patch control beside it. Null when the measurement was not
+            # shipped.
+            "localisation": HEATMAP_LOCALISATION,
         },
+        # Measured floor and ceiling for the result strength bar, or null when the
+        # anchors file was not shipped. See backend/score_scale.py -- the frontend
+        # shows the raw cosine alone rather than inventing a scale.
+        "score_anchors": SCORE_ANCHORS,
     }
 
 

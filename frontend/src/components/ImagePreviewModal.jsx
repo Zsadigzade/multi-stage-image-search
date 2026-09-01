@@ -57,6 +57,11 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
     ? `data:image/jpeg;base64,${heatmapData.heatmap_base64}`
     : null
 
+  // Whether the map pointed at anything. Undefined on an older response, which is
+  // treated as "no claim either way" rather than as a failure.
+  const localised = heatmapData?.localised
+  const localisation = method?.localisation
+
   const displaySrc = showHeatmap && heatmapSrc
     ? heatmapSrc
     : target.fullUrl || target.thumbnailUrl
@@ -247,16 +252,45 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
             className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500 space-y-1"
             data-testid="heatmap-method"
           >
-            <p>
-              Warmer colours mark the regions that pushed this image&apos;s similarity to
-              your query up. The overlay is conditioned on the query text, so the same
-              image produces a different map for a different query.
-            </p>
+            {localised === false ? (
+              /* No overlay was drawn. A query that matches no part of an image
+                 produces a saliency map with nothing positive in it, and
+                 normalising that used to paint the least-negative patch red and
+                 return a confident, inverted picture. Saying so is the answer. */
+              <p data-testid="heatmap-not-localised" className="text-amber-500/80">
+                {heatmapData?.reason}
+              </p>
+            ) : (
+              <p>
+                Warmer colours mark the regions that pushed this image&apos;s similarity to
+                your query up. The overlay is conditioned on the query text, so the same
+                image produces a different map for a different query. It covers only the
+                square crop CLIP was given, so the dimmed bands were never an input.
+              </p>
+            )}
             {method && (
               <p className="font-mono text-[11px] text-gray-600">
                 {method.method} at {Math.round((method.depth_fraction ?? 0) * 100)}% of ViT
                 depth · {method.patch_grid?.[0]}×{method.patch_grid?.[1]} patch grid, upscaled
                 {stats?.retrieval_model ? ` · ${stats.retrieval_model}` : ''}
+              </p>
+            )}
+            {/* How often this map lands on the queried object, against the chance
+                of a random patch doing the same. The two are useless apart: 17.5%
+                on small objects is eleven times chance, and 80.5% on large ones is
+                only 1.6 times chance. */}
+            {localisation && (
+              <p className="text-[11px] text-gray-600" data-testid="heatmap-localisation">
+                Measured on 1200 COCO objects:{' '}
+                {['small', 'medium', 'large']
+                  .filter((name) => localisation.strata?.[name])
+                  .map((name) => {
+                    const row = localisation.strata[name]
+                    return `${name} ${(row.hit_rate * 100).toFixed(0)}% vs ${(
+                      row.control * 100
+                    ).toFixed(1)}% chance`
+                  })
+                  .join(' · ')}
               </p>
             )}
           </div>

@@ -177,3 +177,68 @@ describe('ImagePreviewModal details panel', () => {
     expect(onSimilarSearch).toHaveBeenCalledWith('000000391895')
   })
 })
+
+// The map does not always point at something. A query matching no part of an
+// image produces a saliency map with nothing positive in it, and min-max
+// normalising that used to paint the least-negative patch red and return a
+// confident, inverted overlay. The response now carries the decision.
+
+describe('the heatmap says when it localised nothing', () => {
+  it('shows the reason instead of explaining an overlay that is not there', async () => {
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: false,
+      reason: 'This query does not localise in this image.',
+    })
+
+    renderModal(TARGET, STATS)
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-not-localised')).toBeTruthy())
+    expect(screen.getByTestId('heatmap-not-localised').textContent).toContain(
+      'does not localise'
+    )
+  })
+
+  it('explains the overlay normally when it did localise', async () => {
+    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+
+    renderModal(TARGET, STATS)
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-method')).toBeTruthy())
+    expect(screen.queryByTestId('heatmap-not-localised')).toBeNull()
+    expect(screen.getByTestId('heatmap-method').textContent).toContain('Warmer colours')
+  })
+
+  it('quotes every localisation figure with its control', async () => {
+    // 17.5% on small objects is eleven times chance and 80.5% on large ones is
+    // 1.6 times chance. Shown apart, the ordering reads backwards.
+    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+
+    renderModal(TARGET, {
+      ...STATS,
+      heatmap: {
+        ...STATS.heatmap,
+        localisation: {
+          strata: {
+            small: { n: 200, hit_rate: 0.175, control: 0.015 },
+            large: { n: 200, hit_rate: 0.805, control: 0.5038 },
+          },
+        },
+      },
+    })
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-localisation')).toBeTruthy())
+    const text = screen.getByTestId('heatmap-localisation').textContent
+    expect(text).toContain('small 18% vs 1.5% chance')
+    expect(text).toContain('large 81% vs 50.4% chance')
+  })
+
+  it('shows no localisation line when the measurement was not shipped', async () => {
+    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+
+    renderModal(TARGET, STATS)
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-method')).toBeTruthy())
+    expect(screen.queryByTestId('heatmap-localisation')).toBeNull()
+  })
+})

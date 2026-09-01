@@ -1,0 +1,26 @@
+{
+ "protocol": "reports/metrics/HEATMAP_PROTOCOL.md",
+ "shipped_arm": 2,
+ "method": "geometry fixed: same saliency, mapped through the crop",
+ "split": "reporting",
+ "seed": 42,
+ "grid": 7,
+ "strata": {
+  "small": {
+   "n": 200,
+   "hit_rate": 0.175,
+   "control": 0.015
+  },
+  "medium": {
+   "n": 200,
+   "hit_rate": 0.59,
+   "control": 0.108
+  },
+  "large": {
+   "n": 200,
+   "hit_rate": 0.805,
+   "control": 0.5038
+  }
+ },
+ "note": "Pointing game: the hottest patch, mapped back through the centre crop, falls inside a COCO ground-truth box of the queried category. The control is the chance of a random point doing the same, which is why the small stratum's 1.5% and the large stratum's 50.4% are not comparable to each other."
+}

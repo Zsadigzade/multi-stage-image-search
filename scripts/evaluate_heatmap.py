@@ -434,11 +434,66 @@ def compare() -> None:
         print(f"  -> {verdict} under the pre-registered rule\n")
 
 
+SUMMARY_PATH = os.path.join(RUNS, "heatmap-localisation.json")
+
+
+def write_summary(shipped_arm: int) -> None:
+    """Write the shipped arm's reporting-half numbers for the API to serve.
+
+    The app shows these next to the overlay, so a viewer can see how often the map
+    lands on the object and what chance would have scored. A localisation figure
+    without its control is not a claim anyone can check, so both travel together.
+    """
+    sample = load_sample()
+    with open(os.path.join(RUNS, f"heatmap-arm{shipped_arm}.json"), encoding="utf-8") as f:
+        arm = json.load(f)
+
+    strata = {}
+    for stratum in STRATA:
+        rows = [r for r in arm["items"] if r["stratum"] == stratum and r["split"] == "reporting"]
+        strata[stratum] = {
+            "n": len(rows),
+            "hit_rate": round(sum(r["hit"] for r in rows) / len(rows), 4),
+            "control": round(sample["random_patch_control"][stratum], 4),
+        }
+
+    payload = {
+        "protocol": "reports/metrics/HEATMAP_PROTOCOL.md",
+        "shipped_arm": shipped_arm,
+        "method": arm["description"],
+        "split": "reporting",
+        "seed": SEED,
+        "grid": GRID,
+        "strata": strata,
+        "note": (
+            "Pointing game: the hottest patch, mapped back through the centre crop, "
+            "falls inside a COCO ground-truth box of the queried category. The "
+            "control is the chance of a random point doing the same, which is why "
+            "the small stratum's 1.5% and the large stratum's 50.4% are not "
+            "comparable to each other."
+        ),
+    }
+    with open(SUMMARY_PATH, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=1)
+    print(f"wrote {SUMMARY_PATH} from arm {shipped_arm}")
+    for stratum, row in strata.items():
+        print(
+            f"  {stratum:7s} hit {row['hit_rate'] * 100:5.1f}%  "
+            f"control {row['control'] * 100:5.1f}%"
+        )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-sample", action="store_true")
     parser.add_argument("--arm", type=int, choices=sorted(ARMS))
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument(
+        "--summary",
+        type=int,
+        choices=sorted(ARMS),
+        help="write heatmap-localisation.json from the arm that won under the rule",
+    )
     args = parser.parse_args()
 
     if args.build_sample:
@@ -447,7 +502,9 @@ def main() -> None:
         run_arm(args.arm)
     if args.compare:
         compare()
-    if not (args.build_sample or args.arm or args.compare):
+    if args.summary:
+        write_summary(args.summary)
+    if not (args.build_sample or args.arm or args.compare or args.summary):
         parser.print_help()
 
 

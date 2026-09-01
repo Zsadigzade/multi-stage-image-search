@@ -19,7 +19,11 @@ from dataclasses import dataclass, field
 import chromadb
 import numpy as np
 from config import settings
-from models.attention_viz import generate_heatmap_base64
+from models.attention_viz import (
+    generate_heatmap_base64,
+    image_to_base64,
+    is_informative,
+)
 from models.clip_encoder import CLIPEncoder
 from models.cross_encoder import CrossEncoderReranker
 from PIL import Image
@@ -34,6 +38,39 @@ METRIC_SAMPLES = 200
 # Checking the folder every time meant listing the whole directory just to find
 # out there was nothing to delete.
 HEATMAP_SWEEP_INTERVAL = 50
+
+# The widest candidate pool a request may ask for.
+#
+# 200 because the recall ceiling stops moving there. Measured with exact search on
+# the 5000-image index: recall@50 89.4%, @100 96.0%, @200 98.7%, @500 99.7%,
+# @1000 99.8%. Past 200 a wider pool costs latency and buys almost nothing, so
+# offering more would be offering a worse trade with no upside.
+# See reports/TECHNICAL_REFERENCE.md section 9.
+MAX_POOL = 200
+
+# What the API says when the map did not localise anything. One sentence, because
+# it is shown to the user in place of an overlay.
+NOT_LOCALISED = (
+    "This query does not localise in this image: no region of it pushed the "
+    "similarity score up. The picture is shown without an overlay rather than "
+    "colouring in noise."
+)
+
+
+@dataclass
+class HeatmapResult:
+    """A heatmap, and whether it is actually pointing at anything.
+
+    Two fields instead of one string because "here is a map" and "there is no map
+    to draw" are different answers, and the second used to be rendered as the
+    first -- a confident overlay produced from a signal with nothing positive in
+    it. The caller decides what to show; this type makes it impossible to forget
+    that there was a decision.
+    """
+
+    image_base64: str
+    localised: bool
+    reason: str | None = None
 
 
 class UnknownImage(LookupError):
@@ -194,23 +231,32 @@ class SearchEngine:
     # Public API
     # ------------------------------------------------------------------
 
-    async def search_text(self, query: str, top_k: int | None = None) -> SearchResponse:
+    async def search_text(
+        self, query: str, top_k: int | None = None, pool: int | None = None
+    ) -> SearchResponse:
         """Text search through both stages.
 
         top_k is how many results the caller wants. Stage 2 can only reorder the
-        candidates stage 1 found, so top_k is clamped to RETRIEVAL_TOP_K.
+        candidates stage 1 found, so top_k is clamped to the pool.
+
+        pool is how many candidates stage 1 fetches, defaulting to
+        RETRIEVAL_TOP_K. It is exposed because the pool is the ceiling on
+        everything downstream: measured with exact search, recall@50 is 89.4% and
+        recall@100 is 96.0%, so widening it buys 6.6 points of reachable ceiling
+        for a few milliseconds. The default is unchanged, because every number in
+        reports/ was measured at 50.
         """
         if not query.strip():
             return SearchResponse()
 
-        top_k = self._effective_top_k(top_k)
+        top_k = self._effective_top_k(top_k, pool)
 
         t_start = time.time()
 
         # Stage 1: retrieval
         t1 = time.time()
         query_emb = self.retrieval_encoder.encode_text(query)
-        raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K)
+        raw = self._chroma_query(query_emb, n=self._effective_pool(pool))
         retrieval_ms = (time.time() - t1) * 1000
 
         if not raw["ids"][0]:
@@ -223,15 +269,17 @@ class SearchEngine:
 
         return self._finish("text", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
-    async def search_image(self, image: Image.Image, top_k: int | None = None) -> SearchResponse:
-        """Image search through both stages. top_k works the same as in search_text."""
-        top_k = self._effective_top_k(top_k)
+    async def search_image(
+        self, image: Image.Image, top_k: int | None = None, pool: int | None = None
+    ) -> SearchResponse:
+        """Image search through both stages. top_k and pool work as in search_text."""
+        top_k = self._effective_top_k(top_k, pool)
 
         t_start = time.time()
 
         t1 = time.time()
         query_emb = self.retrieval_encoder.encode_image(image)
-        raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K)
+        raw = self._chroma_query(query_emb, n=self._effective_pool(pool))
         retrieval_ms = (time.time() - t1) * 1000
 
         if not raw["ids"][0]:
@@ -243,7 +291,9 @@ class SearchEngine:
 
         return self._finish("image", results, len(raw["ids"][0]), retrieval_ms, rerank_ms, t_start)
 
-    async def search_similar(self, image_id: str, top_k: int | None = None) -> SearchResponse:
+    async def search_similar(
+        self, image_id: str, top_k: int | None = None, pool: int | None = None
+    ) -> SearchResponse:
         """Find images similar to one already in the index, using its id.
 
         The embedding is already stored, so nothing has to be encoded. This is the
@@ -251,7 +301,7 @@ class SearchEngine:
 
         Raises UnknownImage if the id is not in the collection.
         """
-        top_k = self._effective_top_k(top_k)
+        top_k = self._effective_top_k(top_k, pool)
 
         t_start = time.time()
 
@@ -264,7 +314,7 @@ class SearchEngine:
         query_emb = np.asarray(embeddings[0], dtype=np.float32)
         # Ask for one extra candidate, because the query image is its own nearest
         # neighbour and gets dropped below. Otherwise asking for 50 gives back 49.
-        raw = self._chroma_query(query_emb, n=settings.RETRIEVAL_TOP_K + 1)
+        raw = self._chroma_query(query_emb, n=self._effective_pool(pool) + 1)
         raw = self._drop_candidate(raw, image_id)
         retrieval_ms = (time.time() - t1) * 1000
 
@@ -328,11 +378,17 @@ class SearchEngine:
             total_ms=round(total_ms, 1),
         )
 
-    def get_heatmap(self, image_id: str, query: str) -> str:
-        """Make the heatmap for one image and one text query, as base64 JPEG.
+    def get_heatmap(self, image_id: str, query: str) -> HeatmapResult:
+        """Make the heatmap for one image and one text query.
 
         The attention depends on the query, so the same image gives a different
         map for a different query.
+
+        Returns the picture together with whether it localised anything. A query
+        that matches no part of the image produces a map with nothing positive in
+        it, and that used to be min-max normalised into a confident, inverted
+        overlay. Saying so is the honest answer, and the caller renders the plain
+        image instead.
         """
         filepath = self._resolve_local_path(image_id)
         if not filepath:
@@ -348,15 +404,24 @@ class SearchEngine:
         key_str = f"{image_id}|{query or ''}|{settings.CLIP_RETRIEVAL_MODEL}|{int(mtime)}"
         key_hash = hashlib.sha256(key_str.encode()).hexdigest()
         cache_path = os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}.jpg")
+        # A second name for the same key, used when the map did not localise. The
+        # flag has to survive the cache: reading back only the JPEG would turn a
+        # suppressed map into an ordinary one on the next request.
+        flat_path = os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}-flat.jpg")
 
         # Use the cached file if we already made this one.
-        try:
-            if os.path.isfile(cache_path):
-                with open(cache_path, "rb") as f:
-                    raw = f.read()
-                return base64.b64encode(raw).decode("utf-8")
-        except Exception:
-            logger.debug("Heatmap cache read failed; regenerating")
+        for path, localised in ((cache_path, True), (flat_path, False)):
+            try:
+                if os.path.isfile(path):
+                    with open(path, "rb") as f:
+                        raw = f.read()
+                    return HeatmapResult(
+                        image_base64=base64.b64encode(raw).decode("utf-8"),
+                        localised=localised,
+                        reason=None if localised else NOT_LOCALISED,
+                    )
+            except Exception:
+                logger.debug("Heatmap cache read failed; regenerating")
 
         t0 = time.time()
 
@@ -370,16 +435,25 @@ class SearchEngine:
         else:
             attention = self.retrieval_encoder.get_image_attention(image)
 
-        # Render the overlay, then save the JPEG bytes to the cache folder.
+        # A map with nothing positive in it, or with its weight spread evenly over
+        # every patch, is not pointing at anything. Draw the plain image and say so
+        # rather than colouring in noise.
+        localised = is_informative(attention)
+
         try:
-            b64 = generate_heatmap_base64(
-                image,
-                attention,
-                model_name=settings.CLIP_RETRIEVAL_MODEL,
-            )
+            if localised:
+                b64 = generate_heatmap_base64(
+                    image,
+                    attention,
+                    model_name=settings.CLIP_RETRIEVAL_MODEL,
+                )
+            else:
+                b64 = image_to_base64(image)
         except Exception as exc:
             logger.error(f"Heatmap generation failed: {exc}")
             raise
+
+        cache_path = cache_path if localised else flat_path
 
         wrote = False
         try:
@@ -400,7 +474,11 @@ class SearchEngine:
         except Exception:
             logger.debug("Could not record heatmap metric")
 
-        return b64
+        return HeatmapResult(
+            image_base64=b64,
+            localised=localised,
+            reason=None if localised else NOT_LOCALISED,
+        )
 
     def _sweep_heatmap_cache(self) -> None:
         """Delete the oldest cached heatmaps until we are back under the limit.
@@ -459,7 +537,20 @@ class SearchEngine:
             return None
 
     @staticmethod
-    def _effective_top_k(top_k: int | None) -> int:
+    def _effective_pool(pool: int | None) -> int:
+        """How many candidates stage 1 should fetch for this request.
+
+        A request may widen its own pool. The default stays RETRIEVAL_TOP_K, which
+        is what every reported number was measured at -- widening is a thing the
+        user can ask for, never something that happens quietly underneath a
+        benchmark.
+        """
+        if pool is None:
+            return settings.RETRIEVAL_TOP_K
+        return max(1, min(int(pool), MAX_POOL))
+
+    @classmethod
+    def _effective_top_k(cls, top_k: int | None, pool: int | None = None) -> int:
         """Work out how many results to return, given what stage 1 fetched.
 
         In one place because text, image and similar search all need the same
@@ -468,7 +559,7 @@ class SearchEngine:
         """
         if top_k is None:
             top_k = settings.RERANK_TOP_K
-        return max(1, min(int(top_k), settings.RETRIEVAL_TOP_K))
+        return max(1, min(int(top_k), cls._effective_pool(pool)))
 
     def _retrieval_order(self, raw: dict, top_k: int | None = None) -> list[SearchResult]:
         """Stage 1 order, used when stage 2 is turned off."""

@@ -52,19 +52,45 @@ def test_stats_names_the_rerank_model_once_one_is_loaded(client, engine):
 
 def test_stats_reports_how_heatmaps_are_made(client):
     """
-    The UI prints "Grad-CAM at N% of ViT depth, M×M patch grid" under every
-    overlay. That is a claim about the method, so it is served from the same
-    constants the method uses rather than hardcoded in the frontend, where it
-    would keep asserting an old number after someone retuned GRADCAM_DEPTH.
+    The UI prints the method, the depth and the patch grid under every overlay.
+    That is a claim about the method, so it is served from the same constants the
+    method uses rather than hardcoded in the frontend, where it would keep
+    asserting an old number after someone retuned GRADCAM_DEPTH.
+
+    The method is named for what it computes. The saliency is gradient x
+    activation summed over channels; channel-weighted Grad-CAM proper was
+    implemented, measured against it under a pre-registered rule, and did not win
+    (paired delta +0.8pp, CI [-3.5, +5.2]). Reporting "Grad-CAM" would name a
+    method that is not running, which is the same error as reporting a configured
+    model instead of the loaded one.
     """
     body = client.get("/api/stats").json()
 
     from backend.models.clip_encoder import GRADCAM_DEPTH
 
-    assert body["heatmap"]["method"] == "Grad-CAM"
+    assert body["heatmap"]["method"] == "gradient x activation"
     assert body["heatmap"]["depth_fraction"] == GRADCAM_DEPTH
     assert body["heatmap"]["patch_grid"] == [7, 7]  # ViT-B/32: 224/32
     assert body["heatmap"]["conditioned_on"] == "text query"
+
+
+def test_stats_reports_localisation_with_its_control(client):
+    """A hit rate without its control is not a claim anyone can check.
+
+    17.5% on small objects is eleven times chance; 80.5% on large ones is 1.6
+    times chance. Reported apart, the first reads as failure and the second as
+    success, and the ordering is backwards.
+    """
+    import backend.app as appmod
+
+    body = client.get("/api/stats").json()
+    localisation = body["heatmap"]["localisation"]
+
+    assert localisation == appmod.HEATMAP_LOCALISATION
+    if localisation is not None:
+        for stratum, row in localisation["strata"].items():
+            assert "control" in row, f"{stratum} reports a hit rate with no control"
+            assert row["hit_rate"] > row["control"], stratum
 
 
 def test_metrics_reports_each_stage_separately(client):
@@ -162,6 +188,34 @@ def test_heatmap_endpoint(client):
     resp = client.get("/api/images/dummy/heatmap", params={"query": "cat"})
     assert resp.status_code == 200
     assert "heatmap_base64" in resp.json()
+
+
+def test_heatmap_says_whether_it_localised_anything(client):
+    """The response has to carry the decision, not only the picture.
+
+    A query matching no part of an image produces a saliency map with nothing
+    positive in it. That used to be min-max normalised, which painted the least
+    negative patch red and returned a confident, inverted overlay. The flag is how
+    the caller knows to show the plain image instead.
+    """
+    body = client.get("/api/images/dummy/heatmap", params={"query": "cat"}).json()
+
+    assert body["localised"] is True
+    assert body["reason"] is None
+
+
+def test_a_map_that_localises_nothing_returns_the_plain_image_and_says_so(client, engine):
+    from backend.search_engine import NOT_LOCALISED, HeatmapResult
+
+    engine.get_heatmap = lambda image_id, query: HeatmapResult(
+        image_base64="abc", localised=False, reason=NOT_LOCALISED
+    )
+
+    body = client.get("/api/images/dummy/heatmap", params={"query": "zebra"}).json()
+
+    assert body["localised"] is False
+    assert "does not localise" in body["reason"]
+    assert body["heatmap_base64"] == "abc"
 
 
 def test_heatmap_requires_query(client):

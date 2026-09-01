@@ -1,10 +1,11 @@
 """Draws the heatmap overlay.
 
 The scores come from clip_encoder, one per image patch. Here they are turned into
-a small grid, stretched up to the size of the image, coloured, and blended over
-the original picture.
+a small grid, drawn over the part of the picture the model was actually given,
+coloured, and blended with the original.
 """
 
+import base64
 import io
 import logging
 
@@ -24,6 +25,39 @@ PATCH_GRID = {
 
 # CLIP's preprocessing is Resize(short side -> 224) then CenterCrop(224).
 CLIP_INPUT = 224
+
+# How much of the original brightness survives outside the crop. The model was
+# never shown those pixels, so they are shown dimmed rather than coloured.
+OUTSIDE_CROP_DIM = 0.45
+
+# A map is called uninformative when its top three patches hold less than this
+# share of the total positive weight -- that is, when the signal is spread evenly
+# enough that nothing is being pointed at. Chosen on the tuning half of
+# reports/metrics/runs/heatmap-sample.json and never on the reporting half, so
+# the reported hit rate is a measurement rather than a fit.
+MIN_TOP3_MASS = 0.20
+
+
+def is_informative(attention_weights: np.ndarray, min_top3_mass: float = MIN_TOP3_MASS) -> bool:
+    """Does this map point at anything, or is it just a coloured rectangle?
+
+    Two ways it does not. Nothing positive at all, which happens when the query
+    matches no part of the image -- that used to be min-max normalised into an
+    inverted map shown at full confidence. Or positive weight spread so evenly
+    that no patch stands out, which renders as a plausible wash of colour that
+    means nothing.
+
+    Both cases used to produce a confident-looking picture. A picture nobody can
+    distinguish from a real one is worse than no picture.
+    """
+    weights = np.asarray(attention_weights, dtype=float).flatten()
+    positive = weights[weights > 0]
+    if positive.size == 0:
+        return False
+    total = positive.sum()
+    if total <= 0:
+        return False
+    return float(np.sort(positive)[-3:].sum() / total) >= min_top3_mass
 
 
 def crop_box(width: int, height: int, input_size: int = CLIP_INPUT) -> tuple[int, int, int, int]:
@@ -110,12 +144,13 @@ def generate_heatmap(
                 weights = weights[:n_patches]
             logger.info(f"Resized attention to {len(weights)} patches")
 
-    # Scale the scores into 0..1 so the colours always use the full range.
-    w_min, w_max = weights.min(), weights.max()
-    if w_max > w_min:
-        weights = (weights - w_min) / (w_max - w_min)
-    else:
-        weights = np.zeros_like(weights)
+    # Scale the scores into 0..1 so the colours always use the full range. Only
+    # the positive part carries meaning: a negative Grad-CAM value says the patch
+    # pushed the score away from the query, and min-max over signed values would
+    # paint the least-negative patch red on an image that matches nothing.
+    weights = np.clip(weights, 0.0, None)
+    w_max = weights.max()
+    weights = weights / w_max if w_max > 0 else np.zeros_like(weights)
 
     # Turn the flat list of scores back into a 7x7 grid.
     heatmap_small = weights.reshape(grid_h, grid_w).astype(np.float32)
@@ -123,21 +158,36 @@ def generate_heatmap(
     orig_w, orig_h = image.size
     orig_np = np.array(image.convert("RGB"))
 
-    # Stretch the small grid up to the size of the image.
-    heatmap_full = cv2.resize(
+    # The grid describes the centre crop the model was given, not the whole
+    # picture, so it is drawn onto exactly that box. Stretching it across the full
+    # image -- which is what this did until 2026-09-01 -- displaces the rightmost
+    # patch of a 640x426 image by 92 px and paints colour over the third of the
+    # width CLIP never received. Measured cost: the pointing-game hit rate went
+    # from 48.5% to 59.0% on medium objects from this change alone.
+    left, top, right, bottom = crop_box(orig_w, orig_h)
+    crop_w, crop_h = right - left, bottom - top
+
+    heatmap_crop = cv2.resize(
         heatmap_small,
-        (orig_w, orig_h),
+        (crop_w, crop_h),
         interpolation=cv2.INTER_CUBIC,
     )
-    heatmap_full = np.clip(heatmap_full, 0.0, 1.0)
+    heatmap_crop = np.clip(heatmap_crop, 0.0, 1.0)
 
     # Colour it. OpenCV works in BGR, so convert back to RGB for PIL.
-    heatmap_uint8 = (heatmap_full * 255).astype(np.uint8)
+    heatmap_uint8 = (heatmap_crop * 255).astype(np.uint8)
     colored = cv2.applyColorMap(heatmap_uint8, colormap)
     colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)
 
-    # Mix the two pictures: alpha of the heatmap plus the rest of the original.
-    blended = alpha * colored_rgb.astype(np.float32) + (1.0 - alpha) * orig_np.astype(np.float32)
+    # Blend inside the crop, and dim what is outside it rather than colouring it.
+    # The bands are part of the picture the user searched for, so they stay
+    # visible, but nothing there was an input to the map and it should not look
+    # as though it was.
+    blended = (orig_np.astype(np.float32) * OUTSIDE_CROP_DIM).astype(np.float32)
+    window = orig_np[top:bottom, left:right].astype(np.float32)
+    blended[top:bottom, left:right] = (
+        alpha * colored_rgb.astype(np.float32) + (1.0 - alpha) * window
+    )
     blended = np.clip(blended, 0, 255).astype(np.uint8)
 
     result_image = Image.fromarray(blended)
@@ -149,6 +199,17 @@ def generate_heatmap(
     result_image.save(buf, format="JPEG", quality=88)
     buf.seek(0)
     return buf.read()
+
+
+def image_to_base64(image: Image.Image, quality: int = 88) -> str:
+    """The plain picture, encoded the same way an overlay would be.
+
+    Used when a map did not localise: the response shape stays identical, so the
+    caller never has to special-case the bytes -- only the flag beside them.
+    """
+    buf = io.BytesIO()
+    image.convert("RGB").save(buf, format="JPEG", quality=quality)
+    return base64.b64encode(buf.getvalue()).decode("utf-8")
 
 
 def generate_heatmap_base64(

@@ -19,6 +19,7 @@ node_modules
 **/*.py[cod]
 .mypy_cache
 .pytest_cache
+.ruff_cache
 logs
 
 # Local secrets and machine-specific config

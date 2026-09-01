@@ -14,7 +14,7 @@ import SearchBar from './components/SearchBar'
 import ResultsGrid from './components/ResultsGrid'
 import SkeletonGrid from './components/SkeletonGrid'
 import PipelineStats from './components/PipelineStats'
-import HeatmapModal from './components/HeatmapModal'
+import ImagePreviewModal from './components/ImagePreviewModal'
 import { BarChart2, AlertTriangle, Type, Upload, Link2, Images } from 'lucide-react'
 
 // Result counts the user can pick. The maximum is 50 because stage 1 only fetches
@@ -45,8 +45,10 @@ export default function App() {
   // Null when the mode was chosen on purpose.
   const [autoSwitchedFrom, setAutoSwitchedFrom] = useState(null)
 
-  // Heatmap popup state
-  const [heatmapTarget, setHeatmapTarget] = useState(null)
+  // Preview popup state. One modal serves both the plain preview and the
+  // heatmap view, so a click on a result and a click on Heatmap cannot end up
+  // stacking two overlays on top of each other.
+  const [previewTarget, setPreviewTarget] = useState(null)
 
   // Stats shown in the footer
   const { data: stats } = useQuery({
@@ -150,17 +152,31 @@ export default function App() {
     setTriggered(false)
   }, [resetQueryInputs])
 
-  const handleOpenHeatmap = useCallback((result) => {
-    setHeatmapTarget({
+  const handleOpenPreview = useCallback((result, index) => {
+    setPreviewTarget({
       imageId: result.image_id,
       filename: result.filename,
       thumbnailUrl: result.thumbnail_url,
       fullUrl: result.full_url,
+      // Rank is the position in this result list, not a property of the image.
+      rank: typeof index === 'number' ? index + 1 : undefined,
+      total: searchResults?.results?.length,
+      retrievalScore: result.retrieval_score,
+      rerankScore: result.rerank_score,
       // Null in every mode except text search. There are no words to work with,
       // and a filename would give an overlay that means nothing.
       query: heatmapQueryFor({ mode: searchMode, textQuery }),
     })
-  }, [searchMode, textQuery])
+  }, [searchMode, textQuery, searchResults])
+
+  // Starting a similar search from inside the preview also closes it, otherwise
+  // the modal stays open over results it no longer describes.
+  const handleSimilarFromPreview = useCallback((imageId) => {
+    const result = searchResults?.results?.find((r) => r.image_id === imageId)
+    if (!result) return
+    setPreviewTarget(null)
+    handleSimilarSearch(result)
+  }, [searchResults, handleSimilarSearch])
 
   // Values worked out from the state above
   const hasResults = searchResults?.results?.length > 0
@@ -279,18 +295,20 @@ export default function App() {
           <ResultsGrid
             results={searchResults.results}
             query={heatmapQueryFor({ mode: searchMode, textQuery })}
-            onOpenHeatmap={handleOpenHeatmap}
+            onOpenPreview={handleOpenPreview}
+            onOpenHeatmap={handleOpenPreview}
             onSimilarSearch={handleSimilarSearch}
           />
         )}
       </main>
 
-      {/* Heatmap Modal */}
-      {heatmapTarget && (
-        <HeatmapModal
-          target={heatmapTarget}
+      {/* Preview / heatmap modal */}
+      {previewTarget && (
+        <ImagePreviewModal
+          target={previewTarget}
           stats={stats}
-          onClose={() => setHeatmapTarget(null)}
+          onSimilarSearch={handleSimilarFromPreview}
+          onClose={() => setPreviewTarget(null)}
         />
       )}
     </div>

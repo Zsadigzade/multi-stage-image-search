@@ -67,6 +67,9 @@ notebooks/.ipynb_checkpoints/
 
 # Test / runtime artifacts
 .pytest_cache/
+.ruff_cache/
+.playwright-cli/
+.mypy_cache/
 logs/
 
 # OS

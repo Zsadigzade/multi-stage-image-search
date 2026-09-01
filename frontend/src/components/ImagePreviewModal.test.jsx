@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-import HeatmapModal from './HeatmapModal'
+import ImagePreviewModal from './ImagePreviewModal'
 import { getHeatmap } from '../services/api'
 
 vi.mock('../services/api', () => ({ getHeatmap: vi.fn() }))
@@ -16,7 +17,7 @@ function renderModal(target, stats) {
   })
   return render(
     <QueryClientProvider client={client}>
-      <HeatmapModal target={target} stats={stats} onClose={() => {}} />
+      <ImagePreviewModal target={target} stats={stats} onClose={() => {}} />
     </QueryClientProvider>
   )
 }
@@ -44,7 +45,7 @@ beforeEach(() => {
   getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, image_id: 'img7' })
 })
 
-describe('HeatmapModal request shape', () => {
+describe('ImagePreviewModal request shape', () => {
   it('asks for the clicked image conditioned on the exact query', async () => {
     renderModal(TARGET, STATS)
 
@@ -68,7 +69,7 @@ describe('HeatmapModal request shape', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     rerender(
       <QueryClientProvider client={client}>
-        <HeatmapModal target={{ ...TARGET, query: 'a red bus' }} stats={STATS} onClose={() => {}} />
+        <ImagePreviewModal target={{ ...TARGET, query: 'a red bus' }} stats={STATS} onClose={() => {}} />
       </QueryClientProvider>
     )
 
@@ -78,7 +79,7 @@ describe('HeatmapModal request shape', () => {
   })
 })
 
-describe('HeatmapModal method caption', () => {
+describe('ImagePreviewModal method caption', () => {
   it('states the method from the API rather than a hardcoded number', async () => {
     renderModal(TARGET, STATS)
 
@@ -110,12 +111,69 @@ describe('HeatmapModal method caption', () => {
   })
 })
 
-describe('HeatmapModal failure', () => {
+describe('ImagePreviewModal failure', () => {
   it('says the heatmap failed rather than showing a blank panel', async () => {
     getHeatmap.mockRejectedValue(new Error('boom'))
 
     renderModal(TARGET, STATS)
 
     expect(await screen.findByText(/could not generate heatmap/i)).toBeInTheDocument()
+  })
+})
+
+describe('ImagePreviewModal details panel', () => {
+  const DETAILED = {
+    ...TARGET,
+    imageId: '000000391895',
+    filename: '000000391895.jpg',
+    rank: 3,
+    total: 24,
+    retrievalScore: 0.3142,
+    rerankScore: 0.3142,
+  }
+
+  it('shows where this result sat in the ranking', async () => {
+    renderModal(DETAILED, STATS)
+    expect(await screen.findByText(/#3 of 24/)).toBeInTheDocument()
+  })
+
+  it('shows the image id and both stage scores', async () => {
+    renderModal(DETAILED, STATS)
+
+    expect(await screen.findByText('000000391895')).toBeInTheDocument()
+    // Both stages are shown even when equal. Hiding the second would conceal
+    // the project's own finding: stage 2 almost never changes anything.
+    const scores = screen.getAllByText('0.3142')
+    expect(scores).toHaveLength(2)
+  })
+
+  it('says outright when stage 2 left the score untouched', async () => {
+    renderModal(DETAILED, STATS)
+    expect(await screen.findByTestId('stage2-unchanged')).toBeInTheDocument()
+  })
+
+  it('does not claim stage 2 was inert when it actually moved the score', async () => {
+    renderModal({ ...DETAILED, rerankScore: 0.4010 }, STATS)
+
+    await screen.findByText('0.4010')
+    expect(screen.queryByTestId('stage2-unchanged')).not.toBeInTheDocument()
+  })
+
+  it('offers a similar search from the preview', async () => {
+    const onSimilarSearch = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ImagePreviewModal
+          target={DETAILED}
+          stats={STATS}
+          onSimilarSearch={onSimilarSearch}
+          onClose={() => {}}
+        />
+      </QueryClientProvider>
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: /find similar/i }))
+    expect(onSimilarSearch).toHaveBeenCalledWith('000000391895')
   })
 })

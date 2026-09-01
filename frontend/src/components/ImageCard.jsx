@@ -10,7 +10,13 @@ function ScoreBadge({ label, value, color }) {
   )
 }
 
-export default function ImageCard({ result, query, onOpenHeatmap, onSimilarSearch }) {
+export default function ImageCard({
+  result,
+  query,
+  onOpenPreview,
+  onOpenHeatmap,
+  onSimilarSearch,
+}) {
   const [imgError, setImgError] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
@@ -50,15 +56,27 @@ export default function ImageCard({ result, query, onOpenHeatmap, onSimilarSearc
           />
         )}
 
+        {/* Opens the preview. It is a real button covering the image rather than
+            an onClick on the card, so it is reachable by keyboard and announces
+            itself — and it sits below the action overlay, because a button
+            nested inside another button is invalid and swallows its own clicks. */}
+        <button
+          type="button"
+          onClick={() => onOpenPreview(result)}
+          className="absolute inset-0 z-10 cursor-zoom-in focus:outline-none
+                     focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-400"
+          aria-label={`Preview ${result.filename}`}
+        />
+
         {/* Top-result star badge */}
         {isTopResult && (
-          <div className="absolute top-2 left-2 bg-primary-600/90 rounded-full p-0.5">
+          <div className="absolute top-2 left-2 z-20 bg-primary-600/90 rounded-full p-0.5">
             <Star size={10} className="text-white fill-white" />
           </div>
         )}
 
         {/* Hover action overlay */}
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-end justify-center pb-3 gap-2 opacity-0 group-hover:opacity-100">
+        <div className="absolute inset-0 z-20 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-end justify-center pb-3 gap-2 opacity-0 group-hover:opacity-100 pointer-events-none [&>button]:pointer-events-auto">
           {query && (
             <button
               onClick={(e) => { e.stopPropagation(); onOpenHeatmap(result) }}

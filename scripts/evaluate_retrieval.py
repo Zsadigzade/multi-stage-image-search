@@ -41,6 +41,7 @@ import statistics
 import sys
 import time
 from collections import defaultdict
+from functools import partial
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
@@ -60,8 +61,21 @@ CAPTIONS_PATH = os.path.join(
     "captions_val2017.json",
 )
 CANDIDATE_POOL = 50  # matches RETRIEVAL_TOP_K; also bounds MRR
-TOP_K_LIST = [1, 5, 10, 50]  # 50 is the pool ceiling: no reranker can beat it
+BASE_TOP_K_LIST = [1, 5, 10, 50]  # the Ks every published number in reports/ was read at
+TOP_K_LIST = BASE_TOP_K_LIST  # default pool is 50, so the last K is already the ceiling
 PRECISION_K_LIST = [5, 10]
+
+
+def recall_ks(pool: int) -> list[int]:
+    """Which recall@K to report for a given candidate pool.
+
+    recall@pool is the ceiling on anything stage 2 can reach, so the run has to
+    actually compute it -- printing "recall@200 is the pool ceiling" while only
+    ever measuring recall@50 states a number that was never taken. 50 is kept
+    whenever it fits so a widened sweep stays comparable to the baseline, and no K
+    above the pool is reported, because recall@50 over 5 candidates is recall@5.
+    """
+    return sorted({k for k in BASE_TOP_K_LIST if k <= pool} | {pool})
 
 
 # ----------------------------------------------------------------------
@@ -157,10 +171,10 @@ def encode_queries(model, device, texts, template, batch_size=256):
 # ----------------------------------------------------------------------
 
 
-def score_single_truth(ranked: list[str], relevant: set[str]) -> dict:
+def score_single_truth(ranked: list[str], relevant: set[str], ks: list[int] | None = None) -> dict:
     """Caption mode: exactly one relevant image, so recall and MRR apply."""
     truth = next(iter(relevant))
-    result = {f"recall@{k}": float(truth in ranked[:k]) for k in TOP_K_LIST}
+    result = {f"recall@{k}": float(truth in ranked[:k]) for k in (ks or TOP_K_LIST)}
     result["mrr"] = 1.0 / (ranked.index(truth) + 1) if truth in ranked else 0.0
     return result
 
@@ -366,7 +380,9 @@ def main() -> int:
             print(f"missing {CAPTIONS_PATH}", file=sys.stderr)
             return 1
         queries = load_caption_pairs(set(indexed_ids), args.n, args.seed)
-        scorer, metric_keys = score_single_truth, [f"recall@{k}" for k in TOP_K_LIST] + ["mrr"]
+        ks = recall_ks(args.pool)
+        scorer = partial(score_single_truth, ks=ks)
+        metric_keys = [f"recall@{k}" for k in ks] + ["mrr"]
         print(f"caption mode: {len(queries)} caption-image pairs (seed {args.seed})")
 
     print(f"template: {args.template}\n")

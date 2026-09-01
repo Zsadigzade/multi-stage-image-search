@@ -18,6 +18,11 @@ Start here if you are assessing this project. Two paths follow: **run it** (abou
 five minutes of your time, plus one download), then **read it** (a map of which
 file does what, and what the measurements do and do not support).
 
+For the technical account in one place — how each stage works, every measurement
+with the file behind it, what the system deliberately does *not* do, and answers
+to the questions this design invites — see
+**[reports/TECHNICAL_REFERENCE.md](reports/TECHNICAL_REFERENCE.md)**.
+
 ### Run it
 
 **Double-click `RUN_ME.bat`.** That is the whole procedure.

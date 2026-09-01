@@ -3,16 +3,6 @@ import { Search, Upload, X, Image as ImageIcon } from 'lucide-react'
 import clsx from 'clsx'
 import { useId } from 'react'
 
-// Wait until the user stops typing before searching.
-function useDebounce(value, delay) {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(id)
-  }, [value, delay])
-  return debounced
-}
-
 export default function SearchBar({
   value,
   onTextSearch,
@@ -22,35 +12,33 @@ export default function SearchBar({
   isLoading,
 }) {
   const [inputValue, setInputValue] = useState(value || '')
-  const debouncedValue = useDebounce(inputValue, 400)
   const fileInputRef = useRef(null)
   const cameraInputRef = useRef(null)
-  const prevDebounced = useRef('')
   const [showCameraCapture, setShowCameraCapture] = useState(false)
   const videoRef = useRef(null)
   const canvasRef = useRef(null)
   const id = useId()
-
-  // Search when the debounced text changes, but not on the first render.
-  useEffect(() => {
-    if (debouncedValue !== prevDebounced.current && debouncedValue.trim()) {
-      prevDebounced.current = debouncedValue
-      onTextSearch(debouncedValue.trim())
-    }
-  }, [debouncedValue, onTextSearch])
 
   // Follow the parent if it clears the box.
   useEffect(() => {
     if (value === '') setInputValue('')
   }, [value])
 
+  // Searching happens when the user asks for it, on Enter or the search button,
+  // and never while they are still typing. The box used to fire 400 ms after
+  // each keystroke, which searched for half-written queries, showed results for
+  // prefixes the user had already moved past, and spent the rate limit on
+  // queries nobody submitted.
+  const submitText = useCallback(() => {
+    const trimmed = inputValue.trim()
+    if (trimmed) onTextSearch(trimmed)
+  }, [inputValue, onTextSearch])
+
   const handleKeyDown = useCallback(
     (e) => {
-      if (e.key === 'Enter' && inputValue.trim()) {
-        onTextSearch(inputValue.trim())
-      }
+      if (e.key === 'Enter') submitText()
     },
-    [inputValue, onTextSearch]
+    [submitText]
   )
 
   const handleFileChange = useCallback(
@@ -127,7 +115,6 @@ export default function SearchBar({
 
   const handleClear = useCallback(() => {
     setInputValue('')
-    prevDebounced.current = ''
     onClear()
   }, [onClear])
 
@@ -176,6 +163,22 @@ export default function SearchBar({
           <X size={15} />
         </button>
       )}
+
+      {/* Submit. Enter alone would leave anyone driving with a mouse, or on a
+          touch keyboard without a return key, unable to search at all. */}
+      <button
+        onClick={submitText}
+        disabled={isLoading || !inputValue.trim()}
+        className={clsx(
+          'flex-shrink-0 p-1.5 rounded-lg transition-colors',
+          'text-gray-500 hover:text-primary-400 hover:bg-gray-800',
+          'disabled:opacity-40 disabled:hover:text-gray-500 disabled:hover:bg-transparent'
+        )}
+        title="Search"
+        aria-label="Search"
+      >
+        <Search size={15} />
+      </button>
 
       {/* Upload button */}
       <button

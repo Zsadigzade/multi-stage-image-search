@@ -1,0 +1,725 @@
+# Multi-Stage Image Search — Technical Reference
+
+> **Purpose.** One document that explains what this system is, how each part
+> works, what has been measured, what has *not*, and the answers to the technical
+> questions a reviewer is likely to ask. Written to be defended out loud.
+>
+> Companion documents: [`../README.md`](../README.md) is how to run it.
+> [`SUPERVISOR_REPORT_STAGE1.md`](SUPERVISOR_REPORT_STAGE1.md) and
+> [`SUPERVISOR_REPORT_STAGE2.md`](SUPERVISOR_REPORT_STAGE2.md) are the staged
+> submissions. [`metrics/PART1_PROTOCOL.md`](metrics/PART1_PROTOCOL.md) is the
+> pre-registered measurement protocol.
+>
+> Every number below is a measurement with a file behind it. Where something is
+> assumed rather than measured, it says so.
+
+---
+
+## Contents
+
+1. [The claim in one paragraph](#1-the-claim-in-one-paragraph)
+2. [How to see it work in two minutes](#2-how-to-see-it-work-in-two-minutes)
+3. [Architecture](#3-architecture)
+4. [Stage 1 — retrieval](#4-stage-1--retrieval)
+5. [Stage 2 — re-scoring, and why it is not a reranker](#5-stage-2--re-scoring-and-why-it-is-not-a-reranker)
+6. [Stage 3 — explainability](#6-stage-3--explainability)
+7. [How accuracy was measured](#7-how-accuracy-was-measured)
+8. [The results](#8-the-results)
+9. [The candidate-pool ceiling](#9-the-candidate-pool-ceiling)
+10. [Speed](#10-speed)
+11. [The API](#11-the-api)
+12. [Testing](#12-testing)
+13. [What this system does not do](#13-what-this-system-does-not-do)
+14. [Anticipated questions](#14-anticipated-questions)
+15. [Reproducing every number](#15-reproducing-every-number)
+16. [File map](#16-file-map)
+
+---
+
+## 1. The claim in one paragraph
+
+You type a description. The system ranks 5 000 MS-COCO images by how well they
+match, on a laptop with no GPU, in about 90 ms. You can then ask *why* it picked
+any single result and get a heatmap over that image showing which regions drove
+the match — and that heatmap changes when the query changes, which is the part
+that is easy to fake and was specifically verified. It also accepts an uploaded
+photo or an image URL as the query instead of text.
+
+**What it does not claim:** it does not train or fine-tune anything. It uses
+OpenAI's CLIP ViT-B/32 zero-shot. The engineering contribution is the retrieval
+system, the explainability layer, and the measurement discipline around them —
+not a new model.
+
+That distinction is deliberate and is the reason the accuracy numbers are
+trustworthy: matching the *published* zero-shot CLIP baseline on COCO 5k is the
+evidence that indexing and querying are wired correctly. A pipeline with a subtle
+bug — wrong normalisation, mismatched preprocessing, a drifted checkpoint — lands
+far below its baseline, not slightly beside it.
+
+---
+
+## 2. How to see it work in two minutes
+
+```
+RUN_ME.bat          (double-click; needs only Python)
+```
+
+It checks Python, checks the index exists *and is non-empty*, checks the port is
+free, starts the backend, waits for `/api/health`, and opens the browser. **It
+refuses to start on a problem rather than starting into a broken state** — an
+empty index produces a UI that looks fine and returns nothing, which is worse
+than an error.
+
+Then:
+
+| Try | Expect |
+|---|---|
+| `a dog` | dogs, immediately |
+| `dog and couch` | noticeably worse — see [§8](#8-the-results), this is a real, measured weakness |
+| click any result → **Why this?** | heatmap over that image |
+| search something else, same image | a **different** heatmap |
+| upload a photo | visually similar images |
+
+`frontend/dist` is committed, so Node is not required — one process, one port,
+one prerequisite.
+
+---
+
+## 3. Architecture
+
+```
+    query text                     ┌──────────────────────────────┐
+         │                         │ built once, offline (Colab)  │
+         ▼                         │  5 000 images                │
+  ┌─────────────┐                  │  → CLIP ViT-B/32             │
+  │ CLIP text   │                  │  → 512-D unit vectors        │
+  │ ViT-B/32    │                  │  → ChromaDB (HNSW, cosine)   │
+  └──────┬──────┘                  └──────────────┬───────────────┘
+         │ 512-D query vector                     │
+         ▼                                        ▼
+  ┌────────────────────────────────────────────────────────┐
+  │ STAGE 1  ChromaDB approximate nearest neighbour        │
+  │          RETRIEVAL_TOP_K = 50 candidates               │  ~92 ms
+  └───────────────────────────┬────────────────────────────┘
+                              ▼
+  ┌────────────────────────────────────────────────────────┐
+  │ STAGE 2  exact cosine over those 50, same 512-D space  │  ~0.3 ms
+  │          (a correctness pass — see §5)                 │
+  └───────────────────────────┬────────────────────────────┘
+                              ▼
+                     top 24 results to the UI
+                              │
+                              │  only when the user clicks "Why this?"
+                              ▼
+  ┌────────────────────────────────────────────────────────┐
+  │ STAGE 3  Grad-CAM on the vision transformer,           │  ~300 ms
+  │          conditioned on the query text                 │  for ONE image
+  └────────────────────────────────────────────────────────┘
+```
+
+**The important structural facts:**
+
+- **Image inference happens once, offline.** A text search does zero image
+  forward passes; it encodes one short string and does a vector lookup. That is
+  why it runs on a CPU laptop at all.
+- **Stage 3 is on demand, per image.** It is the expensive stage (~300 ms) and it
+  never runs during a search. Only when a user asks about one specific result.
+- **The index is built on a GPU (Google Colab) and shipped as a file.** The
+  laptop never encodes 5 000 images.
+
+| Layer | Choice |
+|---|---|
+| Retrieval encoder | CLIP ViT-B/32, 512-D |
+| Vector store | ChromaDB, persistent, HNSW, cosine space |
+| Stage 2 | exact cosine, same space (or ViT-L/14 if that collection exists) |
+| Explainability | Grad-CAM at 75 % of vision-transformer depth |
+| Backend | FastAPI, Python 3.11 in the container |
+| Frontend | React 18 + Vite + Tailwind + TanStack Query |
+| Corpus | MS-COCO val2017, 5 000 images |
+
+---
+
+## 4. Stage 1 — retrieval
+
+The query string is tokenised and encoded by CLIP's text tower into a 512-D
+vector, L2-normalised. ChromaDB is configured with `hnsw:space = "cosine"`, so
+the nearest-neighbour search over the 5 000 stored image vectors is a cosine
+search. It returns `RETRIEVAL_TOP_K = 50` candidates.
+
+Two details that matter:
+
+**Both sides are unit-normalised, so cosine similarity is a dot product.** The
+stored image vectors were normalised at index time in the Colab notebook, and the
+query vector is normalised at query time. If either had been skipped the ranking
+would be dominated by vector magnitude rather than direction.
+
+**HNSW is approximate.** It is a navigable-small-world graph, not an exhaustive
+scan. It trades a small amount of recall for a large amount of speed. This is
+exactly why stage 2 exists, and it is also why the exact-search measurement in
+[§9](#9-the-candidate-pool-ceiling) scores fractionally *higher* than the
+production path.
+
+**Prompt templating is off, and that was a measurement, not a default.** CLIP was
+trained on captions, so the published zero-shot results wrap queries as
+`"a photo of a {}"`. Both a single template and a 7-template ensemble were tested
+on both benchmarks as paired samples. Neither improved the primary endpoint, the
+single template *regressed* single-noun P@5 by 3.17 pp with a confidence interval
+clear of zero, and the ensemble costs 7 text encodes per query.
+`PROMPT_TEMPLATE_MODE = "off"`. Evidence:
+[`metrics/prompt-template.md`](metrics/prompt-template.md).
+
+---
+
+## 5. Stage 2 — re-scoring, and why it is not a reranker
+
+**This is the single most important thing to get right when describing the
+system, because the obvious description of it is false.**
+
+`CrossEncoderReranker` picks one of two modes at startup:
+
+| Mode | When | What it does |
+|---|---|---|
+| `exact-cosine` | default | re-scores the 50 candidates with exact cosine in the **same** ViT-B/32 512-D space |
+| `vit-l14` | only if a ChromaDB collection named `images_vitl14` exists | encodes the query with ViT-L/14 and scores against 768-D embeddings — real reranking |
+
+The system runs in `exact-cosine`. In that mode stage 2 re-scores vectors that
+were *already* ranked in the same space by the same model. It cannot know
+anything stage 1 did not. The only thing it can fix is a near-tie that HNSW's
+approximation put in the wrong order.
+
+**Measured, not argued:**
+
+- over **5 000** caption queries it changed the top 10 for **1** query
+- over **318** phrase queries it changed the top 10 for **0**
+- it moved **no metric on either benchmark** — every stage-1 and stage-2 column
+  in [§8](#8-the-results) is identical
+
+So it must never be reported as a reranker, and the API must never claim one is
+loaded when one is not (see [§14](#14-anticipated-questions), Q9).
+
+**Then why keep it?** Three honest reasons:
+
+1. It costs about **0.3 ms** — measured against ~92 ms of retrieval.
+2. It is the correct thing to do as the index grows. At 5 000 vectors HNSW is
+   nearly exact, so there is almost nothing to fix. At 100 000 the approximation
+   starts costing real recall and this pass starts earning its place.
+3. It is the seam where a real reranker plugs in. The ViT-L/14 path is written
+   and tested; it activates the moment the second collection exists.
+
+---
+
+## 6. Stage 3 — explainability
+
+Two different mechanisms, chosen by whether there is a query.
+
+### With a query: Grad-CAM (`get_query_conditional_attention`)
+
+1. Encode the image and the query, normalise both.
+2. Compute their cosine similarity — a single scalar.
+3. Call `.backward()` on it.
+4. Score each image patch by **gradient × activation** at one transformer block.
+
+Because the gradient originates from *this* query, a different query produces a
+different map. That is the entire point of the feature.
+
+**Two things here are easy to get wrong, and both are handled explicitly in the
+code:**
+
+- **The layer must be in the middle of the network.** `GRADCAM_DEPTH = 0.75`.
+  CLIP keeps only the CLS token at the end, so at the final block the patch
+  tokens feed nothing downstream and their gradient is *exactly zero* — a
+  completely empty map. Early blocks are noise. Around 75 % depth the map points
+  at the right object. This was tuned on COCO images and the reasoning is
+  recorded in the source.
+- **Negative scores are clipped, but not into nothing.** If clipping leaves an
+  all-zero map — which happens when the query matches no part of the image — the
+  unclipped values are returned instead, so a genuine "nothing here" reads as a
+  weak map rather than a blank rectangle.
+
+### Without a query: attention rollout (`get_image_attention`)
+
+Fallback, and used when no query is supplied. It reads CLS-to-patch attention
+from the vision transformer's last layer.
+
+Getting the weights out required a non-obvious trick: CLIP's attention blocks
+call PyTorch's `MultiheadAttention` with `need_weights=False`, which discards the
+weights *inside* the call, so a normal forward hook only ever sees `None`. The
+code temporarily swaps each block's `attn.forward` for a wrapper that turns
+`need_weights` back on, runs the pass, and restores the originals.
+
+### How we know the heatmap is not decorative
+
+This feature previously returned a convincing picture while **ignoring its query
+entirely**, and survived for months because a plausible-looking image was
+accepted as evidence.
+
+The permanent guard is in `scripts/smoke_deploy.py`: it requests a heatmap for
+the *same image* under *two different queries* and asserts the returned bytes
+differ. A query-independent implementation fails that check immediately. It runs
+over real HTTP against a deployed instance, not against a stub.
+
+**The general rule this produced, which applies well beyond this feature: a
+plausible-looking output is not evidence that a feature works. Assert that the
+output changes when its input changes.**
+
+---
+
+## 7. How accuracy was measured
+
+**Two benchmarks, because they answer different questions.** The protocol was
+written and committed *before* the numbers existed —
+[`metrics/PART1_PROTOCOL.md`](metrics/PART1_PROTOCOL.md).
+
+### Benchmark A — captions
+
+Every COCO image has five human-written captions. Take one caption per image
+(seed 42), use it as the query, and check whether that caption's own image comes
+back. 5 000 queries, exactly one correct answer each, so **Recall@K and MRR are
+meaningful**.
+
+This benchmark's job is *correctness verification*: landing on the published
+zero-shot CLIP ViT-B/32 COCO 5k numbers is how we know the pipeline is wired
+right.
+
+### Benchmark B — phrases
+
+318 short queries in three strata —
+[`eval/phrase_queries_v1.json`](../eval/phrase_queries_v1.json), built by
+[`scripts/build_query_set.py`](../scripts/build_query_set.py).
+
+**This is what the product actually receives.** Nobody types a 20-word caption
+into a search box. Until this benchmark existed, no change to the pipeline could
+be shown to help a query a demo would really use.
+
+**Recall is deliberately not reported here.** Relevance is set-valued: the median
+COCO category covers 127 of the 5 000 indexed images, which caps Recall@10 at
+**7.9 %** even for a *flawless* ranker. Reporting it would look like catastrophic
+failure while measuring nothing. Precision@K and hit@1 are reported instead, **per
+stratum and never pooled** — pooling a 240-query stratum scoring 15 % with a
+63-query stratum scoring 86 % produces a single number that describes neither.
+
+### The parity check
+
+The evaluator queries ChromaDB directly, which means it could silently be
+measuring a *parallel implementation* rather than the product. So 50 queries are
+also driven through the real `SearchEngine` and the top 10 must match.
+
+**They match, 50 / 50.** Without that check the numbers would describe something
+other than the thing being shipped.
+
+---
+
+## 8. The results
+
+### Captions — 5 000 queries, seed 42
+
+| Metric | Stage 1 | + Stage 2 |
+|---|---|---|
+| Recall@1 | 30.4 % | 30.4 % |
+| Recall@5 | 55.0 % | 55.0 % |
+| Recall@10 | 65.9 % | 65.9 % |
+| Recall@50 | 89.0 % | 89.0 % |
+| MRR | 0.4210 | 0.4210 |
+
+Stage 2 changed the top 10 for **1 of 5 000** queries. The columns are identical
+because stage 2 does essentially nothing here — that is the finding, not a
+formatting accident.
+
+### Phrases — 318 queries, per stratum
+
+| Stratum | n | mean \|R\| | P@10 | hit@1 |
+|---|---|---|---|---|
+| single noun (`dog`, `pizza`) | 63 | 117 | **86.3 %** | 90.5 % |
+| head category (`person`, `car`) | 15 | 483 | 63.3 % | 73.3 % |
+| pair (`dog and couch`) | 240 | 18 | **15.1 %** | 25.4 % |
+
+Stage 2 reordered **0 of 318**.
+
+**The 71-point gap between single-noun and pair queries is the system's real
+weakness, and it is a property of CLIP, not of this implementation.** CLIP's text
+encoder behaves substantially like a bag of words: it knows "dog" and it knows
+"couch", but it does not reliably represent *both together*. This is a documented
+limitation of contrastive image-text models and it is the largest single
+improvement opportunity in the project.
+
+### Image-to-image — 500 query images
+
+**P@10 = 72.2 %**, against a random-ranking control of **3.9 %** over the same
+queries.
+
+The control is quoted *with* it and should never be dropped. Ground truth here is
+derived (shared non-head COCO category) rather than authored, so without a
+control the reader has no scale to judge 72 % against.
+
+---
+
+## 9. The candidate-pool ceiling
+
+Stage 1 retrieves 50 candidates. Stage 2 can only *reorder* them. Therefore
+**Recall@50 bounds what any reranker could ever achieve** — an image outside the
+pool cannot be promoted into the top 10 by anything.
+
+For a long time "Recall@50 = 89.0 % is the ceiling" was quoted as if it were a
+property of the model. It is not. It is a property of the **pool size**, which is
+a configuration value. Measured across the range:
+
+![Recall@K ceiling curve](metrics/recall-ceiling-curve.png)
+
+| K | Recall |
+|---|---|
+| 1 | 30.6 % |
+| 5 | 55.2 % |
+| 10 | 66.2 % |
+| 20 | 77.4 % |
+| **50** *(pool today)* | **89.4 %** |
+| 100 | 96.0 % |
+| **200** | **98.7 %** |
+| 500 | 99.7 % |
+| 1000 | 99.8 % |
+
+Median rank of the correct image: **4**.
+
+![Recall gained per widening](metrics/recall-ceiling-gains.png)
+
+| Widening | Recall gained |
+|---|---|
+| 50 → 100 | **+6.6 pp** |
+| 100 → 200 | +2.7 pp |
+| 200 → 500 | +0.9 pp |
+| 500 → 1000 | +0.2 pp |
+
+**What this means.** At a 200-candidate pool, 98.7 % of correct answers are
+*inside* the candidate set while Recall@1 is 30.6 % — roughly **68 points of
+headroom** for a reranker, against 58.6 at the current pool. Past 200 the curve
+is flat and widening only costs latency.
+
+### Why this measurement is unusually trustworthy
+
+It was taken **twice, independently**:
+
+| | Local | Colab |
+|---|---|---|
+| Hardware | CPU | Tesla T4 |
+| Search | ChromaDB HNSW (approximate) | brute-force 5000×5000 matmul (exact) |
+| Recall@50 | 89.0 % | 89.4 % |
+| Recall@100 | 95.6 % | 96.0 % |
+
+Two different algorithms on two different machines agree to within **0.4 pp**,
+with exact search uniformly and slightly *higher* — precisely the direction and
+magnitude an approximate index should lose by. That agreement is stronger
+evidence than either number alone.
+
+The Colab run was then repeated a third time, from a different session on a
+different VM, and produced **bit-for-bit identical output**: all 5 000 per-query
+ranks equal, and identical PNG bytes. The notebook is deterministic.
+
+Artifacts: [`metrics/runs/caption-exact-ceiling.json`](metrics/runs/caption-exact-ceiling.json)
+(includes all 5 000 per-query ranks and full environment provenance),
+[`metrics/runs/caption-pool100.json`](metrics/runs/caption-pool100.json),
+[`../notebooks/04_colab_recall_ceiling.ipynb`](../notebooks/04_colab_recall_ceiling.ipynb).
+
+---
+
+## 10. Speed
+
+Measured live from `/api/metrics`, not estimated:
+
+| Stage | p50 |
+|---|---|
+| Stage 1 retrieval | 92.2 ms |
+| Stage 2 re-scoring | 0.3 ms |
+| Stage 3 heatmap (on demand, one image) | ~300 ms |
+
+**Containerisation costs nothing measurable.** 40 paired samples, each query sent
+to both host and container back to back with the order shuffled: paired delta
+**−2.8 ms, 95 % CI [−14.2, +8.6]** — an interval spanning zero. Raw p50s were
+71.1 ms host vs 78.5 ms container, but the run was not on an idle machine, so the
+*paired delta* is the result and the p50s are context.
+[`metrics/container-vs-host-latency.md`](metrics/container-vs-host-latency.md).
+
+**Rate limiting is real and was proven by breaking it.** A deliberate 30-request
+burst produced **21 × 200 and 9 × 429**. A benchmark that merely paces itself
+under the limit can never demonstrate that the limiter works.
+
+---
+
+## 11. The API
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/health` | GET | liveness |
+| `/api/search/text` | POST | text query |
+| `/api/search/image` | POST | uploaded image query (multipart) |
+| `/api/search/image_url` | POST | image-URL query |
+| `/api/similar/{image_id}` | GET | more like this |
+| `/api/images/{image_id}/heatmap` | GET | Grad-CAM overlay for one image + query |
+| `/api/stats` | GET | what is actually loaded |
+| `/api/metrics` | GET | latency percentiles + sample counts |
+
+`top_k` is caller-controlled up to `MAX_TOP_K = 50`, and is clamped to
+`RETRIEVAL_TOP_K` — asking for more results than were retrieved is refused rather
+than silently under-filled.
+
+`/api/metrics` returns the **sample count** alongside every percentile, because a
+p95 computed over three samples is not a p95.
+
+In the container, FastAPI serves the API, the media files *and* the built React
+bundle from a single origin — one process, one port, **no CORS surface**.
+
+---
+
+## 12. Testing
+
+| Suite | Count | Notes |
+|---|---|---|
+| pytest (fast) | 174 | no model downloads |
+| pytest (slow) | 15 | model-backed, excluded from CI |
+| vitest | 42 | frontend |
+
+Plus `ruff check` and `ruff format --check` across the repo (`reports/` is
+excluded from formatting, because a repo-wide formatter reformats Python fenced
+inside Markdown and would silently edit submitted documents).
+
+`scripts/smoke_deploy.py <url>` is the gate for claiming a deployment works. It
+runs over real HTTP from outside and checks index size, that the SPA does not
+shadow `/api`, that every image URL resolves to real bytes, that `top_k` is
+honoured and its ceiling refused, that the rate limiter refuses a flood, and that
+two different queries produce two byte-different heatmaps.
+
+---
+
+## 13. What this system does not do
+
+Stated plainly, because a reviewer will find these anyway and it is better to
+have named them first.
+
+| Limitation | Detail |
+|---|---|
+| **No training or fine-tuning** | CLIP is used zero-shot. There is no training loop anywhere in the repository. |
+| **5 000 images** | COCO val2017. The 118 k train split is indexable but breaks the bake-the-index-into-the-container deployment plan. |
+| **Stage 2 is inert** | It reorders essentially nothing at this scale. See [§5](#5-stage-2--re-scoring-and-why-it-is-not-a-reranker). |
+| **Two-term queries are weak** | P@10 15.1 %. A real limitation, measured rather than hidden. |
+| **`data/` is not in the repository** | 94 MB. A fresh clone starts cleanly and every search returns nothing. `RUN_ME.bat` detects this and refuses to start with instructions, so it fails honestly — but a reviewer cloning the repo cannot see it work without obtaining the index separately. **This is the biggest remaining gap.** |
+| **No live deployment** | The Hugging Face Space does not exist. The Dockerfile, the checklist and the smoke test are all written and the container has been built and verified locally. |
+| **No CI** | Moving the submission to GitLab disabled the GitHub Actions workflow. Local runs are currently the only gate. |
+| **`data/images` is empty by design** | It held a byte-identical duplicate of the thumbnails. The API degrades both URLs to whichever file exists. Not damage. |
+
+---
+
+## 14. Anticipated questions
+
+**Q1. Recall@1 is only 30 %. Isn't that bad?**
+
+It is almost exactly the published zero-shot CLIP ViT-B/32 result for COCO 5k
+text-to-image retrieval, and matching it is the *point*. A pipeline with a subtle
+bug — wrong normalisation, mismatched preprocessing, a drifted checkpoint — lands
+far below its baseline, not a point away from it. Landing on the baseline is the
+evidence that indexing and querying are correct.
+
+Also, R@1 understates the experience: R@10 is 65.9 % and the median rank of the
+correct image is **4**. A user looking at a grid of results is served by R@10,
+not R@1.
+
+**Q2. You call it "multi-stage". Does stage 2 actually do anything?**
+
+No, and that is a measured finding rather than an admission. It reordered the top
+10 for 1 of 5 000 caption queries and 0 of 318 phrase queries, and moved no
+metric. It re-scores ANN output with exact cosine in the *same* embedding space,
+so the only thing it can fix is a near-tie the index got wrong — and at 5 000
+vectors HNSW is nearly exact. It is kept because it costs 0.3 ms, because it
+becomes load-bearing as the index grows, and because it is the seam a real
+reranker plugs into. It is described as a **correctness pass**, never as a
+reranker.
+
+**Q3. Then why is there a ViT-L/14 reranker in the config?**
+
+The code path exists and is tested; the model is deliberately **not loaded**.
+Loading a 600 MB model whose 768-D embedding space has nothing to compare against
+is just occupied RAM. It activates automatically when a ChromaDB collection named
+`images_vitl14` exists. The notebook that builds it is written
+([`../notebooks/03_colab_index_vitl14.ipynb`](../notebooks/03_colab_index_vitl14.ipynb))
+and has not been run.
+
+Its acceptance rule was **pre-registered in commit `ab4c677`, before any number
+existed**: adopt only if the paired confidence interval on phrase-set P@10 lies
+entirely above zero and no secondary interval lies entirely below. Any other
+outcome is a negative result, written up as such. No iterating until a number
+moves.
+
+**Q4. How do I know the heatmap isn't just a pretty picture?**
+
+Because that is exactly what it was once, and it survived for months. The
+permanent guard requests a heatmap for the same image under two different queries
+and asserts the bytes differ; a query-independent implementation fails it
+immediately, over real HTTP. See [§6](#6-stage-3--explainability).
+
+**Q5. Why Grad-CAM at 75 % depth and not the final layer?**
+
+Because at the final block the map is *empty*, and provably so. CLIP keeps only
+the CLS token at the end, so patch tokens in the last block feed nothing
+downstream — their gradient is exactly zero. Early blocks are noise. 75 % depth
+reaches CLS through later layers while patch tokens still carry gradient.
+
+**Q6. Why do two-word queries perform so badly?**
+
+CLIP's text encoder behaves substantially like a bag of words. It represents
+"dog" well and "couch" well, but not reliably "dog *and* couch" as a joint
+constraint. This is a known property of contrastive image-text models. The
+project measures it (15.1 % P@10 over 240 such queries) rather than avoiding it,
+and it is the single largest improvement opportunity.
+
+**Q7. Why don't you report recall on the phrase benchmark?**
+
+Because it would be meaningless. Relevance there is set-valued and the median
+category covers 127 of 5 000 images, capping Recall@10 at 7.9 % for a perfect
+ranker. Reporting 5 % recall would read as failure while measuring only the size
+of the relevant set. Precision@K and hit@1 are the appropriate metrics, reported
+per stratum.
+
+**Q8. Why 50 candidates? Is that a guess?**
+
+It was, and now it isn't. Recall@50 = 89.4 %; Recall@200 = 98.7 %. Widening
+50 → 100 recovers 6.6 points of ceiling for a few milliseconds; past 200 the curve
+is flat. See [§9](#9-the-candidate-pool-ceiling). The number 50 is currently a
+defensible default, and the measurement to change it now exists.
+
+**Q9. Does the API tell the truth about itself?**
+
+Now, yes — and this was a real bug. `/api/stats` used to echo the *configured*
+`CLIP_RERANK_MODEL` and answer `"ViT-L/14"` on a process running with no reranker
+at all: the deployed API asserting exactly the capability this project's own
+report disavows. It now returns the **loaded** model or `null`, with
+`rerank_mode` alongside, read from `CrossEncoderReranker.mode`.
+
+**A config value is a plan; a loaded model is a fact.** The API reports facts.
+
+**Q10. Can uploaded images pollute the benchmark?**
+
+No, and this was also once a real bug. An earlier version added every uploaded
+image to ChromaDB, meaning any search could silently grow the corpus and
+invalidate every accuracy number measured from it. **Uploads are queries, never
+corpus.**
+
+**Q11. Is the evaluation measuring the actual product, or a copy of it?**
+
+The evaluator queries ChromaDB directly for speed, so this is a genuine risk. It
+is closed by a parity check: 50 queries are also driven through the real
+`SearchEngine` and the top 10 must match. They match 50/50.
+
+**Q12. Is any of this reproducible?**
+
+The ceiling measurement was run three times — once on CPU with an approximate
+index, twice on Colab GPUs with exact search — and the two Colab runs, on
+different VMs in different sessions, produced **bit-for-bit identical** output:
+5 000 identical per-query ranks and identical figure bytes. Every run JSON records
+the seed, the query count, the index size, a SHA-256 of the sorted index ids, the
+model, the device, and the library versions.
+
+**Q13. What would you do next, and why that?**
+
+In order:
+
+1. **Widen the candidate pool to 100–200.** Measured, cheap, +6.6 pp of ceiling.
+2. **Attack two-term queries.** The largest real weakness, 71 points below
+   single-noun performance.
+3. **Build the ViT-L/14 collection** and apply the pre-registered rule — accepting
+   a negative result if that is what it is.
+
+Note that (1) makes (3) more valuable, by giving any reranker more room to work.
+
+---
+
+## 15. Reproducing every number
+
+All commands from the repository root, with the virtual environment active.
+
+```bash
+# Caption benchmark, 5 000 queries (~3.5 min, CPU)
+python scripts/evaluate_retrieval.py --n 0 --seed 42
+
+# Widen the candidate pool; recall@K now follows --pool
+python scripts/evaluate_retrieval.py --n 0 --pool 200
+
+# Phrase benchmark, per stratum
+python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json
+
+# Parity: evaluator vs the real SearchEngine
+python scripts/evaluate_retrieval.py --parity 50
+
+# Image-to-image, with its random control
+python scripts/evaluate_image_search.py
+
+# Container vs host latency, paired and shuffled
+python scripts/measure_container_latency.py
+
+# Deployment gate, over real HTTP
+python scripts/smoke_deploy.py http://localhost:8000
+
+# Tests
+pytest -m "not slow"        # 174
+pytest -m slow              # 15, downloads models
+cd frontend && npm test     # 42
+ruff check . && ruff format --check .
+```
+
+The exact ceiling curve is
+[`../notebooks/04_colab_recall_ceiling.ipynb`](../notebooks/04_colab_recall_ceiling.ipynb)
+— upload to Colab, select a T4 runtime, Run all. It downloads its own COCO data
+and needs nothing from the laptop. About four minutes.
+
+Every measurement in `reports/metrics/` records the command that produced it, the
+seed, the index id-hash and the wall-clock time.
+
+---
+
+## 16. File map
+
+```
+backend/
+  app.py                     FastAPI app, all endpoints, rate limiting, SPA mount
+  search_engine.py           the three stages; latency metrics; heatmap cache
+  config.py                  pydantic-settings, reads .env
+  ratelimit.py               per-IP token bucket
+  pipeline.py                local indexer
+  models/
+    clip_encoder.py          CLIP wrapper; attention capture; Grad-CAM
+    cross_encoder.py         stage 2; picks exact-cosine or vit-l14 at startup
+    attention_viz.py         patch scores → coloured overlay
+
+frontend/src/
+  App.jsx                    main app
+  components/                SearchBar, ResultsGrid, ImageCard,
+                             HeatmapModal, PipelineStats, SkeletonGrid
+  services/api.js            Axios client
+  lib/search.js              query helpers (unit-tested)
+
+scripts/
+  evaluate_retrieval.py      caption + phrase benchmarks, parity mode
+  evaluate_image_search.py   image-to-image with random control
+  build_query_set.py         builds the 318-query phrase set
+  compare_runs.py            paired comparison between two run JSONs
+  smoke_deploy.py            deployment gate over real HTTP
+  measure_container_latency.py
+  index_images.py            local indexing entry point
+  import_vitl14.py           imports the ViT-L/14 .npz into ChromaDB
+  run_me.ps1                 launcher behind RUN_ME.bat
+
+notebooks/
+  01_colab_index_coco.ipynb      builds the shipped ViT-B/32 index
+  02_evaluate_pipeline.ipynb     early evaluation (superseded by scripts/)
+  03_colab_index_vitl14.ipynb    builds the 768-D space — written, never run
+  04_colab_recall_ceiling.ipynb  exact recall@K ceiling curve
+
+reports/
+  TECHNICAL_REFERENCE.md         this document
+  SUPERVISOR_REPORT_STAGE1.md    staged submission
+  SUPERVISOR_REPORT_STAGE2.md    staged submission
+  metrics/PART1_PROTOCOL.md      pre-registered protocol
+  metrics/*.md                   one file per measurement
+  metrics/runs/*.json|.log       raw per-query results + console logs
+  stage1_foundation/             historical stage-1 records (marked as such)
+
+tests/                       174 fast + 15 slow pytest
+eval/phrase_queries_v1.json  the 318-query phrase benchmark
+data/                        NOT in the repository — see §13
+```

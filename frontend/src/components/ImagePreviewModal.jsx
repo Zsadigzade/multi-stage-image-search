@@ -1,13 +1,27 @@
 import { useEffect, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { X, Loader2, ToggleLeft, ToggleRight, AlertCircle } from 'lucide-react'
+import { X, Loader2, ToggleLeft, ToggleRight, AlertCircle, Images, ExternalLink } from 'lucide-react'
 import { getHeatmap } from '../services/api'
 import { useState } from 'react'
 import clsx from 'clsx'
 
-export default function HeatmapModal({ target, stats, onClose }) {
+// One labelled row in the details panel. Values are selectable, because the
+// first thing anyone does with an image id is paste it somewhere else.
+function DetailRow({ label, children, mono = false }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-1.5">
+      <dt className="text-[11px] uppercase tracking-wide text-gray-600 flex-shrink-0">{label}</dt>
+      <dd className={clsx('text-xs text-gray-300 text-right break-all', mono && 'font-mono')}>
+        {children}
+      </dd>
+    </div>
+  )
+}
+
+export default function ImagePreviewModal({ target, stats, onSimilarSearch, onClose }) {
   const method = stats?.heatmap
   const [showHeatmap, setShowHeatmap] = useState(true)
+  const [naturalSize, setNaturalSize] = useState(null)
 
   // Load the heatmap when the popup opens, but only for a text search.
   const canFetchHeatmap = Boolean(target.query)
@@ -47,15 +61,24 @@ export default function HeatmapModal({ target, stats, onClose }) {
     ? heatmapSrc
     : target.fullUrl || target.thumbnailUrl
 
+  const hasScores =
+    typeof target.retrievalScore === 'number' && typeof target.rerankScore === 'number'
+  const retrieval = hasScores ? target.retrievalScore.toFixed(4) : null
+  const rerank = hasScores ? target.rerankScore.toFixed(4) : null
+  // Compared as the strings that are actually displayed, so the note can never
+  // contradict the two numbers next to it because of float noise.
+  const stage2Unchanged = hasScores && retrieval === rerank
+
   return (
     /* Backdrop */
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
       onClick={onClose}
     >
-      {/* Panel */}
+      {/* Panel. Only thumbnails are shipped (data/images is empty by design), so
+          the picture is at most 256 px and a wider panel is mostly empty space. */}
       <div
-        className="card max-w-3xl w-full max-h-[90vh] flex flex-col animate-slide-up"
+        className="card max-w-4xl w-full max-h-[90vh] flex flex-col animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -96,6 +119,10 @@ export default function HeatmapModal({ target, stats, onClose }) {
           </div>
         </div>
 
+        {/* Body: the picture, and the details beside it. Stacks on narrow
+            screens so the panel stays usable on a phone. */}
+        <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
+
         {/* Image area */}
         <div className="relative flex-1 overflow-hidden flex items-center justify-center bg-gray-950 min-h-0">
           {/* Loading overlay */}
@@ -123,11 +150,91 @@ export default function HeatmapModal({ target, stats, onClose }) {
           <img
             src={displaySrc}
             alt={target.filename}
+            onLoad={(e) =>
+              setNaturalSize({
+                w: e.currentTarget.naturalWidth,
+                h: e.currentTarget.naturalHeight,
+              })
+            }
             className={clsx(
               'max-w-full max-h-[70vh] object-contain transition-opacity duration-300',
               isLoading && canFetchHeatmap ? 'opacity-30' : 'opacity-100'
             )}
           />
+        </div>
+
+        {/* Details */}
+        <aside
+          className="md:w-72 flex-shrink-0 border-t md:border-t-0 md:border-l border-gray-800
+                     px-4 py-3 md:overflow-y-auto"
+          data-testid="preview-details"
+        >
+          <dl className="divide-y divide-gray-800/70">
+            {typeof target.rank === 'number' && typeof target.total === 'number' && (
+              <DetailRow label="Rank">
+                <span className="text-gray-100 font-medium">
+                  #{target.rank} of {target.total}
+                </span>
+              </DetailRow>
+            )}
+
+            <DetailRow label="Image ID" mono>{target.imageId}</DetailRow>
+            <DetailRow label="File" mono>{target.filename}</DetailRow>
+
+            {naturalSize && (
+              <DetailRow label="Displayed">
+                {naturalSize.w} × {naturalSize.h}
+              </DetailRow>
+            )}
+
+            {target.query && <DetailRow label="Query">&quot;{target.query}&quot;</DetailRow>}
+
+            {hasScores && (
+              <>
+                <DetailRow label="Stage 1 · retrieval" mono>{retrieval}</DetailRow>
+                <DetailRow label="Stage 2 · re-score" mono>{rerank}</DetailRow>
+              </>
+            )}
+          </dl>
+
+          {/* Stage 2 re-scores in the same embedding space stage 1 already
+              ranked, so on this corpus it almost never changes anything. Saying
+              so where the two identical numbers appear is more honest than
+              printing them twice and letting the reader assume work happened. */}
+          {stage2Unchanged && (
+            <p
+              className="mt-3 text-[11px] leading-relaxed text-gray-500 bg-gray-900/60
+                         border border-gray-800 rounded-lg px-2.5 py-2"
+              data-testid="stage2-unchanged"
+            >
+              Stage 2 left this score unchanged. It re-scores stage 1&apos;s candidates with
+              exact cosine in the same embedding space, so it only reorders near-ties the
+              index got wrong.
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-col gap-2">
+            {onSimilarSearch && (
+              <button
+                onClick={() => onSimilarSearch(target.imageId)}
+                className="btn btn-primary w-full flex items-center justify-center gap-1.5 text-xs"
+              >
+                <Images size={13} />
+                Find similar
+              </button>
+            )}
+            <a
+              href={target.fullUrl || target.thumbnailUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn w-full flex items-center justify-center gap-1.5 text-xs"
+            >
+              <ExternalLink size={13} />
+              Open original
+            </a>
+          </div>
+        </aside>
+
         </div>
 
         {/* Footer explanation.

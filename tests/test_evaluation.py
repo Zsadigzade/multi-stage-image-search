@@ -97,6 +97,33 @@ def test_single_truth_scores_a_miss_as_zero(evaluate):
     assert scores["recall@50"] == 0.0
 
 
+def test_recall_ks_at_the_default_pool_is_the_published_set(evaluate):
+    """Every number already in reports/metrics/ was measured at these four Ks."""
+    assert evaluate.recall_ks(50) == [1, 5, 10, 50]
+
+
+def test_recall_ks_includes_the_pool_as_its_last_k(evaluate):
+    """--pool 200 makes recall@200 the ceiling, so recall@200 must be computed.
+
+    50 is kept so a wider sweep stays comparable to the published baseline.
+    """
+    assert evaluate.recall_ks(200) == [1, 5, 10, 50, 200]
+
+
+def test_recall_ks_never_reports_a_k_above_the_pool(evaluate):
+    """recall@50 over a 5-candidate ranking is recall@5 wearing a bigger number."""
+    assert evaluate.recall_ks(5) == [1, 5]
+    assert evaluate.recall_ks(1) == [1]
+
+
+def test_single_truth_reports_the_ceiling_k_the_run_claims(evaluate):
+    """The bug: --pool 200 printed 'recall@200 is the pool ceiling' and never computed it."""
+    ranked = [f"img{i}" for i in range(200)]
+    scores = evaluate.score_single_truth(ranked, {"img150"}, ks=evaluate.recall_ks(200))
+    assert scores["recall@200"] == 1.0
+    assert scores["recall@50"] == 0.0
+
+
 def test_set_truth_is_precision_not_recall(evaluate):
     """Two of the top ten are relevant out of 40 relevant images: P@10 is 0.2."""
     ranked = ["r1", "x", "r2"] + [f"x{i}" for i in range(7)]

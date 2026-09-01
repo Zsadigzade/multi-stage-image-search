@@ -5,8 +5,6 @@ import { getHeatmap } from '../services/api'
 import { useState } from 'react'
 import clsx from 'clsx'
 
-// One labelled row in the details panel. Values are selectable, because the
-// first thing anyone does with an image id is paste it somewhere else.
 function DetailRow({ label, children, mono = false }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
@@ -37,7 +35,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
     staleTime: 1000 * 60 * 10,
   })
 
-  // Escape closes the popup.
   const handleKeyDown = useCallback(
     (e) => { if (e.key === 'Escape') onClose() },
     [onClose]
@@ -47,7 +44,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [handleKeyDown])
 
-  // Stop the page behind from scrolling.
   useEffect(() => {
     document.body.style.overflow = 'hidden'
     return () => { document.body.style.overflow = '' }
@@ -57,8 +53,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
     ? `data:image/jpeg;base64,${heatmapData.heatmap_base64}`
     : null
 
-  // Whether the map pointed at anything. Undefined on an older response, which is
-  // treated as "no claim either way" rather than as a failure.
   const localised = heatmapData?.localised
   const localisation = method?.localisation
 
@@ -70,23 +64,17 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
     typeof target.retrievalScore === 'number' && typeof target.rerankScore === 'number'
   const retrieval = hasScores ? target.retrievalScore.toFixed(4) : null
   const rerank = hasScores ? target.rerankScore.toFixed(4) : null
-  // Compared as the strings that are actually displayed, so the note can never
-  // contradict the two numbers next to it because of float noise.
   const stage2Unchanged = hasScores && retrieval === rerank
 
   return (
-    /* Backdrop */
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
       onClick={onClose}
     >
-      {/* Panel. Only thumbnails are shipped (data/images is empty by design), so
-          the picture is at most 256 px and a wider panel is mostly empty space. */}
       <div
         className="card max-w-4xl w-full max-h-[90vh] flex flex-col animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800">
           <div className="flex flex-col min-w-0">
             <span className="text-sm font-medium text-gray-200 truncate">
@@ -124,13 +112,9 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
           </div>
         </div>
 
-        {/* Body: the picture, and the details beside it. Stacks on narrow
-            screens so the panel stays usable on a phone. */}
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
 
-        {/* Image area */}
         <div className="relative flex-1 overflow-hidden flex items-center justify-center bg-gray-950 min-h-0">
-          {/* Loading overlay */}
           {isLoading && canFetchHeatmap && (
             <div className="absolute inset-0 flex items-center justify-center bg-gray-950/70 z-10">
               <Loader2 size={32} className="text-primary-400 animate-spin" />

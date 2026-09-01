@@ -1,18 +1,4 @@
 #!/usr/bin/env python
-"""Checks that a running deployment really works, over HTTP, from outside.
-
-    python scripts/smoke_deploy.py http://localhost:8000
-    python scripts/smoke_deploy.py https://<user>-<space>.hf.space
-
-"The container started" and "the search works" are two different things. The
-heatmap code here returned a nice looking picture for months while quietly using
-a fallback that ignored the query. So these checks look at things a broken build
-cannot fake: the index holds the right number of images, a query returns the
-image a person would expect, and two different queries on the same image give two
-different heatmaps.
-
-Exit code 0 means everything passed. Anything else means do not say it works.
-"""
 
 from __future__ import annotations
 
@@ -28,10 +14,6 @@ import urllib.request
 
 EXPECTED_INDEX_SIZE = 5000
 
-# Queries chosen to be unambiguous in COCO val2017. The assertion is not "the
-# right image comes first". CLIP only gets R@1 of 30%, so demanding that would make
-# the smoke test flap. It is that the top result's caption-level subject is
-# plausible, which we approximate by requiring a healthy similarity score.
 PROBE_QUERIES = [
     "a red double decker bus",
     "a man riding a skateboard",
@@ -41,9 +23,6 @@ PROBE_QUERIES = [
 MIN_TOP_SCORE = 0.20
 MAX_SEARCH_MS = 5000
 
-# Result counts to probe. Exercises the caller-chosen top_k end to end, and the
-# ceiling: the API rejects anything above 50 because stage 1 only retrieves that
-# many candidates.
 PROBE_TOP_K = [10, 24, 50]
 MAX_TOP_K = 50
 
@@ -71,13 +50,7 @@ def _json(base: str, path: str, method: str = "GET", body: dict | None = None):
     return json.loads(raw)
 
 
-# ---------------------------------------------------------------------------
-# Checks
-# ---------------------------------------------------------------------------
-
-
 def check_reachable(base: str, wait_seconds: int) -> None:
-    """Poll health until the engine finishes loading, or give up loudly."""
     deadline = time.time() + wait_seconds
     last = ""
     while time.time() < deadline:
@@ -105,7 +78,6 @@ def check_index_size(base: str) -> None:
 
 
 def check_spa(base: str) -> None:
-    """The SPA must be served, and must not have swallowed the API routes."""
     status, headers, raw = _request(base + "/")
     if status != 200:
         raise SmokeFailure(f"GET / returned {status}; the frontend build is not being served")
@@ -116,8 +88,6 @@ def check_spa(base: str) -> None:
     if '<div id="root"' not in text and "<div id=root" not in text:
         raise SmokeFailure("GET / returned HTML without the React root element")
 
-    # If the "/" mount were registered before the API routes it would answer
-    # everything, and /api/health would be a 200 full of index.html.
     _, headers, _ = _request(base + "/api/health")
     if "text/html" in headers.get("content-type", ""):
         raise SmokeFailure("/api/health returned HTML, so the frontend is covering the API")
@@ -125,7 +95,6 @@ def check_spa(base: str) -> None:
 
 
 def check_text_search(base: str) -> list[dict]:
-    """Run the probe queries and keep the results for the heatmap checks."""
     kept: list[dict] = []
     for query, requested in zip(PROBE_QUERIES, PROBE_TOP_K, strict=True):
         body = _json(base, "/api/search/text", "POST", {"query": query, "top_k": requested})
@@ -160,7 +129,6 @@ def check_text_search(base: str) -> list[dict]:
 
 
 def check_top_k_default_and_ceiling(base: str) -> None:
-    """Omitting top_k must still return results; exceeding the cap must not."""
     body = _json(base, "/api/search/text", "POST", {"query": "a dog"})
     default_count = len(body.get("results", []))
     if default_count < 1:
@@ -180,15 +148,6 @@ def check_top_k_default_and_ceiling(base: str) -> None:
 
 
 def check_similar(base: str, results: list[dict]) -> None:
-    """
-    /api/similar/{id} answers from the stored embedding, so it must return a
-    full page of *other* images.
-
-    The count assertion is the one that matters. The query image is always its
-    own nearest neighbour at cosine 1.0 and has to be dropped; dropping it after
-    truncation instead of before returns 4 results for a request of 5, and
-    nothing else in the response would say so.
-    """
     image_id = results[0]["top"]["image_id"]
     want = 5
 
@@ -223,7 +182,6 @@ def check_similar(base: str, results: list[dict]) -> None:
 
 
 def check_media(base: str, results: list[dict]) -> None:
-    """Every URL the API hands the browser must resolve to real bytes."""
     for entry in results:
         for field in ("thumbnail_url", "full_url"):
             url = entry["top"][field]
@@ -240,13 +198,6 @@ def check_media(base: str, results: list[dict]) -> None:
 
 
 def check_heatmaps_are_query_conditional(base: str, results: list[dict]) -> None:
-    """
-    The load-bearing check.
-
-    A heatmap that ignores its query still renders a pretty overlay, which is
-    exactly how the original bug survived review. Byte-comparing the map for two
-    unrelated queries on the *same* image is what catches it.
-    """
     entry = results[0]
     image_id = entry["top"]["image_id"]
     query_a = entry["query"]
@@ -277,12 +228,6 @@ def check_heatmaps_are_query_conditional(base: str, results: list[dict]) -> None
 
 
 def check_rate_limit(base: str) -> None:
-    """
-    The public deployment must refuse a heatmap flood rather than queue it.
-
-    Skipped rather than failed when the limiter is off, because a local run may
-    legitimately disable it.
-    """
     image_id = None
     body = _json(base, "/api/search/text", "POST", {"query": "a dog", "top_k": 1})
     if body["results"]:
@@ -305,11 +250,10 @@ def check_rate_limit(base: str) -> None:
         print("  NOTE: no 429 after 25 heatmap calls, so the limiter is off or very high")
 
 
-# ---------------------------------------------------------------------------
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Check that a running deployment really works, over HTTP, from outside."
+    )
     parser.add_argument("base_url", help="e.g. http://localhost:8000")
     parser.add_argument(
         "--wait",

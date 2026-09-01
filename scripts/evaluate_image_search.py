@@ -1,21 +1,3 @@
-"""Measures image to image search on the local index.
-
-Nobody wrote a ground truth for "images like this one", so this test is weaker
-than the text one and it says so. How it works:
-
-- Query with an image's own stored embedding, then remove that image from its own
-  results, otherwise it is always first and P@10 looks better than it is.
-- A result counts as relevant if it shares a COCO category with the query image,
-  ignoring the very common ones like person, chair and car. Over half the corpus
-  contains a person, so sharing that says nothing.
-- Also compute P@10 for random ranking over the same query images. Without that
-  control the number cannot be read: a P@10 of 0.4 might be good, or it might be
-  what you get by chance on this corpus.
-
-    python scripts/evaluate_image_search.py
-    python scripts/evaluate_image_search.py --n 500 --seed 7
-"""
-
 import argparse
 import hashlib
 import os
@@ -36,7 +18,6 @@ K = 10
 
 
 def non_head_categories_by_image(indexed: set[str]) -> dict[str, set[str]]:
-    """image id -> its categories, with the head categories removed."""
     per_category = images_by_category(load_instances(), indexed)
     heads = {n for n, ids in per_category.items() if len(ids) > HEAD_THRESHOLD}
     by_image: dict[str, set[str]] = {i: set() for i in indexed}
@@ -54,7 +35,9 @@ def precision(ranked: list[str], query_cats: set[str], by_image: dict) -> float:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Measure image-to-image search on the local index, against a random control."
+    )
     parser.add_argument("--n", type=int, default=500, help="query images")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
@@ -68,8 +51,6 @@ def main() -> int:
     by_image, heads = non_head_categories_by_image(set(indexed))
     print(f"head categories excluded from relevance: {', '.join(heads)}")
 
-    # An image with no non-head category has no definable ground truth here, so
-    # it cannot be a query. Reporting how many were dropped is part of the result.
     eligible = sorted(i for i in indexed if by_image[i])
     print(f"eligible query images: {len(eligible)}/{len(indexed)}")
 

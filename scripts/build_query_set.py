@@ -1,21 +1,3 @@
-"""Builds the short phrase benchmark out of the COCO object annotations.
-
-The other evaluator uses full captions, where each query has exactly one right
-answer. Real users type short phrases, and then many images are equally correct,
-so here an image counts as relevant when its annotations contain the category.
-
-The relevant sets are very uneven: person is in 2693 of the 5000 images and
-toaster is in 8. So the queries are split into groups that are never averaged
-together, and recall is not reported at all. See reports/metrics/PART1_PROTOCOL.md.
-
-It reads instances_val2017.json straight out of the zip, so nothing has to be
-extracted. The relevant sets are cut down to the ids that are really in ChromaDB,
-so a query can never be scored against an image we do not have.
-
-    python scripts/build_query_set.py
-    python scripts/build_query_set.py --out eval/phrase_queries_v2.json --seed 7
-"""
-
 import argparse
 import hashlib
 import io
@@ -36,15 +18,9 @@ ARCHIVE = os.path.join(REPO_ROOT, "data", "annotations_raw", "annotations_trainv
 MEMBER = "annotations/instances_val2017.json"
 DEFAULT_OUT = os.path.join(REPO_ROOT, "eval", "phrase_queries_v1.json")
 
-# Stratum boundaries, in indexed images. Below MIN_RELEVANT a category has too
-# few relevant images for P@10 to behave (a perfect ranker cannot fill the top
-# 10); above HEAD_THRESHOLD the query is so common that random ranking already
-# scores well, which is worth reporting separately rather than averaging in.
 MIN_RELEVANT = 10
 HEAD_THRESHOLD = 200
 
-# Co-occurrence band for pair queries. Small enough that P@10 is discriminative,
-# large enough that the top 10 can plausibly be filled.
 PAIR_MIN, PAIR_MAX = 5, 60
 N_PAIRS = 240
 
@@ -62,7 +38,6 @@ def load_instances() -> dict:
 
 
 def images_by_category(instances: dict, indexed: set[str]) -> dict[str, set[str]]:
-    """Category name -> set of indexed image ids carrying that category."""
     names = {c["id"]: c["name"] for c in instances["categories"]}
     per_category: dict[str, set[str]] = {name: set() for name in names.values()}
     for ann in instances["annotations"]:
@@ -103,9 +78,6 @@ def build_queries(per_category: dict[str, set[str]], seed: int) -> list[dict]:
             }
         )
 
-    # Pairs are drawn from every category, heads included: what bounds the
-    # difficulty of a pair query is how often the two co-occur, not how common
-    # either one is on its own.
     candidates = []
     for a, b in itertools.combinations(sorted(per_category), 2):
         shared = per_category[a] & per_category[b]
@@ -116,11 +88,6 @@ def build_queries(per_category: dict[str, set[str]], seed: int) -> list[dict]:
     for a, b, shared in sorted(chosen):
         queries.append(
             {
-                # Conjunction, not a relation: the ground truth records that both
-                # objects are present, never how they are arranged. Phrasing the
-                # query "a dog on a couch" would claim more than it can check.
-                # Stored without articles so the prompt templates in
-                # CLIPEncoder.encode_text can wrap it without doubling them.
                 "id": f"pair:{a}+{b}",
                 "text": f"{a} and {b}",
                 "stratum": "pair",
@@ -133,7 +100,9 @@ def build_queries(per_category: dict[str, set[str]], seed: int) -> list[dict]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Build the short phrase benchmark out of the COCO object annotations."
+    )
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()

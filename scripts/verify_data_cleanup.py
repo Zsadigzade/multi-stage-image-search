@@ -1,10 +1,4 @@
 #!/usr/bin/env python
-"""Checks that the old data/ folders contain nothing the live index and
-thumbnails do not already have, before anything gets moved or deleted.
-
-It opens sqlite read only, so it takes no write lock and cannot get in the way of
-a running server. None of these folders are in git, so deleting them is permanent.
-"""
 
 from __future__ import annotations
 
@@ -14,16 +8,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Which folder to check. Defaults to data/. Pass another one to run the same check
-# on it before deleting it:
-#
-#   python scripts/verify_data_cleanup.py <folder>
 DATA = os.path.join(ROOT, "data")
 CANDIDATE_DIR = sys.argv[1] if len(sys.argv) > 1 else DATA
 
 
 def ids_from_chroma(db_dir: str) -> tuple[set[str], list[str]]:
-    """Return the set of embedding ids and the collection names in a chroma dir."""
     path = os.path.join(db_dir, "chroma.sqlite3")
     if not os.path.exists(path):
         return set(), []

@@ -4,13 +4,6 @@ import userEvent from '@testing-library/user-event'
 
 import SearchBar from './SearchBar'
 
-// The search box used to fire a request 400 ms after each keystroke. Typing
-// "a dog on a couch" that way costs several searches nobody asked for, shows
-// results for prefixes the user was still in the middle of writing, and burns
-// through the rate limiter. A search now happens only when it is asked for.
-//
-// Real timers on purpose: userEvent drives its own delays, and pairing it with
-// vi.useFakeTimers() deadlocks the typing helper rather than failing a claim.
 const LONGER_THAN_ANY_DEBOUNCE = 700
 
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms))

@@ -3,8 +3,6 @@ from models.cross_encoder import CrossEncoderReranker
 
 
 class FakeEncoder:
-    """Returns a fixed unit vector so ranking is deterministic."""
-
     def __init__(self, vector):
         self.vector = np.asarray(vector, dtype=np.float32)
 
@@ -23,9 +21,9 @@ class FakeCollection:
 
 CANDIDATES = np.array(
     [
-        [1.0, 0.0, 0.0],  # a, points exactly the same way as the query
-        [0.0, 1.0, 0.0],  # b, at right angles to it
-        [0.7, 0.7, 0.0],  # c, half way between
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.7, 0.7, 0.0],
     ],
     dtype=np.float32,
 )
@@ -56,10 +54,9 @@ def test_rerank_by_image_uses_the_query_embedding():
 
 
 def test_vit_l14_mode_uses_the_rerank_space():
-    """With a rerank collection present, ordering must come from ViT-L/14 vectors."""
     rerank_vectors = {
         "a": [0.0, 1.0, 0.0],
-        "b": [1.0, 0.0, 0.0],  # best in the rerank space, worst in retrieval space
+        "b": [1.0, 0.0, 0.0],
         "c": [0.6, 0.6, 0.0],
     }
     reranker = CrossEncoderReranker(
@@ -73,14 +70,13 @@ def test_vit_l14_mode_uses_the_rerank_space():
 
 
 def test_falls_back_when_rerank_vectors_are_incomplete():
-    """A partially built rerank collection must not silently drop candidates."""
     reranker = CrossEncoderReranker(
         retrieval_encoder=FakeEncoder([1, 0, 0]),
         rerank_encoder=FakeEncoder([1, 0, 0]),
         rerank_collection=FakeCollection({"a": [0.0, 1.0, 0.0]}),
     )
     ranked = reranker.rerank_by_text("q", CANDIDATES, IDS, top_k=3)
-    assert [r["id"] for r in ranked] == ["a", "c", "b"]  # exact-cosine ordering
+    assert [r["id"] for r in ranked] == ["a", "c", "b"]
 
 
 def test_cosine_batch_normalises_unnormalised_input():

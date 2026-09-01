@@ -1,16 +1,3 @@
-"""Removes index entries that got in through image upload searches.
-
-An older version of POST /api/search/image added every uploaded image to the
-index, so the corpus grew whenever somebody searched and the Recall@K numbers
-stopped being comparable. COCO ids are 12 digits and upload ids are uuid hex, so
-anything that is not 12 digits is a leftover.
-
-Only the index entries are deleted, the files on disk are left alone.
-
-    python scripts/purge_stray_entries.py           # just report
-    python scripts/purge_stray_entries.py --apply   # really delete
-"""
-
 import argparse
 import os
 import sys
@@ -26,7 +13,9 @@ def is_coco_id(image_id: str) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Remove index entries that got in through image upload searches."
+    )
     parser.add_argument("--apply", action="store_true", help="perform the deletion")
     args = parser.parse_args()
 

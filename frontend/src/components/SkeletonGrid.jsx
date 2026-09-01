@@ -1,5 +1,3 @@
-// Grey placeholder cards shown while a search is running. Same grid and same
-// shape as the real results, so the page does not jump when they arrive.
 export default function SkeletonGrid({ count = 24 }) {
   return (
     <div

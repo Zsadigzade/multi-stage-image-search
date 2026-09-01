@@ -1,36 +1,3 @@
-"""Measures how accurate text search is on the local index. Two benchmarks.
-
-Caption mode is the default and follows notebooks/02_evaluate_pipeline.ipynb: take
-one COCO caption per indexed image, search with it, and see where that image ends
-up. There is exactly one right answer, so Recall@K and MRR make sense here. The
-point is to land near the published zero-shot CLIP ViT-B/32 COCO numbers, which is
-how I know the indexing and the querying are wired up correctly.
-
-Phrase mode (--queries) uses the short queries a real user types, scored against
-the relevant sets built by scripts/build_query_set.py. Recall is not reported
-there: the median relevant set is over 100 images out of 5000, so even a perfect
-ranker could only reach about 8% recall@10. P@10 and hit@1 are printed per group
-and the groups are never averaged together.
-
-Both modes also show what stage 2 changes, by scoring the same candidates again
-with exact cosine. That is a correctness check, not a stronger model.
-
-No GPU needed. Only the text encoder runs, the images are already indexed.
-
-    python scripts/evaluate_retrieval.py                     # 1000 captions
-    python scripts/evaluate_retrieval.py --n 0               # every indexed image
-    python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json
-    python scripts/evaluate_retrieval.py --template ensemble --save-scores run.json
-    python scripts/evaluate_retrieval.py --parity 50         # evaluator vs SearchEngine
-
---save-scores writes the per-query numbers so scripts/compare_runs.py can compare
-two runs properly. Comparing two averages is not enough, because the noise on
-caption R@1 at 5000 queries is already about 0.65 points.
-
-Caption mode needs data/annotations_raw/annotations/captions_val2017.json, from
-http://images.cocodataset.org/annotations/annotations_trainval2017.zip
-"""
-
 import argparse
 import hashlib
 import json
@@ -60,31 +27,17 @@ CAPTIONS_PATH = os.path.join(
     "annotations",
     "captions_val2017.json",
 )
-CANDIDATE_POOL = 50  # matches RETRIEVAL_TOP_K; also bounds MRR
-BASE_TOP_K_LIST = [1, 5, 10, 50]  # the Ks every published number in reports/ was read at
-TOP_K_LIST = BASE_TOP_K_LIST  # default pool is 50, so the last K is already the ceiling
+CANDIDATE_POOL = 50
+BASE_TOP_K_LIST = [1, 5, 10, 50]
+TOP_K_LIST = BASE_TOP_K_LIST
 PRECISION_K_LIST = [5, 10]
 
 
 def recall_ks(pool: int) -> list[int]:
-    """Which recall@K to report for a given candidate pool.
-
-    recall@pool is the ceiling on anything stage 2 can reach, so the run has to
-    actually compute it -- printing "recall@200 is the pool ceiling" while only
-    ever measuring recall@50 states a number that was never taken. 50 is kept
-    whenever it fits so a widened sweep stays comparable to the baseline, and no K
-    above the pool is reported, because recall@50 over 5 candidates is recall@5.
-    """
     return sorted({k for k in BASE_TOP_K_LIST if k <= pool} | {pool})
 
 
-# ----------------------------------------------------------------------
-# Loading
-# ----------------------------------------------------------------------
-
-
 def load_caption_pairs(indexed_ids: set[str], n: int, seed: int) -> list[dict]:
-    """One randomly chosen caption per indexed image."""
     with open(CAPTIONS_PATH, encoding="utf-8") as f:
         coco = json.load(f)
 
@@ -135,18 +88,7 @@ def load_phrase_queries(path: str, index_hash: str) -> list[dict]:
     ]
 
 
-# ----------------------------------------------------------------------
-# Encoding
-# ----------------------------------------------------------------------
-
-
 def encode_queries(model, device, texts, template, batch_size=256):
-    """Encode all the queries once, in batches.
-
-    In a templating mode each query becomes several sentences and the vectors are
-    averaged, exactly like CLIPEncoder.encode_text does, so a result measured here
-    describes what the real server would encode.
-    """
     variants_per_query = [prompt_variants(t, template) for t in texts]
     width = len(variants_per_query[0])
     flat = [v for variants in variants_per_query for v in variants]
@@ -166,13 +108,7 @@ def encode_queries(model, device, texts, template, batch_size=256):
     return embeddings / (np.linalg.norm(embeddings, axis=1, keepdims=True) + 1e-8)
 
 
-# ----------------------------------------------------------------------
-# Scoring
-# ----------------------------------------------------------------------
-
-
 def score_single_truth(ranked: list[str], relevant: set[str], ks: list[int] | None = None) -> dict:
-    """Caption mode: exactly one relevant image, so recall and MRR apply."""
     truth = next(iter(relevant))
     result = {f"recall@{k}": float(truth in ranked[:k]) for k in (ks or TOP_K_LIST)}
     result["mrr"] = 1.0 / (ranked.index(truth) + 1) if truth in ranked else 0.0
@@ -180,11 +116,6 @@ def score_single_truth(ranked: list[str], relevant: set[str], ks: list[int] | No
 
 
 def score_set_truth(ranked: list[str], relevant: set[str]) -> dict:
-    """Phrase mode: many images are relevant, so use precision and not recall.
-
-    With a median of 127 relevant images, recall@10 cannot go above 7.9% even for
-    a perfect ranker, so it would look like a failure. See PART1_PROTOCOL.md.
-    """
     result = {f"p@{k}": sum(1 for r in ranked[:k] if r in relevant) / k for k in PRECISION_K_LIST}
     result["hit@1"] = float(bool(ranked) and ranked[0] in relevant)
     return result
@@ -192,11 +123,6 @@ def score_set_truth(ranked: list[str], relevant: set[str]) -> dict:
 
 def summarise(rows: list[dict]) -> dict:
     return {key: statistics.mean(r[key] for r in rows) for key in rows[0]}
-
-
-# ----------------------------------------------------------------------
-# Reporting
-# ----------------------------------------------------------------------
 
 
 def print_table(keys, stage1: dict, stage2: dict, label="+ stage 2"):
@@ -221,24 +147,7 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
         print(line)
 
 
-# ----------------------------------------------------------------------
-# Parity check: this script is not the real search engine
-# ----------------------------------------------------------------------
-
-
 def run_parity(queries, embeddings, pool, n, template) -> int:
-    """
-    Drive N queries through the real SearchEngine and compare its top 10 with the
-    ranking this script computed for the same queries.
-
-    This script talks to ChromaDB directly and never constructs a SearchEngine, so
-    without this check its numbers describe the index and the encoder rather than
-    the served path. This project has already shipped a documented parameter that
-    the served path silently discarded; the gap gets closed, not noted.
-
-    Compared against the stage-2 ranking, because that is what SearchEngine
-    returns by default.
-    """
     import asyncio
 
     from search_engine import SearchEngine
@@ -276,11 +185,6 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
     return 0
 
 
-# ----------------------------------------------------------------------
-# Query helpers
-# ----------------------------------------------------------------------
-
-
 def query_pool(collection, embedding, pool):
     return collection.query(
         query_embeddings=[embedding.tolist()],
@@ -290,12 +194,6 @@ def query_pool(collection, embedding, pool):
 
 
 def load_rerank_space(client, device, texts, template):
-    """Open the ViT-L/14 collection and encode the queries in its 768-D space.
-
-    Stage 1 still searches in ViT-B/32, so the 50 candidates are the same ones. This
-    measures what the server would do: reorder those same 50 with a better model,
-    which can never beat recall@50.
-    """
     name = settings.RERANK_COLLECTION_NAME
     if name not in {c.name for c in client.list_collections()}:
         raise SystemExit(
@@ -323,14 +221,12 @@ def load_rerank_space(client, device, texts, template):
 
 
 def rescore_vitl14(rerank, ids, i):
-    """Reorder one candidate pool by ViT-L/14 similarity."""
     vectors = np.stack([rerank["by_id"][candidate] for candidate in ids])
     scores = vectors @ rerank["queries"][i]
     return [ids[j] for j in np.argsort(-scores)]
 
 
 def rescore(raw, embedding=None):
-    """Stage 2: exact cosine over the same candidates ChromaDB returned."""
     ids = raw["ids"][0]
     if embedding is None:
         return ids
@@ -340,11 +236,10 @@ def rescore(raw, embedding=None):
     return [ids[j] for j in np.argsort(-exact)]
 
 
-# ----------------------------------------------------------------------
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Measure text search accuracy on the local index: captions or phrases."
+    )
     parser.add_argument("--n", type=int, default=1000, help="queries to run; 0 = all")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--queries", help="phrase query set from build_query_set.py")

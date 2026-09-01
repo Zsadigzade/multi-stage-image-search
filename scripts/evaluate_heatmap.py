@@ -1,30 +1,3 @@
-"""Pointing game for the heatmap: does the map land on the queried object?
-
-The protocol this implements is `reports/metrics/HEATMAP_PROTOCOL.md`, which was
-committed before this file existed. Read it first -- the decision rule, the sample
-design and the null outcome are all fixed there and are not re-argued here.
-
-In one line: take the hottest patch of the saliency map, work out where that patch
-sits in the original image, and check whether it falls inside a COCO ground-truth
-box of the category that was queried. Score that against the chance of a random
-point landing in the same box.
-
-Three arms, differing in two independent ways:
-
-    arm 1  current      grad*act saliency, grid stretched over the whole image
-    arm 2  geometry     grad*act saliency, grid mapped through the centre crop
-    arm 3  grad-cam     channel-weighted Grad-CAM, mapped through the centre crop
-
-Arms 1 and 2 share their saliency, so the expensive part is computed once per item
-and cached. Only the coordinate mapping differs between them, which is what makes
-"how much of this was the geometry bug" answerable.
-
-Usage:
-    python scripts/evaluate_heatmap.py --build-sample
-    python scripts/evaluate_heatmap.py --arm 1
-    python scripts/evaluate_heatmap.py --compare
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -56,14 +29,7 @@ SEED = 42
 PER_STRATUM = 400
 GRID = 7
 
-# Box area as a fraction of image area. Fixed in the protocol; a pooled mean over
-# these would track object size rather than map quality.
 STRATA = {"small": (0.0, 0.05), "medium": (0.05, 0.20), "large": (0.20, 1.01)}
-
-
-# ---------------------------------------------------------------------------
-# Sample
-# ---------------------------------------------------------------------------
 
 
 def _load_annotations() -> tuple[dict, dict, dict]:
@@ -87,7 +53,6 @@ def _stratum_of(area_fraction: float) -> str | None:
 
 
 def build_sample() -> None:
-    """Draw the sample once and write it, so every arm scores the identical set."""
     sizes, names, boxes = _load_annotations()
     have_thumb = {os.path.splitext(f)[0] for f in os.listdir(THUMBS) if f.lower().endswith(".jpg")}
 
@@ -124,7 +89,6 @@ def build_sample() -> None:
         chosen = pool[:PER_STRATUM]
         if len(chosen) < PER_STRATUM:
             print(f"WARNING: {stratum} has only {len(chosen)} pairs, wanted {PER_STRATUM}")
-        # Half tunes the weak-map threshold, half is reported on and sees no parameter.
         for i, item in enumerate(chosen):
             item["split"] = "tuning" if i % 2 == 0 else "reporting"
         drawn.extend(chosen)
@@ -160,19 +124,7 @@ def load_sample() -> dict:
         return json.load(f)
 
 
-# ---------------------------------------------------------------------------
-# Saliency
-# ---------------------------------------------------------------------------
-
-
 def _grad_cam_proper(encoder, image: Image.Image, query: str) -> np.ndarray:
-    """Grad-CAM as published: weight each channel by its token-mean gradient.
-
-    What ships today is `(grad * act).sum(-1)`, which is gradient x activation --
-    a different method, and a noisier one, because every channel contributes in
-    proportion to its own activation rather than to how much the score depends on
-    that channel overall.
-    """
     import clip
 
     blocks = encoder.model.visual.transformer.resblocks
@@ -202,11 +154,10 @@ def _grad_cam_proper(encoder, image: Image.Image, query: str) -> np.ndarray:
         handle.remove()
         encoder.model.zero_grad(set_to_none=True)
 
-    tokens = captured["tokens"]  # (L, batch, D), L position 0 is CLS
+    tokens = captured["tokens"]
     activations = tokens[:, 0].detach()
     gradients = tokens.grad[:, 0].detach()
 
-    # One weight per channel, averaged over the patch tokens only.
     weights = gradients[1:].mean(dim=0)
     cam = (activations[1:] * weights).sum(dim=-1)
     return cam.float().cpu().numpy().astype(float)
@@ -221,7 +172,6 @@ def _saliency_for(encoder, item: dict, variant: str) -> np.ndarray:
 
 
 def compute_saliency(variant: str) -> None:
-    """Compute and cache one saliency array per item. The expensive step."""
     from models.clip_encoder import CLIPEncoder
 
     sample = load_sample()
@@ -245,24 +195,15 @@ def compute_saliency(variant: str) -> None:
     print(f"cached {len(todo)} maps for {variant}")
 
 
-# ---------------------------------------------------------------------------
-# Scoring
-# ---------------------------------------------------------------------------
-
-
 def _argmax_point(cam: np.ndarray, item: dict, mapping: str) -> tuple[float, float]:
-    """Where the hottest patch lands, in ORIGINAL image coordinates."""
     grid = cam.reshape(GRID, GRID)
     row, col = np.unravel_index(int(np.argmax(grid)), grid.shape)
 
-    # The map was computed from the thumbnail, so work in thumbnail pixels and
-    # then scale up. Thumbnails keep the aspect ratio, so one factor does both axes.
     with Image.open(os.path.join(THUMBS, f"{item['image_id']}.jpg")) as im:
         tw, th = im.size
     scale = item["width"] / tw
 
     if mapping == "stretch":
-        # What the current code does: the 7x7 grid resized to the whole image.
         x = (col + 0.5) / GRID * tw
         y = (row + 0.5) / GRID * th
     else:
@@ -275,11 +216,6 @@ def _in_any_box(x: float, y: float, boxes: list) -> bool:
 
 
 def _object_reachable(item: dict) -> bool:
-    """Is any part of the object inside the crop the model actually receives?
-
-    A miss on an object the model was never shown is a different failure from a
-    miss on one it saw and mislocated, so the two are counted separately.
-    """
     with Image.open(os.path.join(THUMBS, f"{item['image_id']}.jpg")) as im:
         tw, th = im.size
     from models.attention_viz import crop_box
@@ -364,17 +300,7 @@ def _report(results: list[dict], controls: dict) -> None:
             )
 
 
-# ---------------------------------------------------------------------------
-# Comparison
-# ---------------------------------------------------------------------------
-
-
 def _bootstrap_ci(diffs: list[int], resamples: int = 10000) -> tuple[float, float]:
-    """Bootstrap the mean of the PER-ITEM differences, as the protocol requires.
-
-    Paired, never mean against mean: at these sample sizes an unpaired comparison
-    cannot separate a real few-point effect from noise.
-    """
     rng = np.random.default_rng(SEED)
     arr = np.asarray(diffs, dtype=float)
     means = rng.choice(arr, size=(resamples, arr.size), replace=True).mean(axis=1)
@@ -438,12 +364,6 @@ SUMMARY_PATH = os.path.join(RUNS, "heatmap-localisation.json")
 
 
 def write_summary(shipped_arm: int) -> None:
-    """Write the shipped arm's reporting-half numbers for the API to serve.
-
-    The app shows these next to the overlay, so a viewer can see how often the map
-    lands on the object and what chance would have scored. A localisation figure
-    without its control is not a claim anyone can check, so both travel together.
-    """
     sample = load_sample()
     with open(os.path.join(RUNS, f"heatmap-arm{shipped_arm}.json"), encoding="utf-8") as f:
         arm = json.load(f)
@@ -484,7 +404,9 @@ def write_summary(shipped_arm: int) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description="Pointing game for the heatmap: does the map land on the queried object?"
+    )
     parser.add_argument("--build-sample", action="store_true")
     parser.add_argument("--arm", type=int, choices=sorted(ARMS))
     parser.add_argument("--compare", action="store_true")

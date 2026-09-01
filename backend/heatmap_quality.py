@@ -1,19 +1,3 @@
-"""How well the heatmap localises, measured, for the API to report.
-
-`scripts/evaluate_heatmap.py` scores the map with a pointing game against COCO
-ground-truth boxes and writes the shipped arm's numbers to
-reports/metrics/runs/heatmap-localisation.json. This reads them so `/api/stats`
-can serve them and the viewer can see how often the overlay lands on the object.
-
-Every figure travels with its control. A hit rate of 17.5% on small objects sounds
-poor and is eleven times chance; 80.5% on large ones sounds excellent and is
-1.6 times chance. Neither number means anything alone, which is why this module
-refuses to load a file that is missing one.
-
-Absent or malformed, the API reports null and the UI simply shows no figure. That
-is a real state, so it is reported rather than replaced with a plausible default.
-"""
-
 from __future__ import annotations
 
 import json
@@ -33,7 +17,6 @@ LOCALISATION_PATH = os.path.join(
 
 
 def load_localisation(path: str = LOCALISATION_PATH) -> dict | None:
-    """Read the measured pointing-game result, or None if it was not shipped."""
     if not os.path.isfile(path):
         logger.info("No heatmap localisation results at %s; the API will report none.", path)
         return None

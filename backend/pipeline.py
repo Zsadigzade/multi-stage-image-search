@@ -1,12 +1,3 @@
-"""Indexing script. Finds images, encodes them with CLIP, saves them to ChromaDB.
-
-Run it once after putting images in data/images/:
-    python pipeline.py
-
-Or give it another folder:
-    python pipeline.py --images /path/to/images --batch-size 32
-"""
-
 import argparse
 import logging
 import os
@@ -18,7 +9,6 @@ import numpy as np
 from PIL import Image
 from tqdm import tqdm
 
-# So it also works when run directly instead of imported.
 sys.path.insert(0, os.path.dirname(__file__))
 from config import settings
 from models.clip_encoder import CLIPEncoder
@@ -72,7 +62,6 @@ def index_images(
         metadata={"hnsw:space": "cosine"},
     )
 
-    # Do not re-encode images that are already in the database.
     if skip_existing and collection.count() > 0:
         existing_ids = set(collection.get(include=[])["ids"])
         image_paths = [p for p in image_paths if p.stem not in existing_ids]
@@ -84,7 +73,6 @@ def index_images(
 
     encoder = CLIPEncoder(model_name=settings.CLIP_RETRIEVAL_MODEL)
 
-    # Encode in batches so we do not load 5000 images into RAM at once.
     os.makedirs(settings.THUMBNAILS_DIR, exist_ok=True)
     total = 0
 

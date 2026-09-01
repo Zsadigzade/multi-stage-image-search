@@ -1,11 +1,5 @@
 import { Layers, Filter, Clock } from 'lucide-react'
 
-// Shows what each stage cost and how many candidates it looked at. The staged
-// pipeline is the point of the project, so it is worth showing per stage instead
-// of one total.
-//
-// Stage 2 is labelled re-scoring, not reranking. Over 5000 test queries it changed
-// the top 10 for exactly one of them.
 function Stage({ Icon, name, detail, ms }) {
   return (
     <div className="flex items-center gap-2 px-3 py-2">
@@ -22,13 +16,6 @@ function Stage({ Icon, name, detail, ms }) {
 }
 
 // How many of the shown results stage 2 actually moved.
-//
-// Stage 2 re-scores stage 1's candidates with exact cosine in the same embedding
-// space, so it can only separate near-ties the index got slightly wrong. Over
-// 5000 caption queries it changed the top 10 for one, and over 318 phrase queries
-// for none. That is the project's central honesty claim, and until now it lived
-// in a sentence in a report and inside a modal nobody has to open. Counting it
-// per search puts it on the screen a reader looks at first.
 export function reorderedCount(results) {
   const rows = results.results ?? []
   const byStage1 = [...rows].sort((a, b) => b.retrieval_score - a.retrieval_score)
@@ -98,12 +85,6 @@ export default function PipelineStats({
       </p>
 
       <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 mt-2 text-xs text-gray-500">
-        {/* The candidate pool. Stage 1 fetches this many and stage 2 can only
-            reorder them, so it is the ceiling on everything downstream. Measured
-            with exact search: recall@50 89.4%, @100 96.0%, @200 98.7% -- widening
-            50 to 100 buys 6.6 points of reachable ceiling for a few milliseconds.
-            The default is left at 50 because that is what every number in
-            reports/ was measured at. */}
         {pools && (
           <label className="flex items-center gap-1.5">
             <span>pool</span>

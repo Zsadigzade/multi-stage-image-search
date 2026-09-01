@@ -4,11 +4,6 @@ import { render, screen } from '@testing-library/react'
 
 import PipelineStats, { reorderedCount } from './PipelineStats'
 
-// Stage 2 re-scores stage 1's candidates with exact cosine in the same embedding
-// space, so it can only separate near-ties. Over 5000 caption queries it changed
-// the top 10 for one, and over 318 phrase queries for none. Saying so on the
-// results page is the point of this component's summary line.
-
 function row(id, retrieval, rerank) {
   return {
     image_id: id,
@@ -70,10 +65,6 @@ describe('the stage 2 summary line', () => {
   })
 })
 
-// The candidate pool. Stage 1 fetches this many and stage 2 can only reorder
-// them, so it is the ceiling on everything downstream. Measured with exact
-// search on this index: recall@50 89.4%, @100 96.0%, @200 98.7%.
-
 const POOLS = [
   { value: null, label: '50 (default)' },
   { value: 100, label: '100' },
@@ -114,8 +105,6 @@ describe('the candidate pool picker', () => {
   })
 
   it('returns to the server default as null rather than as 50', async () => {
-    // Sending an explicit 50 and sending nothing are the same search, but only
-    // one of them leaves the server free to change its own default.
     const user = userEvent.setup()
     const onPoolChange = renderWithPool(200)
 

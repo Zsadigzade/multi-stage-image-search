@@ -12,8 +12,6 @@ import {
   splitQueryTerms,
 } from './search'
 
-// URL detection
-
 describe('looksLikeImageUrl', () => {
   it.each([
     'https://example.com/cat.jpg',
@@ -38,8 +36,6 @@ describe('looksLikeImageUrl', () => {
   })
 
   it('does not fire on a sentence that merely mentions an image URL', () => {
-    // The pattern is anchored at both ends. Without that, this sentence would be
-    // sent to the image endpoint instead of being searched as text.
     expect(looksLikeImageUrl('find me something like https://example.com/cat.jpg')).toBe(false)
   })
 
@@ -53,8 +49,6 @@ describe('looksLikeImageUrl', () => {
     expect(looksLikeImageUrl(42)).toBe(false)
   })
 })
-
-// Query keys
 
 describe('buildSearchQueryKey', () => {
   it('includes topK, which is what makes the result picker refetch', () => {
@@ -97,8 +91,6 @@ describe('buildSearchQueryKey', () => {
   })
 
   it('does not put the File object itself in the key', () => {
-    // Two File objects are never equal, so a File in the key would make every
-    // render look like a new search and refetch forever.
     const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
     const key = buildSearchQueryKey({ mode: MODES.UPLOAD, imageFile: file, topK: 24 })
 
@@ -120,9 +112,6 @@ describe('buildSearchQueryKey', () => {
   })
 
   it('keys the candidate pool too, so widening it refetches', () => {
-    // The pool changes what stage 1 retrieves, so two pools are two different
-    // searches for the same words. Without it in the key the picker would move
-    // and the cached results would come straight back.
     const wide = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10, pool: 200 })
     const narrow = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10 })
 
@@ -131,8 +120,6 @@ describe('buildSearchQueryKey', () => {
     expect(narrow.at(-1)).toBe(null)
   })
 })
-
-// Is the search ready to run
 
 describe('canSearch', () => {
   it('refuses an empty or whitespace-only text query', () => {
@@ -150,14 +137,10 @@ describe('canSearch', () => {
   })
 
   it('does not let one mode be satisfied by another mode\'s input', () => {
-    // Leftover state from an earlier search must not make this mode look ready,
-    // because then we would send a request with the wrong body.
     expect(canSearch({ mode: MODES.SIMILAR, textQuery: 'a dog', similarToId: null })).toBe(false)
     expect(canSearch({ mode: MODES.UPLOAD, imageUrl: 'https://x/y.jpg', imageFile: null })).toBe(false)
   })
 })
-
-// Which query the heatmap uses
 
 describe('heatmapQueryFor', () => {
   it('returns the text query for a text search', () => {
@@ -165,8 +148,6 @@ describe('heatmapQueryFor', () => {
   })
 
   it('returns null for every mode with no words behind it', () => {
-    // A filename or an id would still draw an overlay, and it would look like the
-    // feature works even though the query means nothing.
     expect(heatmapQueryFor({ mode: MODES.UPLOAD, textQuery: 'stale' })).toBeNull()
     expect(heatmapQueryFor({ mode: MODES.URL, textQuery: 'stale' })).toBeNull()
     expect(heatmapQueryFor({ mode: MODES.SIMILAR, textQuery: 'stale' })).toBeNull()
@@ -177,10 +158,6 @@ describe('heatmapQueryFor', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Descriptions
-// ---------------------------------------------------------------------------
-
 describe('describeQuery', () => {
   it('describes each mode in its own terms', () => {
     expect(describeQuery({ mode: MODES.TEXT, textQuery: 'a dog' })).toBe('a dog')
@@ -190,14 +167,8 @@ describe('describeQuery', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
 describe('describeError', () => {
   it('names a rate-limit refusal as one', () => {
-    // 429 is a demonstrable feature of this server. Reporting it as a dead
-    // backend during a demo is worse than saying nothing.
     const out = describeError({ response: { status: 429, data: {} } })
 
     expect(out.kind).toBe('rate-limited')
@@ -231,10 +202,6 @@ describe('describeError', () => {
   })
 })
 
-// Breaking a compound query into its terms. Two-term queries are the measured
-// weak point of this system: P@10 is 86.3% on single nouns and 15.1% on pairs.
-// The breakdown searches each term separately so that gap is visible on screen.
-
 describe('splitQueryTerms', () => {
   it('splits on the word "and"', () => {
     expect(splitQueryTerms('dog and couch')).toEqual(['dog', 'couch'])
@@ -253,7 +220,6 @@ describe('splitQueryTerms', () => {
   })
 
   it('returns nothing for a query with only one term to break out', () => {
-    // Nothing to compare, so the button should not appear at all.
     expect(splitQueryTerms('dog')).toEqual([])
     expect(splitQueryTerms('a dog')).toEqual([])
     expect(splitQueryTerms('   ')).toEqual([])

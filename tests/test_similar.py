@@ -1,14 +1,3 @@
-"""Tests for GET /api/similar/{image_id}.
-
-Two things here are easy to get wrong and hard to notice:
-
-1. The query image is always its own closest match. If it is removed after the
-   list is cut to size, asking for 50 results quietly gives back 49.
-2. A ChromaDB result is four lists that line up by position. Filtering one of them
-   without the others gives every result its neighbour's score and filename, which
-   still looks like a normal page of results.
-"""
-
 import asyncio
 import sys
 
@@ -19,11 +8,6 @@ import ratelimit as ratelimit
 from search_engine import SearchEngine, UnknownImage
 
 RETRIEVAL_TOP_K = 50
-
-
-# ---------------------------------------------------------------------------
-# Engine: candidate filtering
-# ---------------------------------------------------------------------------
 
 
 def _raw(n: int) -> dict:
@@ -42,10 +26,6 @@ def test_drop_candidate_removes_only_the_named_id():
 
 
 def test_drop_candidate_keeps_the_parallel_lists_aligned():
-    """
-    The regression that matters: every list must lose the same position. If
-    metadata survives while its distance does not, img3 inherits img4's score.
-    """
     out = SearchEngine._drop_candidate(_raw(5), "img2")
 
     assert out["metadatas"][0] == [
@@ -59,23 +39,12 @@ def test_drop_candidate_keeps_the_parallel_lists_aligned():
 
 
 def test_drop_candidate_is_a_no_op_when_the_id_is_absent():
-    """
-    Possible in principle: the query image need not come back in its own top-N.
-    Nothing should be removed, and nothing should raise.
-    """
     out = SearchEngine._drop_candidate(_raw(5), "not-a-candidate")
 
     assert out["ids"][0] == [f"img{i}" for i in range(5)]
 
 
-# ---------------------------------------------------------------------------
-# Engine: search_similar
-# ---------------------------------------------------------------------------
-
-
 class FakeCollection:
-    """Enough ChromaDB to exercise search_similar without a database."""
-
     def __init__(self, n=RETRIEVAL_TOP_K + 1, known=True):
         self.n = n
         self.known = known
@@ -91,8 +60,6 @@ class FakeCollection:
 
     def query(self, query_embeddings, n_results, include=None):
         self.requested_n = n_results
-        # The query image comes back first, as it always does: cosine 1.0
-        # against itself.
         raw = _raw(self.n)
         raw["ids"][0][0] = "query-image"
         raw["metadatas"][0][0] = {"filename": "query-image.jpg", "filepath": ""}
@@ -129,10 +96,6 @@ def test_the_query_image_is_not_among_its_own_results():
 
 
 def test_the_full_requested_count_survives_the_self_exclusion():
-    """
-    The reason the candidate pool is fetched one larger than usual. At the
-    maximum top_k this is the difference between 50 results and 49.
-    """
     collection = FakeCollection()
     engine = _engine(collection)
 
@@ -152,10 +115,6 @@ def test_similar_search_records_its_own_mode():
 
 
 def test_similar_search_runs_no_clip_inference():
-    """
-    The whole justification for the endpoint. The engine has no encoder attribute
-    at all here, so any attempt to encode would raise AttributeError.
-    """
     engine = _engine(FakeCollection())
     assert not hasattr(engine, "retrieval_encoder")
 
@@ -164,14 +123,8 @@ def test_similar_search_runs_no_clip_inference():
     assert len(resp.results) == 3
 
 
-# ---------------------------------------------------------------------------
-# HTTP
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture
 def similar_engine(engine):
-    """DummyEngine plus a search_similar that records what it was asked for."""
     from search_engine import SearchResponse, SearchResult
 
     calls = []
@@ -179,11 +132,6 @@ def similar_engine(engine):
     async def search_similar(image_id, top_k=None, pool=None):
         calls.append((image_id, top_k))
         if image_id == "missing":
-            # appmod.UnknownImage, not the one imported at the top of this file.
-            # See test_unknown_image_is_one_class_per_import_path below: app.py
-            # runs with backend/ on sys.path, so `search_engine` and
-            # `backend.search_engine` are two module objects holding two
-            # unrelated classes of the same name.
             raise appmod.UnknownImage(image_id)
         n = top_k if top_k is not None else 24
         return SearchResponse(
@@ -220,8 +168,6 @@ def test_similar_returns_the_standard_search_response(client, similar_engine):
 
 
 def test_similar_honours_top_k(client, similar_engine):
-    """Standing rule: a parameter in the schema is not a parameter in the
-    behaviour until a test says the value reached the engine."""
     resp = client.get("/api/similar/abc123", params={"top_k": 12})
 
     assert resp.status_code == 200
@@ -250,36 +196,16 @@ def test_similar_404s_on_an_unknown_id(client, similar_engine):
 
 
 def test_similar_labels_the_query_machine_readably(client, similar_engine):
-    """
-    Not the filename. A filename in this field would be a claim that someone
-    searched for that text, and the frontend feeds this field to the heatmap
-    endpoint as a query.
-    """
     body = client.get("/api/similar/abc123").json()
 
     assert body["query"] == "similar:abc123"
 
 
 def test_similar_is_rate_limited_as_a_search_not_as_heavy_work():
-    """
-    This is on purpose. It is the cheapest endpoint in the app, one lookup and one
-    query with no model at all, so it belongs with text search rather than with
-    uploads and heatmaps.
-    """
     assert ratelimit.classify_path("/api/similar/abc123") == "search"
 
 
 def test_there_is_only_one_search_engine_module():
-    """
-    app.py inserts backend/ onto sys.path and imports `search_engine`. The tests
-    used to import `backend.search_engine`, which Python treats as a different
-    module: `UnknownImage` became two unrelated classes of the same name, and an
-    `except` on the wrong one missed silently. The suite could only check that
-    the names matched, which is exactly the assertion a real duplicate passes.
-
-    Both now resolve through backend/, so this asserts identity rather than
-    likeness, and fails the moment a second import path reappears.
-    """
     assert appmod.UnknownImage is UnknownImage
     assert issubclass(UnknownImage, LookupError)
     assert "backend.search_engine" not in sys.modules
@@ -287,17 +213,12 @@ def test_there_is_only_one_search_engine_module():
 
 
 def test_similar_route_is_registered_before_the_spa_mount():
-    """
-    The SPA is mounted at "/" and matches everything. A new API route added
-    below it would return index.html with status 200, which still looks healthy.
-    """
     paths = [getattr(r, "path", None) for r in appmod.app.routes]
     assert "/api/similar/{image_id}" in paths
     assert paths.index("/api/similar/{image_id}") < len(paths) - 1
 
 
 def test_similar_engine_embedding_is_read_from_the_index(monkeypatch):
-    """The stored vector is used as-is; nothing re-encodes the image."""
     collection = FakeCollection()
     engine = _engine(collection)
     seen = {}

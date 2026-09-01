@@ -1,32 +1,3 @@
-"""Measure the score range the UI should scale against, and write it as data.
-
-The result badge used to print the raw cosine as a percentage. Cross-modal CLIP
-cosine does not live on 0..1: text and image embeddings sit in different regions
-of the space, so every text query on this index scores somewhere in 0.23..0.34
-and a page of ten results spans about 0.01. Rounded to a whole percent, every
-card on the page shows the same number, and a nonsense query still shows about
-24%, which is not far off a perfect match's 34%.
-
-The fix is to scale against measured anchors rather than against 0..1. This
-script measures them, and the frontend reads them from /api/stats, so they are
-not magic numbers pasted into a JSX file that quietly become wrong when the index
-or the model changes.
-
-Two anchors per mode:
-
-    floor    what "no match" scores. Not zero -- it is whatever the model returns
-             for a query with no relationship to anything in the corpus.
-    ceiling  what a good match scores. p99 of the real top-1 distribution, so a
-             single outlier cannot stretch the scale.
-
-Text and image modes get separate anchors because they are not the same quantity:
-image-to-image is within one modality and runs far higher. One shared scale would
-make every image search look perfect and every text search look broken.
-
-Usage:
-    python scripts/measure_score_anchors.py
-"""
-
 from __future__ import annotations
 
 import json
@@ -62,12 +33,6 @@ def _encode_text(model, texts: list[str]) -> np.ndarray:
 
 
 def _nonsense_queries(n: int, rng: random.Random) -> list[str]:
-    """Pronounceable junk, so CLIP tokenises it as words rather than as symbols.
-
-    A string of punctuation would measure the tokeniser's behaviour on garbage.
-    What is wanted is the score of a real-looking query that means nothing, which
-    is what the floor of the scale should represent.
-    """
     syllables = ["ka", "zor", "mib", "tal", "vun", "quep", "dris", "nol", "fex", "wub"]
     out = []
     for _ in range(n):
@@ -93,7 +58,6 @@ def main() -> None:
     model, _ = clip.load(settings.CLIP_RETRIEVAL_MODEL, device="cpu")
     model.eval()
 
-    # --- text mode -------------------------------------------------------
     with open(PHRASES, encoding="utf-8") as f:
         phrase_set = json.load(f)
     phrases = [q["text"] for q in phrase_set["queries"]]
@@ -103,13 +67,12 @@ def main() -> None:
     junk = _nonsense_queries(N_NONSENSE, rng)
     junk_top1 = (_encode_text(model, junk) @ embeddings.T).max(axis=1)
 
-    # --- image mode ------------------------------------------------------
     print(f"image: {N_IMAGE_QUERIES} stored embeddings as queries")
     query_rows = rng.sample(range(len(embeddings)), N_IMAGE_QUERIES)
     image_top1 = []
     for row in query_rows:
         sims = embeddings @ embeddings[row]
-        sims[row] = -np.inf  # the query image is excluded from its own results
+        sims[row] = -np.inf
         image_top1.append(float(sims.max()))
     image_top1 = np.asarray(image_top1)
 

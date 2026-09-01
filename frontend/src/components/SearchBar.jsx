@@ -19,16 +19,10 @@ export default function SearchBar({
   const canvasRef = useRef(null)
   const id = useId()
 
-  // Follow the parent if it clears the box.
   useEffect(() => {
     if (value === '') setInputValue('')
   }, [value])
 
-  // Searching happens when the user asks for it, on Enter or the search button,
-  // and never while they are still typing. The box used to fire 400 ms after
-  // each keystroke, which searched for half-written queries, showed results for
-  // prefixes the user had already moved past, and spent the rate limit on
-  // queries nobody submitted.
   const submitText = useCallback(() => {
     const trimmed = inputValue.trim()
     if (trimmed) onTextSearch(trimmed)
@@ -47,7 +41,6 @@ export default function SearchBar({
       if (!file) return
       const previewUrl = URL.createObjectURL(file)
       onImageSearch(file, previewUrl)
-      // Clear the input so picking the same file again still fires a change.
       e.target.value = ''
     },
     [onImageSearch]
@@ -66,14 +59,12 @@ export default function SearchBar({
   )
 
   const handleOpenCamera = useCallback(async () => {
-    // Try the camera API first, and fall back to the file picker if it is missing.
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
         setShowCameraCapture(true)
         const stream = await navigator.mediaDevices.getUserMedia({ video: true })
         if (videoRef.current) videoRef.current.srcObject = stream
       } catch (err) {
-        // Permission denied, so use the file picker instead.
         cameraInputRef.current?.click()
       }
     } else {
@@ -94,7 +85,6 @@ export default function SearchBar({
       const file = new File([blob], `capture-${id}.jpg`, { type: 'image/jpeg' })
       const previewUrl = URL.createObjectURL(file)
       onImageSearch(file, previewUrl)
-      // Turn the camera off.
       const tracks = video.srcObject?.getTracks?.() || []
       tracks.forEach((t) => t.stop())
       setShowCameraCapture(false)
@@ -126,7 +116,6 @@ export default function SearchBar({
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
-      {/* Image preview OR search icon */}
       {imagePreviewUrl ? (
         <img
           src={imagePreviewUrl}
@@ -137,7 +126,6 @@ export default function SearchBar({
         <Search size={16} className="text-gray-500 flex-shrink-0" />
       )}
 
-      {/* Text input */}
       <input
         type="text"
         value={inputValue}
@@ -153,7 +141,6 @@ export default function SearchBar({
         <div className="w-4 h-4 rounded-full border-2 border-primary-500 border-t-transparent animate-spin flex-shrink-0" />
       )}
 
-      {/* Clear */}
       {hasQuery && !isLoading && (
         <button
           onClick={handleClear}
@@ -164,8 +151,6 @@ export default function SearchBar({
         </button>
       )}
 
-      {/* Submit. Enter alone would leave anyone driving with a mouse, or on a
-          touch keyboard without a return key, unable to search at all. */}
       <button
         onClick={submitText}
         disabled={isLoading || !inputValue.trim()}
@@ -180,7 +165,6 @@ export default function SearchBar({
         <Search size={15} />
       </button>
 
-      {/* Upload button */}
       <button
         onClick={() => fileInputRef.current?.click()}
         disabled={isLoading}
@@ -195,7 +179,6 @@ export default function SearchBar({
         <Upload size={15} />
       </button>
 
-      {/* Camera button */}
       <button
         onClick={handleOpenCamera}
         disabled={isLoading}
@@ -218,7 +201,6 @@ export default function SearchBar({
         className="hidden"
       />
 
-      {/* Hidden file input with capture for mobile fallback */}
       <input
         ref={cameraInputRef}
         type="file"
@@ -228,7 +210,6 @@ export default function SearchBar({
         className="hidden"
       />
 
-      {/* Camera capture overlay */}
       {showCameraCapture && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80">
           <div className="bg-gray-900 rounded-lg p-4">

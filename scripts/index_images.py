@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Indexes images on this computer instead of in Colab.
-
-Much slower without a GPU. For a big dataset like COCO use the Colab notebook
-notebooks/01_colab_index_coco.ipynb instead.
-
-    python scripts/index_images.py                             # data/images/
-    python scripts/index_images.py --images /path/to/photos    # another folder
-    python scripts/index_images.py --no-skip                   # redo everything
-"""
 
 import os
 import sys

@@ -1,16 +1,3 @@
-"""Render reports/architecture.svg, the hand-drawn stack diagram.
-
-reports/architecture.drawio is the editable source and is kept in step by hand.
-This script exists so the published SVG is reproducible rather than a binary
-somebody once exported: the jitter that gives the sketched look runs off a fixed
-seed, so re-running produces the same bytes and a diff appears only when the
-diagram itself changes.
-
-    python scripts/render_architecture.py
-
-Run from the repository root.
-"""
-
 import math
 import os
 import random
@@ -140,8 +127,6 @@ def band(x, y, w, h, title, colour, note=None):
         text(x + w - 16, y + 5, note, 11.5, MUTED, "end", font=MONO)
 
 
-# ---------------------------------------------------------------------------
-
 out.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')
 text(46, 52, "Multi-Stage Image Search — architecture", 27, INK, weight="bold")
 text(
@@ -153,10 +138,9 @@ text(
 )
 text(W - 46, 52, "runs on one laptop, no GPU", 13, MUTED, "end", font=MONO)
 
-LX, LW = 46, 940  # online lane
-RX, RW = 1026, 488  # offline lane
+LX, LW = 46, 940
+RX, RW = 1026, 488
 
-# ---- browser --------------------------------------------------------------
 band(LX, 116, LW, 104, "Browser", BLUE, "React 18 + Vite + Tailwind + TanStack Query")
 for i, (lab, sub) in enumerate(
     [
@@ -169,7 +153,6 @@ for i, (lab, sub) in enumerate(
 ):
     chip(LX + 22 + i * 182, 152, 168, lab, BLUE, sub)
 
-# ---- transport ------------------------------------------------------------
 arrow(LX + 210, 220, LX + 210, 268, MUTED, "dev: :5173", dashed=True)
 arrow(LX + 730, 220, LX + 730, 268, MUTED, "prod: same origin :8000")
 rough_rect(LX + 96, 268, 300, 40, MUTED, width=1.4, r=9)
@@ -177,7 +160,6 @@ text(LX + 246, 293, "Vite dev proxy   /api  /media  ->  :8000", 12.5, MUTED, "mi
 rough_rect(LX + 560, 268, 340, 40, MUTED, width=1.4, r=9)
 text(LX + 730, 293, "FastAPI serves frontend/dist at  /", 12.5, MUTED, "middle", font=MONO)
 
-# ---- api ------------------------------------------------------------------
 band(LX, 344, LW, 150, "FastAPI  :8000", GREEN, "backend/app.py")
 chip(LX + 22, 380, 150, "rate limiter", RED, "30 / min / IP")
 for i, (lab, sub) in enumerate(
@@ -199,7 +181,6 @@ for i, (lab, sub) in enumerate(
 
 arrow(LX + 470, 494, LX + 470, 556, INK)
 
-# ---- engine ---------------------------------------------------------------
 band(LX, 556, LW, 236, "SearchEngine — three stages", AMBER, "backend/search_engine.py")
 stages = [
     (
@@ -250,7 +231,6 @@ for i, (col, title, lines) in enumerate(stages):
     if i < 2:
         arrow(x + 288, 682, x + 302, 682, INK, width=1.6)
 
-# ---- data -----------------------------------------------------------------
 band(LX, 840, LW, 122, "Data on disk", PURPLE, "data/  105 MB, gitignored, baked into the image")
 for i, (lab, sub) in enumerate(
     [
@@ -265,7 +245,6 @@ for i, (lab, sub) in enumerate(
 arrow(LX + 160, 792, LX + 160, 840, PURPLE, width=1.6)
 arrow(LX + 700, 792, LX + 700, 840, PURPLE, width=1.6)
 
-# ---- offline lane ---------------------------------------------------------
 band(RX, 116, RW, 380, "Offline — indexing", MUTED, "Colab T4, once")
 steps = [
     ("MS-COCO val2017", "5 000 images + annotations"),
@@ -308,7 +287,6 @@ for i, (lab, sub) in enumerate(
 ):
     chip(RX + 26 + i * 150, 878, 138, lab, INK, sub)
 
-# ---- footer ---------------------------------------------------------------
 rough_line(46, 1000, W - 46, 1000, MUTED, 1.1, passes=1, opacity=0.5)
 notes = [
     "Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.",

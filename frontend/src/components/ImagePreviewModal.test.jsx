@@ -8,7 +8,6 @@ import { getHeatmap } from '../services/api'
 
 vi.mock('../services/api', () => ({ getHeatmap: vi.fn() }))
 
-// A 1x1 JPEG is enough, nothing here looks at the pixels.
 const FAKE_B64 = '/9j/4AAQSkZJRg=='
 
 function renderModal(target, stats) {
@@ -54,8 +53,6 @@ describe('ImagePreviewModal request shape', () => {
   })
 
   it('does not request a heatmap when there is no text query', async () => {
-    // Uploads, URL searches and similar searches all come in with query: null.
-    // Asking for a heatmap anyway would draw one based on nothing.
     renderModal({ ...TARGET, query: null }, STATS)
 
     await screen.findByText(/not available/i)
@@ -73,8 +70,6 @@ describe('ImagePreviewModal request shape', () => {
       </QueryClientProvider>
     )
 
-    // The query is part of the cache key because the same image gives a different
-    // map for a different query, which is what makes the feature work at all.
     await waitFor(() => expect(getHeatmap).toHaveBeenCalledWith('img7', 'a red bus'))
   })
 })
@@ -90,8 +85,6 @@ describe('ImagePreviewModal method caption', () => {
   })
 
   it('follows the API when the depth changes', async () => {
-    // These come from the API so that changing GRADCAM_DEPTH does not leave the UI
-    // showing the old number.
     renderModal(TARGET, {
       ...STATS,
       heatmap: { ...STATS.heatmap, depth_fraction: 0.5, patch_grid: [14, 14] },
@@ -141,8 +134,6 @@ describe('ImagePreviewModal details panel', () => {
     renderModal(DETAILED, STATS)
 
     expect(await screen.findByText('000000391895')).toBeInTheDocument()
-    // Both stages are shown even when equal. Hiding the second would conceal
-    // the project's own finding: stage 2 almost never changes anything.
     const scores = screen.getAllByText('0.3142')
     expect(scores).toHaveLength(2)
   })
@@ -178,11 +169,6 @@ describe('ImagePreviewModal details panel', () => {
   })
 })
 
-// The map does not always point at something. A query matching no part of an
-// image produces a saliency map with nothing positive in it, and min-max
-// normalising that used to paint the least-negative patch red and return a
-// confident, inverted overlay. The response now carries the decision.
-
 describe('the heatmap says when it localised nothing', () => {
   it('shows the reason instead of explaining an overlay that is not there', async () => {
     getHeatmap.mockResolvedValue({
@@ -210,8 +196,6 @@ describe('the heatmap says when it localised nothing', () => {
   })
 
   it('quotes every localisation figure with its control', async () => {
-    // 17.5% on small objects is eleven times chance and 80.5% on large ones is
-    // 1.6 times chance. Shown apart, the ordering reads backwards.
     getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
 
     renderModal(TARGET, {

@@ -4,25 +4,8 @@ import { X } from 'lucide-react'
 import { searchText } from '../services/api'
 import { overlappingIds } from '../lib/search'
 
-// How many results each term shows. Ten, because the measured weakness is
-// reported at P@10 and this panel should be readable against that number.
 const PER_TERM = 10
 
-// Why this exists.
-//
-// The system is good at single concepts and bad at combining them. Measured over
-// 318 phrase queries: P@10 is 86.3% on single nouns like `dog`, 63.3% on head
-// categories like `person`, and 15.1% on pairs like `dog and couch`. CLIP encodes
-// a query as one vector, so `dog and couch` lands somewhere between the two
-// concepts rather than at their intersection, and the nearest images are often
-// strongly one or the other.
-//
-// Running each term on its own and marking the images that come back for more
-// than one shows exactly that. A thin overlap row is the failure, made visible.
-//
-// It runs only when asked. Each term is a full search, so doing this
-// automatically would triple the cost and the rate-limit budget of every compound
-// query, and most queries do not need it.
 function TermRow({ term, query, overlap }) {
   const rows = query.data?.results ?? []
 

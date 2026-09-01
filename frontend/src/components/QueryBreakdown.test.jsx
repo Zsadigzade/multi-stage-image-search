@@ -8,11 +8,6 @@ import { searchText } from '../services/api'
 
 vi.mock('../services/api', () => ({ searchText: vi.fn() }))
 
-// The panel exists to make one measured weakness visible: P@10 is 86.3% on single
-// nouns and 15.1% on pairs like `dog and couch`. CLIP encodes the whole query as
-// one vector, so a compound query lands between its concepts instead of at their
-// intersection. Searching each term separately and marking the overlap shows that.
-
 function rows(...ids) {
   return {
     results: ids.map((id) => ({
@@ -41,8 +36,6 @@ beforeEach(() => {
 
 describe('QueryBreakdown', () => {
   it('runs one search per term, and only when it is rendered', async () => {
-    // Each term is a full search. Doing this automatically would triple the cost
-    // and the rate-limit budget of every compound query.
     searchText.mockResolvedValue(rows('a'))
 
     renderBreakdown(['dog', 'couch'])
@@ -53,7 +46,6 @@ describe('QueryBreakdown', () => {
   })
 
   it('names the compositional gap when the terms share no results', async () => {
-    // The usual outcome on this index, and the thing worth showing.
     searchText.mockImplementation((term) =>
       Promise.resolve(term === 'dog' ? rows('d1', 'd2') : rows('c1', 'c2'))
     )
@@ -95,8 +87,6 @@ describe('QueryBreakdown', () => {
   })
 
   it('reports a failed term instead of showing it as empty', async () => {
-    // An empty row and a failed row look identical otherwise, and one of them is
-    // a result while the other is a missing measurement.
     searchText.mockImplementation((term) =>
       term === 'dog' ? Promise.reject(new Error('boom')) : Promise.resolve(rows('c1'))
     )

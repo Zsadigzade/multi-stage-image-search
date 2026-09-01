@@ -16,7 +16,6 @@ export default function ResultsGrid({
           className="animate-slide-up"
           style={{ animationDelay: `${i * 30}ms`, animationFillMode: 'both' }}
         >
-          {/* The grid knows the rank; the card does not need to. */}
           <ImageCard
             result={result}
             query={query}

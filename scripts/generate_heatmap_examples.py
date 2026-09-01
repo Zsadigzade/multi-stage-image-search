@@ -1,19 +1,3 @@
-"""Renders the heatmap example picture into media/.
-
-For each query it runs a real search, takes the best result, and draws that image
-three times: plain, explained by the query that found it, and explained by an
-unrelated query. The third panel is the important one. Before the attention bug
-was fixed all three looked the same, because the map was really just the
-brightness of the image and never saw the text.
-
-    python scripts/generate_heatmap_examples.py
-        Loads CLIP and opens data/chroma_db directly.
-
-    python scripts/generate_heatmap_examples.py --api http://localhost:8000
-        Talks to a running server over HTTP instead. Loads no model and opens no
-        database, so it shows what the deployed version really produces.
-"""
-
 import asyncio
 import base64
 import io
@@ -24,9 +8,6 @@ import urllib.parse
 import urllib.request
 
 from PIL import Image, ImageDraw
-
-# The in-process mode needs the backend on the path; the API mode must not
-# import it at all, so these imports are deferred into _run_in_process().
 
 PAIRS = [
     ("a dog playing outside", "a plate of food on a table"),
@@ -61,7 +42,6 @@ def _heatmap_panel(engine, image, query, caption):
 
 
 def _sheet(rows) -> int:
-    """Stack the rendered rows and write media/heatmap_examples.png."""
     if not rows:
         print("nothing rendered")
         return 1
@@ -76,11 +56,6 @@ def _sheet(rows) -> int:
     sheet.save(out)
     print(f"\nwrote {out}")
     return 0
-
-
-# ---------------------------------------------------------------------------
-# API mode: no model and no database, just HTTP
-# ---------------------------------------------------------------------------
 
 
 def _api_json(base: str, path: str, body: dict | None = None):
@@ -133,11 +108,6 @@ def _run_over_api(base: str) -> int:
         rows.append(row)
 
     return _sheet(rows)
-
-
-# ---------------------------------------------------------------------------
-# In-process mode
-# ---------------------------------------------------------------------------
 
 
 async def main() -> int:

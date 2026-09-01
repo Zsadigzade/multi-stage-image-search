@@ -1,12 +1,4 @@
 #!/usr/bin/env python
-"""Records what a running server answers for the demo queries, over HTTP.
-
-It also compares the bytes of two heatmaps of the same image with different
-queries, to show the heatmap really does depend on the query. Standard library
-only, so it does not need the project venv.
-
-    python capture_demo.py http://localhost:8000 > out.md
-"""
 
 from __future__ import annotations
 
@@ -16,8 +8,6 @@ import sys
 import time
 import urllib.request
 
-# Demo queries, going from an obvious one, to a phrase, to something abstract, to
-# show that CLIP is not just matching keywords.
 DEMO_QUERIES = [
     "a red double decker bus",
     "a man riding a skateboard",
@@ -29,9 +19,6 @@ DEMO_QUERIES = [
     "a cat sitting inside a suitcase",
 ]
 
-# Two queries pointed at the same image. If the overlays hash the same, the
-# heatmap ignores its query -- the exact regression this project shipped for
-# months.
 HEATMAP_PAIRS = [
     ("a red double decker bus", "the wheels of a bus"),
     ("a man riding a skateboard", "the sky above the skater"),

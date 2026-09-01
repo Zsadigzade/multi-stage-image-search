@@ -4,10 +4,6 @@ import userEvent from '@testing-library/user-event'
 
 import ImageCard from './ImageCard'
 
-// The card has carried `cursor-pointer` since it was written but never had an
-// onClick, so it advertised an interaction it did not have. Clicking a result
-// now opens the preview.
-
 const RESULT = {
   image_id: '000000391895',
   filename: '000000391895.jpg',
@@ -39,8 +35,6 @@ describe('ImageCard opens the preview', () => {
   })
 
   it('does not open the preview when the Similar action is used', async () => {
-    // The actions sit on top of the image. Without stopPropagation, one click
-    // would fire an action and open the preview over the top of it.
     const user = userEvent.setup()
     const { onOpenPreview, onSimilarSearch } = renderCard()
 
@@ -61,12 +55,6 @@ describe('ImageCard opens the preview', () => {
   })
 })
 
-// The score badge used to render `value * 100` with a percent sign. Cross-modal
-// CLIP cosine does not span 0..1: measured on this index a nonsense text query
-// scores about 0.24 and a good match about 0.34, so every card on a page showed
-// within a point or two of the same number and a meaningless query still read
-// 24%. The card now shows the raw cosine, scaled against measured anchors.
-
 const ANCHORS = {
   text: { floor: 0.24, ceiling: 0.34 },
   image: { floor: 0.47, ceiling: 0.92 },
@@ -81,9 +69,6 @@ describe('ImageCard reports the score honestly', () => {
   })
 
   it('prints one score, not the same number twice', () => {
-    // Stage 2 re-scores in the same embedding space, so on this index the two
-    // numbers are identical on almost every card. Showing both spent half the
-    // footer restating one value and truncated the filename to an ellipsis.
     renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
 
     expect(screen.getAllByText('0.310')).toHaveLength(1)
@@ -112,8 +97,6 @@ describe('ImageCard reports the score honestly', () => {
   })
 
   it('draws no bar at all when no anchors were shipped', () => {
-    // A deployment can ship without reports/. Drawing an unscaled bar would put a
-    // reading on screen that nobody measured.
     const { container } = render(
       <ImageCard
         result={RESULT}
@@ -131,8 +114,6 @@ describe('ImageCard reports the score honestly', () => {
 
   it('marks a strong text match, which the old 0.9 threshold never could', () => {
     // `rerank_score >= 0.9` was unreachable for every text search ever run: the
-    // highest cosine measured anywhere on this index is 0.34. The star was dead
-    // code, and a threshold on the measured scale is what brings it back.
     const strong = { ...RESULT, retrieval_score: 0.335, rerank_score: 0.335 }
     render(
       <ImageCard
@@ -165,8 +146,6 @@ describe('ImageCard reports the score honestly', () => {
   })
 
   it('does not read an image-mode score on the text scale', () => {
-    // 0.50 is a poor image-to-image match and far above any text score. Sharing
-    // one scale would render it as a perfect result.
     const imageResult = { ...RESULT, retrieval_score: 0.5, rerank_score: 0.5 }
     render(
       <ImageCard

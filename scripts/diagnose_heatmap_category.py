@@ -1,27 +1,3 @@
-"""Diagnose why one category misses in the pointing game.
-
-The localisation run in scripts/evaluate_heatmap.py reports hit rates per size
-stratum. When one category sits far below its stratum, that number says nothing
-about why. This script answers the why for a single category:
-
-  1. How much of each object's box is inside the crop the model receives, so a
-     miss caused by cropping is separated from a miss on an object it saw.
-  2. An overlay per object, with the crop, the ground-truth boxes and the hottest
-     patch drawn on it, so the failure can be looked at rather than inferred.
-  3. Whether the saliency separates the queried category from confusable ones,
-     measured as the correlation between their maps on the same images.
-
-Step 3 loads CLIP; steps 1 and 2 reuse the cached maps and need no model.
-
-    python scripts/diagnose_heatmap_category.py --category refrigerator
-    python scripts/diagnose_heatmap_category.py --category refrigerator \
-        --stratum medium --against oven "kitchen cabinets" --render
-
-The hit rates it prints for alternative queries are diagnostic. They come from a
-handful of images chosen because they already failed, so they are not an estimate
-of anything and must not be reported as one.
-"""
-
 import argparse
 import itertools
 import json
@@ -59,7 +35,6 @@ def thumb_size(image_id: str) -> tuple[int, int]:
 
 
 def box_inside_crop(item: dict) -> float:
-    """Share of the object's box area that lies inside the crop CLIP is given."""
     tw, th = thumb_size(item["image_id"])
     left, top, right, bottom = (v * item["width"] / tw for v in crop_box(tw, th))
     total = inside = 0.0
@@ -90,7 +65,6 @@ def patch_colour(value: float) -> tuple[int, int, int]:
 
 
 def render(item: dict, cam: np.ndarray, out_dir: str) -> str:
-    """Original beside the overlay, with crop, boxes and hottest patch marked."""
     image = Image.open(os.path.join(THUMBS, f"{item['image_id']}.jpg")).convert("RGB")
     tw, th = image.size
     scale = tw / item["width"]

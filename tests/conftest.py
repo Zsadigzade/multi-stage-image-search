@@ -9,11 +9,7 @@ from search_engine import SearchResponse, SearchResult
 
 
 class DummyEngine:
-    """Stand-in for SearchEngine so API tests don't load 338MB of weights."""
-
     def __init__(self):
-        # Deliberately uneven sample counts: a bucket with no samples and a
-        # bucket with several are different code paths in /api/metrics.
         self.metrics = {
             "retrieval_ms": [40.0, 12.0, 38.0, 41.0],
             "rerank_ms": [0.2, 0.1, 0.3, 0.2],
@@ -22,9 +18,6 @@ class DummyEngine:
             "modes": {"text": 3, "image": 1, "similar": 0},
         }
         self.added_images = []
-        # Mirrors the shipped configuration: stage 2 is exact cosine in the
-        # retrieval space, so no rerank model is loaded. Tests that need the
-        # other state set these two attributes.
         self.active_rerank_model = None
         self.mode = "exact-cosine"
 
@@ -78,11 +71,6 @@ class DummyEngine:
 
 @pytest.fixture(autouse=True)
 def fresh_rate_limiter():
-    """
-    The limiter is a process-global singleton, so without this every test spends
-    from the buckets the previous ones drained and the suite fails in an order-
-    dependent way.
-    """
     appmod.ratelimit.reset()
     yield
     appmod.ratelimit.reset()

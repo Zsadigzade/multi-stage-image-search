@@ -107,7 +107,14 @@ _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 
 # Most results a caller can ask for. Stage 1 only fetches RETRIEVAL_TOP_K
 # candidates and stage 2 just reorders them, so we cannot return more than this.
-MAX_TOP_K = 50
+#
+# Read from the setting rather than written out again. When this was the literal
+# 50 it agreed with the default pool by coincidence: SearchEngine._effective_top_k
+# clamps against settings.RETRIEVAL_TOP_K, so lowering the pool to 20 left the
+# schema still accepting top_k=50 and the endpoint answering 200 with 20 results.
+# A parameter the schema accepts and the behaviour quietly ignores is the same
+# defect the original top_k had.
+MAX_TOP_K = settings.RETRIEVAL_TOP_K
 
 TopK = Field(
     default=None,
@@ -115,6 +122,23 @@ TopK = Field(
     le=MAX_TOP_K,
     description=f"How many results to return (1-{MAX_TOP_K}). Omit for the server default.",
 )
+
+
+def _check_top_k(top_k: int | None) -> None:
+    """Refuse a top_k the engine could not honour, rather than quietly returning less.
+
+    The schema bound above is fixed when this module is imported. This one reads
+    the setting at request time, so it stays correct if the pool is changed after
+    import -- which is what the tests do, and what a per-request pool size would.
+    Refusing is the point: silently returning 20 results for a request that asked
+    for 50 is how top_k was broken the first time.
+    """
+    if top_k is not None and top_k > settings.RETRIEVAL_TOP_K:
+        raise HTTPException(
+            422,
+            f"top_k={top_k} exceeds the {settings.RETRIEVAL_TOP_K} candidates stage 1 "
+            f"retrieves. Ask for {settings.RETRIEVAL_TOP_K} or fewer.",
+        )
 
 
 class TextQuery(BaseModel):
@@ -202,6 +226,7 @@ async def health():
 
 @app.post("/api/search/text", response_model=SearchResponseOut)
 async def search_text(body: TextQuery):
+    _check_top_k(body.top_k)
     eng = _require_engine()
     resp = await eng.search_text(body.query, top_k=body.top_k)
     return _response_to_out(resp, body.query)
@@ -229,7 +254,7 @@ def _load_and_prepare_image_from_bytes(data: bytes):
         raise HTTPException(400, "Invalid image file.") from None
 
     # Downscale very large images to a reasonable max dimension
-    max_dim = getattr(settings, "MAX_IMAGE_DIMENSION", None)
+    max_dim = settings.MAX_IMAGE_DIMENSION
     if max_dim and (img.width > max_dim or img.height > max_dim):
         img.thumbnail((max_dim, max_dim))
 
@@ -249,6 +274,7 @@ async def search_image(
     were indexed then searching would keep changing the dataset and all the
     Recall@K numbers would be wrong. Use scripts/index_images.py to add images.
     """
+    _check_top_k(top_k)
     eng = _require_engine()
 
     data = await file.read()
@@ -291,6 +317,7 @@ def _assert_fetchable_url(url: str) -> None:
 @app.post("/api/search/image_url", response_model=SearchResponseOut)
 async def search_image_url(body: ImageURLQuery):
     """Fetch an image by URL, resize if needed, and run image-based search."""
+    _check_top_k(body.top_k)
     eng = _require_engine()
 
     _assert_fetchable_url(body.url)
@@ -330,6 +357,7 @@ async def search_similar(
     query image itself is left out of the results, otherwise it would always come
     back as the first match.
     """
+    _check_top_k(top_k)
     eng = _require_engine()
     try:
         resp = await eng.search_similar(image_id, top_k=top_k)
@@ -415,7 +443,7 @@ async def get_metrics():
     where the time goes and how bad the slow requests get.
     """
     eng = _require_engine()
-    metrics = getattr(eng, "metrics", {}) or {}
+    metrics = eng.metrics or {}
 
     def _bucket(name: str) -> dict:
         samples = list(metrics.get(name, []))

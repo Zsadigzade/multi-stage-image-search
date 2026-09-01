@@ -78,8 +78,9 @@ real run, so you can tell working from broken.
 
 **1. Text search.** Type `a red double decker bus`. You should get a grid of buses
 within a second, the top result scoring about `0.33`. Try `a plate of pizza on a
-table` and `a man riding a skateboard` — same behaviour, different photos. There is
-no search button: it fires 400 ms after you stop typing, or immediately on Enter.
+table` and `a man riding a skateboard` — same behaviour, different photos. Search
+fires when you ask for it, on Enter or the search button, and never while you are
+still typing.
 
 **2. The pipeline panel — where the project's claim is visible.** After the first
 search, a three-part strip appears above the results showing what each stage cost:
@@ -164,9 +165,11 @@ for you to find:
   **15.1%** on pairs like `dog and couch`. The model does not compose terms well,
   and this is reported per stratum rather than pooled, because a pooled average
   would hide it.
-- **Recall@50 of 89.0% is a ceiling, not an achievement.** Stage 1 fetches 50
-  candidates, so no re-ranking of any kind can exceed it while R@1 sits at 30.4%.
-  That 58.6-point gap is the honest measure of remaining headroom.
+- **Recall@50 of 89.0% is a ceiling of the candidate pool, not of the model.**
+  Stage 1 fetches 50 candidates, so no re-ranking over *that pool* can exceed it
+  while R@1 sits at 30.4%: 58.6 points of headroom. The pool size is a config
+  value, though, so the ceiling moves when it does — measured with exact search,
+  R@100 is 96.0% and R@200 98.7%.
 
 Accuracy tables, how to reproduce each number, and the reasoning behind them are
 in [Accuracy](#accuracy). Everything above was measured on CPU.
@@ -219,17 +222,18 @@ empty — so check `/api/health` rather than trusting the screen.
 
 Three ways to get one.
 
-**It came with the repository.** The submission repository is expected to ship the
-index, in which case `data/chroma_db/` (15 MB) and `data/thumbnails/` (79 MB) are
-already present after cloning and there is nothing to do. Check rather than assume:
+**It came with the repository.** `data/chroma_db/` (15 MB) and `data/thumbnails/`
+(79 MB) are both gitignored, so a plain clone does *not* carry them and every search
+returns nothing until you supply them. If someone handed you a copy of the folder
+rather than a clone, they may already be there. Check rather than assume:
 
 ```powershell
 curl http://localhost:8000/api/health      # {"status":"ok","indexed_images":5000}
 ```
 
-`5000` means you are ready. `0` means you have a code-only clone — the public
-GitHub mirror gitignores everything under `data/` — so use one of the two options
-below, or ask for the index archive and unzip it into `data/`.
+`5000` means you are ready. `0` means you have a code-only clone — `data/` is
+gitignored, so this is the normal state after `git clone` — so use one of the two
+options below, or ask for the index archive and unzip it into `data/`.
 
 **Use the COCO index.** Run `notebooks/01_colab_index_coco.ipynb` on Google Colab
 with a T4 GPU. It takes about 20 minutes for val2017 and saves a `chroma_db`
@@ -427,10 +431,13 @@ about a point of that. That is the real evidence the pipeline is wired correctly
 a bug in an embedding pipeline, like wrong normalisation or mismatched
 preprocessing, usually lands far below the published baseline, not slightly off it.
 
-**Recall@50 is the ceiling for stage 2.** Stage 1 fetches 50 candidates and any
-stage 2 can only reorder them, so 89.0% is the best any reranker could ever reach
-while R@1 sits at 30.4%. That 58.6 point gap is why a stronger stage 2 is worth
-building, and checking it cost one line.
+**Recall@50 is the ceiling for stage 2 over a 50-candidate pool.** Stage 1 fetches
+50 candidates and any stage 2 can only reorder them, so 89.0% is the best a reranker
+could reach *without widening the pool*, while R@1 sits at 30.4%. That 58.6 point gap
+is why a stronger stage 2 is worth building, and checking it cost one line. The bound
+belongs to the pool rather than to the model: measured across the range with exact
+search, R@100 is 96.0% and R@200 98.7%, so widening 50 → 100 buys 6.6 points of
+ceiling for a few milliseconds. See `reports/TECHNICAL_REFERENCE.md` §9.
 
 **Stage 2 does nothing measurable here.** It changed the top 10 for 1 query out of
 5000 and moved no metric. Calling it a reranking stage that improves results would
@@ -541,19 +548,22 @@ public demo that is the right trade, but a whole lecture hall shares one budget.
 
 ```powershell
 pytest                  # everything
-pytest -m "not slow"    # what CI runs, 169 tests, under a second
+pytest -m "not slow"    # 176 tests, a few seconds
 pytest -m slow          # 15 tests that load the real CLIP weights
-cd frontend; npm run test -- --run    # 42 frontend tests
+cd frontend; npm run test -- --run    # 54 frontend tests
 ```
 
 The `slow` tests are the important ones for explainability. They check that two
 different queries give two different heatmaps and that the map is not the
 degenerate fallback. Those are the assertions that would have caught the silent
-failure described above, and CI cannot run them without downloading 338 MB of
+failure described above, and no CI could run them without downloading 338 MB of
 weights, so run them locally before touching the attention code.
 
-CI runs the fast suite, `ruff check`, `ruff format --check` and a frontend build on
-every push.
+`.gitlab-ci.yml` runs the fast suite, `ruff check`, `ruff format --check` and a
+frontend build on every push to this repository. `.github/workflows/ci.yml` is the
+same pipeline for the GitHub mirror; GitHub is no longer a remote here, so nothing
+in `.github/` runs any more — a workflow file stays in the tree looking alive after
+the remote it belonged to is removed.
 
 ## Deployment
 
@@ -603,8 +613,9 @@ One-time setup:
    Then check `git lfs ls-files | wc -l`, which should report about 5000 files. A
    count of 0 means the tracking rules were added after the files were staged, and
    the index has just been committed as plain text.
-3. In the GitHub repo, add a write-scoped Hugging Face token as the `HF_TOKEN`
-   secret and the Space id (`owner/name`) as the `HF_SPACE` variable.
+3. In the GitHub mirror — `deploy-hf.yml` is a GitHub Actions workflow, so the
+   deploy runs there and not on GitLab — add a write-scoped Hugging Face token as
+   the `HF_TOKEN` secret and the Space id (`owner/name`) as the `HF_SPACE` variable.
 
 After that `.github/workflows/deploy-hf.yml` pushes the code to the Space on every
 green `main`. It syncs code only and skips `data/`, so a deploy cannot wipe the

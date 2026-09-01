@@ -391,7 +391,7 @@ class SearchEngine:
             logger.debug("Failed to write heatmap cache; continuing without caching")
 
         if wrote:
-            self._heatmap_writes = getattr(self, "_heatmap_writes", 0) + 1
+            self._heatmap_writes += 1
             if self._heatmap_writes % HEATMAP_SWEEP_INTERVAL == 0:
                 self._sweep_heatmap_cache()
 
@@ -409,7 +409,7 @@ class SearchEngine:
         meant listing the whole folder just to find out nothing had to go.
         """
         try:
-            max_files = getattr(settings, "HEATMAP_CACHE_MAX_FILES", 500)
+            max_files = settings.HEATMAP_CACHE_MAX_FILES
             files = [
                 os.path.join(settings.HEATMAP_CACHE_DIR, fn)
                 for fn in os.listdir(settings.HEATMAP_CACHE_DIR)

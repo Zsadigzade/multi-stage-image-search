@@ -14,9 +14,55 @@ import io
 import pytest
 
 import backend.app as appmod
-from backend.app import settings
+from backend.app import MAX_TOP_K, settings
 
-MAX_TOP_K = 50
+
+def test_the_schema_ceiling_equals_the_behavioural_ceiling():
+    """The number the schema accepts must be the number the engine will return.
+
+    MAX_TOP_K used to be the literal 50, which agreed with the default pool by
+    coincidence. _effective_top_k clamps against settings.RETRIEVAL_TOP_K, so a
+    smaller configured pool left the schema still accepting top_k=50 while the
+    endpoint answered 200 with fewer results than were asked for -- no 422, no
+    warning. That is the original top_k defect in a second place: a parameter the
+    schema accepts and the behaviour quietly ignores.
+    """
+    from backend.search_engine import SearchEngine
+
+    assert MAX_TOP_K == settings.RETRIEVAL_TOP_K
+    assert SearchEngine._effective_top_k(MAX_TOP_K) == MAX_TOP_K
+
+
+def test_a_request_at_the_ceiling_is_not_silently_truncated(client, counting_engine):
+    """Asking for exactly the ceiling returns exactly the ceiling."""
+    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": MAX_TOP_K})
+
+    assert resp.status_code == 200
+    assert len(resp.json()["results"]) == MAX_TOP_K
+
+
+@pytest.mark.parametrize(
+    "path,call",
+    [
+        ("text", lambda c: c.post("/api/search/text", json={"query": "a dog", "top_k": 30})),
+        ("similar", lambda c: c.get("/api/similar/img0", params={"top_k": 30})),
+    ],
+)
+def test_a_top_k_above_the_pool_is_refused_not_truncated(
+    client, counting_engine, monkeypatch, path, call
+):
+    """A shrunk pool must produce a 422, never a 200 carrying fewer results.
+
+    This is the failure the import-time schema bound cannot catch: it is fixed
+    when app.py loads, so a pool changed afterwards leaves it accepting requests
+    the engine will silently clamp.
+    """
+    monkeypatch.setattr(settings, "RETRIEVAL_TOP_K", 20)
+
+    resp = call(client)
+
+    assert resp.status_code == 422, f"{path} accepted a top_k the engine would clamp"
+    assert "20" in resp.json()["detail"]
 
 
 @pytest.fixture

@@ -34,6 +34,49 @@ class FakeClock:
 
 
 # ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
+
+
+def test_the_default_budgets_match_the_deployment_settings():
+    """ratelimit.py and config.py each hold the same four numbers.
+
+    ratelimit.py deliberately does not import Settings -- it is the one module
+    that has to work with no configuration loaded -- so the deployment defaults
+    in config.py are a second, unlinked copy. Nothing but this test stops one
+    being changed without the other, which would make the limiter behave one way
+    under the tests and another way in the container.
+    """
+    from backend.config import Settings
+
+    defaults = Settings.model_fields
+    assert ratelimit.DEFAULT_SEARCH_PER_MIN == defaults["RATE_LIMIT_SEARCH_PER_MIN"].default
+    assert ratelimit.DEFAULT_HEAVY_PER_MIN == defaults["RATE_LIMIT_HEAVY_PER_MIN"].default
+    assert ratelimit.DEFAULT_SEARCH_BURST == defaults["RATE_LIMIT_SEARCH_BURST"].default
+    assert ratelimit.DEFAULT_HEAVY_BURST == defaults["RATE_LIMIT_HEAVY_BURST"].default
+
+
+def test_a_fresh_policy_starts_on_the_default_budgets():
+    """The defaults have to survive __init__ and reset(), not only configure().
+
+    They used to be written out in three places and reached, on the first call,
+    through a getattr default inside configure() -- so a policy that had never
+    been configured still answered with a plausible budget instead of failing.
+    """
+    policy = ratelimit._Policy()
+
+    assert policy.search.capacity == ratelimit.DEFAULT_SEARCH_BURST
+    assert policy.search.refill_per_sec == ratelimit.DEFAULT_SEARCH_PER_MIN / 60.0
+    assert policy.heavy.capacity == ratelimit.DEFAULT_HEAVY_BURST
+    assert policy.heavy.refill_per_sec == ratelimit.DEFAULT_HEAVY_PER_MIN / 60.0
+
+    # A partial reconfigure keeps the budgets it was not given.
+    policy.configure(heavy_burst=3)
+    assert policy.search.capacity == ratelimit.DEFAULT_SEARCH_BURST
+    assert policy.heavy.capacity == 3
+
+
+# ---------------------------------------------------------------------------
 # TokenBucketLimiter
 # ---------------------------------------------------------------------------
 

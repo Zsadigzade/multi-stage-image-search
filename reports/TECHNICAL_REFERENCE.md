@@ -472,9 +472,9 @@ bundle from a single origin — one process, one port, **no CORS surface**.
 
 | Suite | Count | Notes |
 |---|---|---|
-| pytest (fast) | 174 | no model downloads |
+| pytest (fast) | 176 | no model downloads |
 | pytest (slow) | 15 | model-backed, excluded from CI |
-| vitest | 42 | frontend |
+| vitest | 54 | frontend |
 
 Plus `ruff check` and `ruff format --check` across the repo (`reports/` is
 excluded from formatting, because a repo-wide formatter reformats Python fenced
@@ -501,7 +501,7 @@ have named them first.
 | **Two-term queries are weak** | P@10 15.1 %. A real limitation, measured rather than hidden. |
 | **`data/` is not in the repository** | 94 MB. A fresh clone starts cleanly and every search returns nothing. `RUN_ME.bat` detects this and refuses to start with instructions, so it fails honestly — but a reviewer cloning the repo cannot see it work without obtaining the index separately. **This is the biggest remaining gap.** |
 | **No live deployment** | The Hugging Face Space does not exist. The Dockerfile, the checklist and the smoke test are all written and the container has been built and verified locally. |
-| **No CI** | Moving the submission to GitLab disabled the GitHub Actions workflow. Local runs are currently the only gate. |
+| **CI is younger than the code** | Moving the submission to GitLab silently disabled the GitHub Actions workflow, which stayed in the tree looking alive; `.gitlab-ci.yml` now runs the same lint, fast-pytest and frontend jobs on push. Everything committed before it was gated only by local runs. |
 | **`data/images` is empty by design** | It held a byte-identical duplicate of the thumbnails. The API degrades both URLs to whichever file exists. Not damage. |
 
 ---
@@ -656,9 +656,9 @@ python scripts/measure_container_latency.py
 python scripts/smoke_deploy.py http://localhost:8000
 
 # Tests
-pytest -m "not slow"        # 174
+pytest -m "not slow"        # 176
 pytest -m slow              # 15, downloads models
-cd frontend && npm test     # 42
+cd frontend && npm test     # 54
 ruff check . && ruff format --check .
 ```
 
@@ -719,7 +719,7 @@ reports/
   metrics/runs/*.json|.log       raw per-query results + console logs
   stage1_foundation/             historical stage-1 records (marked as such)
 
-tests/                       174 fast + 15 slow pytest
+tests/                       176 fast + 15 slow pytest
 eval/phrase_queries_v1.json  the 318-query phrase benchmark
 data/                        NOT in the repository — see §13
 ```

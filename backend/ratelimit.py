@@ -29,6 +29,15 @@ _UNLIMITED_EXACT = ("/api/health",)
 _HEAVY_PREFIXES = ("/api/search/image",)
 _HEAVY_SUFFIXES = ("/heatmap",)
 
+# The starting budgets, in one place. They were written out three times -- here,
+# in _Policy.__init__ and in reset() -- which is three chances for a change to
+# land in two of them. backend/config.py carries the same four numbers as the
+# deployment defaults, and test_ratelimit.py asserts the two agree.
+DEFAULT_SEARCH_PER_MIN = 60
+DEFAULT_HEAVY_PER_MIN = 30
+DEFAULT_SEARCH_BURST = 20
+DEFAULT_HEAVY_BURST = 10
+
 
 @dataclass
 class _Bucket:
@@ -144,9 +153,10 @@ def client_key(request, trust_forwarded_for: bool, trusted_hops: int = 1) -> str
                 # If there are fewer entries than configured hops, take the first
                 # one, since that is the best we have.
                 return parts[-hops] if len(parts) >= hops else parts[0]
-    client = getattr(request, "client", None)
-    host = getattr(client, "host", None) if client else None
-    return host or "unknown"
+    # Starlette always sets request.client, but it is None when there is no
+    # socket peer -- an ASGI transport that does not carry one, or a test client.
+    client = request.client
+    return client.host if client else "unknown"
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +171,15 @@ class _Policy:
         self.enabled = True
         self.trust_forwarded_for = False
         self.trusted_hops = 1
+        # configure() keeps whichever budget the caller does not override, so
+        # these have to exist before the first call rather than being conjured
+        # by a getattr default inside it -- a default standing in for state
+        # __init__ should have set turns a missing attribute into a plausible
+        # wrong answer instead of a crash.
+        self._search_per_min = DEFAULT_SEARCH_PER_MIN
+        self._heavy_per_min = DEFAULT_HEAVY_PER_MIN
+        self._search_burst = DEFAULT_SEARCH_BURST
+        self._heavy_burst = DEFAULT_HEAVY_BURST
         self.search: TokenBucketLimiter | None = None
         self.heavy: TokenBucketLimiter | None = None
         self.configure()
@@ -176,13 +195,13 @@ class _Policy:
         trusted_hops: int | None = None,
     ) -> None:
         if search_per_min is None:
-            search_per_min = getattr(self, "_search_per_min", 60)
+            search_per_min = self._search_per_min
         if heavy_per_min is None:
-            heavy_per_min = getattr(self, "_heavy_per_min", 30)
+            heavy_per_min = self._heavy_per_min
         if search_burst is None:
-            search_burst = getattr(self, "_search_burst", 20)
+            search_burst = self._search_burst
         if heavy_burst is None:
-            heavy_burst = getattr(self, "_heavy_burst", 10)
+            heavy_burst = self._heavy_burst
 
         self._search_per_min = search_per_min
         self._heavy_per_min = heavy_per_min
@@ -216,7 +235,12 @@ def reset() -> None:
     policy.enabled = True
     policy.trust_forwarded_for = False
     policy.trusted_hops = 1
-    policy.configure(search_per_min=60, heavy_per_min=30, search_burst=20, heavy_burst=10)
+    policy.configure(
+        search_per_min=DEFAULT_SEARCH_PER_MIN,
+        heavy_per_min=DEFAULT_HEAVY_PER_MIN,
+        search_burst=DEFAULT_SEARCH_BURST,
+        heavy_burst=DEFAULT_HEAVY_BURST,
+    )
 
 
 def configure_from_settings(settings) -> None:

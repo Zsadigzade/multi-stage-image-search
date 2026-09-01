@@ -386,7 +386,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 1 ................................................................. -->
 <section class="slide title-slide" id="s1">
-  <div class="rail"><span>Multi-Stage Image Search</span><span class="stage">01 / 18</span></div>
+  <div class="rail"><span>Multi-Stage Image Search</span><span class="stage">01 / 16</span></div>
   <div>
     <h1>Find a photo by describing it, then see why the model picked it</h1>
     <p class="lead" style="margin-top:18px">You type words. The system searches 5000 photos and
@@ -420,7 +420,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 2 ................................................................. -->
 <section class="slide" id="s2">
-  <div class="rail"><span>What it is</span><span class="stage">02 / 18</span></div>
+  <div class="rail"><span>What it is</span><span class="stage">02 / 16</span></div>
   <h2>What the app looks like</h2>
   <div class="cols wide-left">
     <figure>
@@ -454,7 +454,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 3 ................................................................. -->
 <section class="slide" id="s3">
-  <div class="rail"><span>The problem</span><span class="stage">03 / 18</span></div>
+  <div class="rail"><span>The problem</span><span class="stage">03 / 16</span></div>
   <h2>Why normal search does not work for photos</h2>
   <div class="cols">
     <div>
@@ -473,14 +473,14 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
         <li>A fast way to find the closest numbers out of 5000</li>
       </ul>
       <div class="callout" style="margin-top:16px">This is exactly what a model called CLIP already
-      does. That is why I used it instead of building my own model. Slide 5 explains that choice.</div>
+      does. That is why I used it instead of building my own model.</div>
     </div>
   </div>
 </section>
 
 <!-- 4 ................................................................. -->
 <section class="slide" id="s4">
-  <div class="rail"><span>Theory &middot; CLIP</span><span class="stage">04 / 18</span></div>
+  <div class="rail"><span>Theory &middot; CLIP</span><span class="stage">04 / 16</span></div>
   <h2>How CLIP works</h2>
   <div class="cols">
     <div>
@@ -495,7 +495,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
       up near the photos it describes. Searching is then just measuring distance.</p>
       <div class="callout" style="margin-top:16px">One thing to remember for later: text numbers and
       photo numbers sit in slightly different parts of that space. This is called the modality gap.
-      It is why a text match scores around 0.3 and never close to 1. Slide 15.</div>
+      It is why a text match scores around 0.3 and never close to 1. Slide 13.</div>
     </div>
     <div>
       <h3>The image side, in detail</h3>
@@ -508,7 +508,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
       </ul>
       <p style="margin-top:14px">The 7&times;7 grid is important later. It is the finest detail the
       heatmap can ever show, because one patch is 2&thinsp;% of the photo. That explains the weakest
-      number on slide 13.</p>
+      number on slide 11.</p>
       <div class="flow" style="margin-top:16px">"a red bus"  --&gt; text network  --&gt; 512 numbers
    photo.jpg  --&gt; image network --&gt; 512 numbers
                  score = how close they point</div>
@@ -518,53 +518,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 5 ................................................................. -->
 <section class="slide" id="s5">
-  <div class="rail"><span>Scope &middot; important</span><span class="stage">05 / 18</span></div>
-  <h2>I did not train CLIP, and here is why</h2>
-  <div class="cols">
-    <div>
-      <p><strong>I used CLIP as it was published, without changing it.</strong> There is no training
-      loop in my code, so there are no loss curves. What I built is everything around the model: the
-      database of photo numbers, the search pipeline, the heatmap explanation, the tests that measure
-      how well it works, and the deployment.</p>
-      <h3 style="margin-top:18px">Why this is the right choice here</h3>
-      <ul>
-        <li><strong>Training CLIP needs 400 million pairs and a cluster of GPUs.</strong> I have a
-        laptop with no GPU and a free Colab account.</li>
-        <li><strong>My results match the published ones, and that is the proof my code is correct.</strong>
-        If I had made a mistake in the pipeline, like normalising wrongly or mixing up which photo
-        belongs to which vector, my numbers would be far below the published ones, not one point
-        away from them.</li>
-        <li><strong>Fine-tuning on these 5000 photos would ruin my own tests</strong>, because those
-        are the same photos I measure on.</li>
-      </ul>
-    </div>
-    <div>
-      <h3>If you want a fine-tune, this is how I would do it</h3>
-      <p>Written the same way as the rest of my experiments: decide the rule first, then run it.</p>
-      <ul>
-        <li><strong>Data:</strong> COCO <code>train2017</code> captions. These are different photos
-        from the 5000 I search, so my tests stay honest.</li>
-        <li><strong>Method:</strong> freeze CLIP and train a small extra layer on top (LoRA or a
-        linear head), using the same InfoNCE loss.</li>
-        <li><strong>Graphs:</strong> training loss and validation loss per step, plus accuracy on a
-        held-out set at each checkpoint.</li>
-        <li><strong>The rule, decided before running:</strong> only keep it if it beats the current
-        system by more than the noise in the measurement.</li>
-      </ul>
-      <div class="callout" style="margin-top:16px">I already used this rule once. Before testing a
-      bigger model for stage 2, I wrote the accept-or-reject rule into commit <code>ab4c677</code>,
-      before I had any numbers. Slide 14 is a test I ran and lost, and kept anyway.</div>
-    </div>
-  </div>
-  <details class="notes"><summary>Presenter note</summary>
-  <p>Say this yourself, early, before he asks. Then move to what you did build. If he asks for loss
-  curves, this slide is the answer: there are none, here is why, and here is how I would produce
-  them.</p></details>
-</section>
-
-<!-- 6 ................................................................. -->
-<section class="slide" id="s6">
-  <div class="rail"><span>Architecture</span><span class="stage">06 / 18</span></div>
+  <div class="rail"><span>Architecture</span><span class="stage">05 / 16</span></div>
   <h2>The three stages</h2>
   <div class="pipeline">
     <div class="stage-card">
@@ -578,7 +532,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
       <div class="t">Exact comparison</div>
       <div class="d">Compare those 50 again, this time exactly, to fix any that the fast search put
       in the wrong order.</div>
-      <div class="ms">0.3 ms &middot; almost never changes anything, slide 11</div>
+      <div class="ms">0.3 ms &middot; almost never changes anything</div>
     </div>
     <div class="stage-card">
       <div class="k">Stage 3 &middot; explain</div>
@@ -616,9 +570,9 @@ React             the web page you actually use</div>
   </div>
 </section>
 
-<!-- 7 ................................................................. -->
-<section class="slide" id="s7">
-  <div class="rail"><span>Stage 1</span><span class="stage">07 / 18</span></div>
+<!-- 6 ................................................................. -->
+<section class="slide" id="s6">
+  <div class="rail"><span>Stage 1</span><span class="stage">06 / 16</span></div>
   <h2>Stage 1: the fast search</h2>
   <div class="cols">
     <div>
@@ -655,9 +609,9 @@ React             the web page you actually use</div>
   </div>
 </section>
 
-<!-- 8 ................................................................. -->
-<section class="slide" id="s8">
-  <div class="rail"><span>Results &middot; captions</span><span class="stage">08 / 18</span></div>
+<!-- 7 ................................................................. -->
+<section class="slide" id="s7">
+  <div class="rail"><span>Results &middot; captions</span><span class="stage">07 / 16</span></div>
   <h2>Test 1: search with a full sentence</h2>
   <div class="cols wide-left">
     <div>
@@ -737,9 +691,9 @@ React             the web page you actually use</div>
   </div>
 </section>
 
-<!-- 9 ................................................................. -->
-<section class="slide" id="s9">
-  <div class="rail"><span>Results &middot; short phrases</span><span class="stage">09 / 18</span></div>
+<!-- 8 ................................................................. -->
+<section class="slide" id="s8">
+  <div class="rail"><span>Results &middot; short phrases</span><span class="stage">08 / 16</span></div>
   <h2>Test 2: search the way people really type</h2>
   <div class="cols wide-left">
     <div>
@@ -798,9 +752,9 @@ React             the web page you actually use</div>
   </div>
 </section>
 
-<!-- 10 ................................................................ -->
-<section class="slide" id="s10">
-  <div class="rail"><span>Results &middot; photo search</span><span class="stage">10 / 18</span></div>
+<!-- 9 ................................................................ -->
+<section class="slide" id="s9">
+  <div class="rail"><span>Results &middot; photo search</span><span class="stage">09 / 16</span></div>
   <h2>Test 3: searching with a photo instead of words</h2>
   <div class="cols">
     <div>
@@ -832,49 +786,9 @@ React             the web page you actually use</div>
   </div>
 </section>
 
-<!-- 11 ................................................................ -->
-<section class="slide" id="s11">
-  <div class="rail"><span>Stage 2 &middot; a result I did not want</span><span class="stage">11 / 18</span></div>
-  <h2>Stage 2 barely does anything, and I say so</h2>
-  <div class="cols">
-    <div>
-      <p>Stage 2 takes the 50 photos from stage 1 and compares them again, exactly this time, using
-      the same numbers. So the only thing it can fix is when two photos were very close and the fast
-      search got their order slightly wrong. With only 5000 photos, that almost never happens.</p>
-      <div class="scroll-x" style="margin-top:16px"><table>
-        <thead><tr><th>test</th><th class="n">searches</th><th class="n">times it changed the top 10</th></tr></thead>
-        <tbody>
-          <tr><td>full sentences</td><td class="n">5000</td><td class="n">1</td></tr>
-          <tr><td>short phrases</td><td class="n">318</td><td class="n win">0</td></tr>
-          <tr><td>live container check</td><td class="n">8</td><td class="n">0</td></tr>
-        </tbody>
-      </table></div>
-      <div class="callout" style="margin-top:16px"><strong>So I do not call it a reranker.</strong>
-      I call it a double-check, in the documents, in the code and in the API. The results page even
-      prints it for every search: <em>"Stage 2 reordered 0 of 10 results."</em> You can watch it do
-      nothing.</div>
-    </div>
-    <div>
-      <h3>Then why keep it?</h3>
-      <ul>
-        <li>It costs <strong>0.3 ms</strong> out of about 50 ms, so it is nearly free</li>
-        <li>With more photos, the fast search makes more mistakes and this starts to matter</li>
-        <li>It is the place where a stronger model would plug in later</li>
-      </ul>
-      <h3 style="margin-top:18px">The bigger model that is not switched on</h3>
-      <p>I wrote the code for a stronger model (ViT-L/14) but I do not load it. It is 600 MB and it
-      would need its own set of numbers for all 5000 photos, which I have not built yet. Loading it
-      without that would just waste memory.</p>
-      <div class="callout plain" style="margin-top:14px">There is room for it to help. The right
-      photo is inside the 50 for 89&thinsp;% of searches, but only first for 31&thinsp;%. So a really
-      good reranker has about <strong>58 points</strong> to win.</div>
-    </div>
-  </div>
-</section>
-
-<!-- 12 ................................................................ -->
-<section class="slide" id="s12">
-  <div class="rail"><span>Stage 3 &middot; how it works</span><span class="stage">12 / 18</span></div>
+<!-- 10 ................................................................ -->
+<section class="slide" id="s10">
+  <div class="rail"><span>Stage 3 &middot; how it works</span><span class="stage">10 / 16</span></div>
   <h2>How the heatmap is made</h2>
   <div class="cols wide-left">
     <div>
@@ -909,9 +823,9 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
-<!-- 13 ................................................................ -->
-<section class="slide" id="s13">
-  <div class="rail"><span>Stage 3 &middot; the bug</span><span class="stage">13 / 18</span></div>
+<!-- 11 ................................................................ -->
+<section class="slide" id="s11">
+  <div class="rail"><span>Stage 3 &middot; the bug</span><span class="stage">11 / 16</span></div>
   <h2>The heatmap was in the wrong place, and only measuring found it</h2>
   <div class="cols wide-left">
     <div>
@@ -985,9 +899,9 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
-<!-- 14 ................................................................ -->
-<section class="slide" id="s14">
-  <div class="rail"><span>Method</span><span class="stage">14 / 18</span></div>
+<!-- 12 ................................................................ -->
+<section class="slide" id="s12">
+  <div class="rail"><span>Method</span><span class="stage">12 / 16</span></div>
   <h2>I tried the textbook method and it lost</h2>
   <div class="cols">
     <div>
@@ -1023,9 +937,9 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
-<!-- 15 ................................................................ -->
-<section class="slide" id="s15">
-  <div class="rail"><span>Being honest in the app</span><span class="stage">15 / 18</span></div>
+<!-- 13 ................................................................ -->
+<section class="slide" id="s13">
+  <div class="rail"><span>Being honest in the app</span><span class="stage">13 / 16</span></div>
   <h2>The score is not a percentage</h2>
   <div class="cols wide-left">
     <div>
@@ -1092,9 +1006,9 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
-<!-- 16 ................................................................ -->
-<section class="slide" id="s16">
-  <div class="rail"><span>Making it reliable</span><span class="stage">16 / 18</span></div>
+<!-- 14 ................................................................ -->
+<section class="slide" id="s14">
+  <div class="rail"><span>Making it reliable</span><span class="stage">14 / 16</span></div>
   <h2>What stops it breaking quietly</h2>
   <div class="cols-3">
     <div>
@@ -1130,7 +1044,7 @@ for each patch:  add up (gradient x activation)
   <div class="callout"><strong>One test that was not enough.</strong> "Two searches give two
   different heatmaps" passed the whole time the heatmap was in the wrong place, because both maps
   were wrong in exactly the same way. Only comparing against real object positions found it. That is
-  why the test on slide 13 exists.</div>
+  why the test on slide 11 exists.</div>
   <div class="figure-row">
     <div class="figure">
       <div class="value">no slower</div>
@@ -1150,22 +1064,22 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
-<!-- 17 ................................................................ -->
-<section class="slide" id="s17">
-  <div class="rail"><span>Limits</span><span class="stage">17 / 18</span></div>
+<!-- 15 ................................................................ -->
+<section class="slide" id="s15">
+  <div class="rail"><span>Limits</span><span class="stage">15 / 16</span></div>
   <h2>What it does not do</h2>
   <p class="lead">I would rather say these myself than have you find them.</p>
   <div class="scroll-x">
     <table>
       <thead><tr><th>limitation</th><th>details</th></tr></thead>
       <tbody>
-        <tr><td><strong>No training</strong></td><td>CLIP is used as published. There is no training loop in my code, so there are no loss curves. Slide 5 has the plan for one.</td></tr>
+        <tr><td><strong>No training</strong></td><td>CLIP is used as published. There is no training loop in my code, so there are no loss curves.</td></tr>
         <tr><td><strong>Two-word searches are weak</strong></td><td>Only 15.1&thinsp;% of the top 10 are right. This is a real limit of how CLIP encodes a query, and I measured it instead of hiding it.</td></tr>
         <tr><td><strong>Small objects are hard to highlight</strong></td><td>17.5&thinsp;%, which is 11 times better than luck, but a 7&times;7 grid cannot do much better.</td></tr>
         <tr><td><strong>Only 5000 photos</strong></td><td>The full COCO set is 118000. It would work, but then the database no longer fits inside the container the way I ship it.</td></tr>
         <tr><td><strong>The database is not in the repository</strong></td><td>It is 94 MB. So a fresh copy of the project starts empty. The launcher notices this and refuses to start, with instructions, instead of looking broken. <strong>This is the biggest gap.</strong></td></tr>
         <tr><td><strong>It is not online anywhere</strong></td><td>The Docker setup and the checks are written and work locally, but I have not put it on a public server.</td></tr>
-        <tr><td><strong>Stage 2 does almost nothing</strong></td><td>At this size it changes nearly no results. Slide 11.</td></tr>
+        <tr><td><strong>Stage 2 does almost nothing</strong></td><td>At this size it changes the order of the results almost never.</td></tr>
       </tbody>
     </table>
   </div>
@@ -1180,9 +1094,9 @@ for each patch:  add up (gradient x activation)
   </ul>
 </section>
 
-<!-- 18 ................................................................ -->
-<section class="slide" id="s18">
-  <div class="rail"><span>Reference</span><span class="stage">18 / 18</span></div>
+<!-- 16 ................................................................ -->
+<section class="slide" id="s16">
+  <div class="rail"><span>Reference</span><span class="stage">16 / 16</span></div>
   <h2>Where everything is</h2>
   <div class="cols">
     <div>
@@ -1220,7 +1134,7 @@ pytest -m "not slow"  &amp;&amp;  npm --prefix frontend test</div>
 
 <nav class="jump" aria-label="Slide navigation">
   <button type="button" id="prev" aria-label="Previous slide">&larr;</button>
-  <span id="counter" aria-live="polite">1 / 18</span>
+  <span id="counter" aria-live="polite">1 / 16</span>
   <button type="button" id="next" aria-label="Next slide">&rarr;</button>
 </nav>
 

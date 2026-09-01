@@ -103,6 +103,26 @@ that names a method is a claim about what ran.
 on small objects reads as failure and is 11× chance; 80.5 % on large objects reads as
 success and is 1.6× chance. The API serves both numbers together for that reason.
 
+**Part of the small stratum cannot be hit at all.** CLIP centre-crops, so an object
+lying entirely in a discarded band is never shown to the model and no map can point
+at it. Counting those in the full 1200-item run:
+
+| stratum | objects with no part inside the crop |
+|---|---|
+| small | **27 / 400 (6.75 %)** |
+| medium | 4 / 400 |
+| large | 0 / 400 |
+
+So the small figure is measured against a ceiling of 93.25 %, not 100 %. The run has
+recorded `reachable` per item since the harness was written; this is the first time
+it has been reported. It does not change any number above — every arm faces the same
+ceiling, and the paired comparisons are unaffected.
+
+**One category misses far below its band, for a reason that is not size.**
+`refrigerator` is 0/10 on medium objects where the band averages 59.5 %. It is not
+cropping, not an empty map, and not the renderer. See
+[heatmap-refrigerator.md](heatmap-refrigerator.md).
+
 ## Two other things fixed alongside
 
 **A map with nothing positive is no longer rendered.** Min-max normalisation over

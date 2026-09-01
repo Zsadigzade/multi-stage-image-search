@@ -37,7 +37,6 @@ describe('reorderedCount', () => {
   })
 
   it('counts the positions stage 2 actually moved', () => {
-    // Stage 1 ordered a, b, c. Stage 2 promoted c above b, so two positions moved.
     const rows = [row('a', 0.33, 0.33), row('c', 0.31, 0.325), row('b', 0.32, 0.32)]
 
     expect(reorderedCount(results(rows))).toBe(2)

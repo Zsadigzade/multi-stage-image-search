@@ -136,7 +136,6 @@ export default function SearchBar({
         disabled={isLoading}
       />
 
-      {/* Loading spinner */}
       {isLoading && (
         <div className="w-4 h-4 rounded-full border-2 border-primary-500 border-t-transparent animate-spin flex-shrink-0" />
       )}
@@ -218,7 +217,6 @@ export default function SearchBar({
               <button onClick={handleCapture} className="btn btn-primary">Capture</button>
               <button
                 onClick={() => {
-                  // Turn the camera off.
                   const tracks = videoRef.current?.srcObject?.getTracks?.() || []
                   tracks.forEach((t) => t.stop())
                   setShowCameraCapture(false)

@@ -83,10 +83,6 @@ export default function ImageCard({
           />
         )}
 
-        {/* Opens the preview. It is a real button covering the image rather than
-            an onClick on the card, so it is reachable by keyboard and announces
-            itself — and it sits below the action overlay, because a button
-            nested inside another button is invalid and swallows its own clicks. */}
         <button
           type="button"
           onClick={() => onOpenPreview(result)}
@@ -104,7 +100,6 @@ export default function ImageCard({
           </div>
         )}
 
-        {/* Hover action overlay */}
         <div className="absolute inset-0 z-20 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-end justify-center pb-3 gap-2 opacity-0 group-hover:opacity-100 pointer-events-none [&>button]:pointer-events-auto">
           {query && (
             <button
@@ -127,7 +122,6 @@ export default function ImageCard({
         </div>
       </div>
 
-      {/* Footer: scores */}
       <div className="px-2.5 py-2 flex items-center justify-between gap-1">
         <span className="text-xs text-gray-500 truncate flex-1 mr-1" title={result.filename}>
           {result.filename}

@@ -113,7 +113,6 @@ describe('ImageCard reports the score honestly', () => {
   })
 
   it('marks a strong text match, which the old 0.9 threshold never could', () => {
-    // `rerank_score >= 0.9` was unreachable for every text search ever run: the
     const strong = { ...RESULT, retrieval_score: 0.335, rerank_score: 0.335 }
     render(
       <ImageCard

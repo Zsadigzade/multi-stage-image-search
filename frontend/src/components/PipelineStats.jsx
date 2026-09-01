@@ -15,7 +15,6 @@ function Stage({ Icon, name, detail, ms }) {
   )
 }
 
-// How many of the shown results stage 2 actually moved.
 export function reorderedCount(results) {
   const rows = results.results ?? []
   const byStage1 = [...rows].sort((a, b) => b.retrieval_score - a.retrieval_score)
@@ -64,7 +63,6 @@ export default function PipelineStats({
         </div>
       </div>
 
-      {/* What stage 2 did to this page, stated rather than implied. */}
       <p
         className="mt-2 text-[11px] text-gray-500"
         data-testid="stage2-summary"
@@ -106,9 +104,6 @@ export default function PipelineStats({
           </label>
         )}
 
-        {/* Result count. Lives with the counts rather than in the header: it is a
-            property of the results, and it only means anything once there are
-            some. It is part of the query key, so changing it refetches. */}
         <label className="flex items-center gap-1.5">
           <span>show</span>
           <select

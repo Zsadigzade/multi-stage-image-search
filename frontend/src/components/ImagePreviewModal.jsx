@@ -21,7 +21,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
   const [showHeatmap, setShowHeatmap] = useState(true)
   const [naturalSize, setNaturalSize] = useState(null)
 
-  // Load the heatmap when the popup opens, but only for a text search.
   const canFetchHeatmap = Boolean(target.query)
 
   const {
@@ -88,7 +87,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
           </div>
 
           <div className="flex items-center gap-2 ml-4">
-            {/* Toggle heatmap / original */}
             {canFetchHeatmap && heatmapSrc && (
               <button
                 onClick={() => setShowHeatmap((v) => !v)}
@@ -121,7 +119,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
             </div>
           )}
 
-          {/* Error */}
           {isError && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-xs text-amber-400 bg-amber-900/30 px-3 py-1.5 rounded-lg z-10">
               <AlertCircle size={12} />
@@ -129,7 +126,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
             </div>
           )}
 
-          {/* No query warning */}
           {!canFetchHeatmap && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-gray-500 bg-gray-900 px-3 py-1.5 rounded-lg z-10">
               Heatmap not available for image queries
@@ -152,7 +148,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
           />
         </div>
 
-        {/* Details */}
         <aside
           className="md:w-72 flex-shrink-0 border-t md:border-t-0 md:border-l border-gray-800
                      px-4 py-3 md:overflow-y-auto"
@@ -186,10 +181,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
             )}
           </dl>
 
-          {/* Stage 2 re-scores in the same embedding space stage 1 already
-              ranked, so on this corpus it almost never changes anything. Saying
-              so where the two identical numbers appear is more honest than
-              printing them twice and letting the reader assume work happened. */}
           {stage2Unchanged && (
             <p
               className="mt-3 text-[11px] leading-relaxed text-gray-500 bg-gray-900/60
@@ -226,21 +217,12 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
 
         </div>
 
-        {/* Footer explanation.
-            The method is read from /api/stats rather than written here: the
-            depth fraction and the patch grid live in the encoder, and a
-            hardcoded caption would keep asserting a number after someone
-            retuned it. A caption that names a method is a claim. */}
         {showHeatmap && heatmapSrc && (
           <div
             className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500 space-y-1"
             data-testid="heatmap-method"
           >
             {localised === false ? (
-              /* No overlay was drawn. A query that matches no part of an image
-                 produces a saliency map with nothing positive in it, and
-                 normalising that used to paint the least-negative patch red and
-                 return a confident, inverted picture. Saying so is the answer. */
               <p data-testid="heatmap-not-localised" className="text-amber-500/80">
                 {heatmapData?.reason}
               </p>
@@ -259,10 +241,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
                 {stats?.retrieval_model ? ` · ${stats.retrieval_model}` : ''}
               </p>
             )}
-            {/* How often this map lands on the queried object, against the chance
-                of a random patch doing the same. The two are useless apart: 17.5%
-                on small objects is eleven times chance, and 80.5% on large ones is
-                only 1.6 times chance. */}
             {localisation && (
               <p className="text-[11px] text-gray-600" data-testid="heatmap-localisation">
                 Measured on 1200 COCO objects:{' '}

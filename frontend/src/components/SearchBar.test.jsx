@@ -48,7 +48,6 @@ describe('SearchBar searches when asked', () => {
   })
 
   it('searches when the submit button is clicked', async () => {
-    // Enter alone leaves anyone driving with a mouse without a way to search.
     const user = userEvent.setup()
     const { onTextSearch, input } = renderBar()
 

@@ -207,9 +207,7 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main */}
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
-        {/* Which mode is running, and what it is searching for. */}
         {triggered && (
           <div
             className="flex flex-wrap items-center gap-2 mb-3 text-xs"
@@ -235,7 +233,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Stage timings, and the result-count picker. */}
         {searchResults && !isLoading && (
           <PipelineStats
             results={searchResults}
@@ -248,9 +245,6 @@ export default function App() {
           />
         )}
 
-        {/* Break a compound query into its terms. Only offered when there is more
-            than one term, and only run on request: each term is a full search, so
-            doing it automatically would triple the cost of every pair query. */}
         {hasResults && !isLoading && breakdownTerms.length > 1 && !showBreakdown && (
           <button
             type="button"
@@ -267,7 +261,6 @@ export default function App() {
           <QueryBreakdown terms={breakdownTerms} onClose={() => setShowBreakdown(false)} />
         )}
 
-        {/* Error */}
         {failure && (
           <div
             className="card p-5 flex items-start gap-3 border-red-900/50"
@@ -281,17 +274,14 @@ export default function App() {
           </div>
         )}
 
-        {/* Loading */}
         {isLoading && <SkeletonGrid count={topK} />}
 
-        {/* Empty */}
         {showEmpty && (
           <div className="text-center text-gray-500 py-20">
             No results for {described ? <span className="text-gray-400">{described}</span> : 'that query'}.
           </div>
         )}
 
-        {/* Landing */}
         {!triggered && (
           <div className="text-center py-20 text-gray-600">
             <p className="text-2xl font-semibold text-gray-400 mb-2">
@@ -303,7 +293,6 @@ export default function App() {
           </div>
         )}
 
-        {/* Results */}
         {hasResults && !isLoading && (
           <ResultsGrid
             results={searchResults.results}
@@ -316,7 +305,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Preview / heatmap modal */}
       {previewTarget && (
         <ImagePreviewModal
           target={previewTarget}

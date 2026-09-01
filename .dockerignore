@@ -53,5 +53,3 @@ media
 # Dev-only tooling
 tests
 scripts
-start.ps1
-start.bat

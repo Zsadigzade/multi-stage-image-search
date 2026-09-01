@@ -104,4 +104,4 @@ text tower runs locally; the image embeddings come from the notebook.
 Stage 2 is a correctness pass. It must not be called a reranker anywhere in the
 report, the README, or the API — including `/api/stats`, which currently advertises
 `"rerank_model": "ViT-L/14"` for a model that is not loaded (raised to Part 2 in
-`reports/handoff/for-part-2-stats-rerank-model.md`).
+`reports/handoff/for-part-2-stats-rerank-model.md`, removed from the tree on 2026-09-01, last present at `9c8554c`).

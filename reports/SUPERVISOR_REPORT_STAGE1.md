@@ -2,6 +2,8 @@
 > Kept as a record of where the project stood at the time. Some statements here
 > were later found to be inaccurate — in particular the descriptions of the
 > heatmap and reranking stages. See [README.md](../README.md) for the current, verified state.
+> The files this report names under `reports/stage1_foundation/`, and the `start.ps1`
+> launcher it describes, were removed from the tree on 2026-09-01, last present at `9c8554c`. The text below is left as written.
 
 # Stage 1: Foundation & Data Preparation
 ## Supervisor Progress Report

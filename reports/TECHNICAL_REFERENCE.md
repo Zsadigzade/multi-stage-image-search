@@ -759,7 +759,6 @@ reports/
   metrics/PART1_PROTOCOL.md      pre-registered protocol
   metrics/*.md                   one file per measurement
   metrics/runs/*.json|.log       raw per-query results + console logs
-  stage1_foundation/             historical stage-1 records (marked as such)
 
 tests/                       209 fast + 15 slow pytest
 eval/phrase_queries_v1.json  the 318-query phrase benchmark

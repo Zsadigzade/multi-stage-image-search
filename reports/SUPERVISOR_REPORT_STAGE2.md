@@ -299,7 +299,7 @@ architecture diagram will have been redrawn around it.
 container, which runs with the rerank model switched off. The endpoint echoed a
 configuration value without asking whether the model was loaded. The API
 therefore advertised exactly the capability this report is at pains not to claim.
-Raised at `reports/handoff/for-part-2-stats-rerank-model.md`.
+Raised in a handoff note to Part 2 (`reports/handoff/for-part-2-stats-rerank-model.md`, removed from the tree on 2026-09-01, last present at `9c8554c`).
 
 **Fixed.** `SearchEngine.active_rerank_model_name()` returns a name only when a
 rerank encoder was actually constructed against a matching collection, and `None`

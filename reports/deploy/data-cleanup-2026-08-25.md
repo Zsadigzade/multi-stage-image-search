@@ -15,7 +15,8 @@ a human: none of this is in git and none of it is recoverable.
 
 ## Correction to the plan's inventory
 
-`PARALLEL_WORK_PLAN.md` §3.1b lists seven directories totalling "roughly 300 MB".
+`PARALLEL_WORK_PLAN.md` (removed from the tree on 2026-09-01, last present at `9c8554c`) §3.1b lists seven directories totalling
+"roughly 300 MB".
 The real figure is 578 MB across eleven items. The plan missed:
 
 | Item | Size | Why it was missed |

@@ -317,7 +317,7 @@ sufficient**: it passed throughout the months the heatmap was misregistered.
 |---|---|
 | `Dockerfile` | Three stages: `node:20-slim` builds the SPA, `python:3.11-slim` builds the venv, and a third `python:3.11-slim` runtime copies both in and runs as a non-root `user`. The index is baked in (82 MB). |
 | `docker-compose.yml` | One service, port 8000. |
-| `RUN_ME.bat` / `start.ps1` / `start.bat` | Windows launchers. `RUN_ME.bat` is the one to hand a reviewer. |
+| `RUN_ME.bat` / `scripts/run_me.ps1` | The Windows launcher. `RUN_ME.bat` is the wrapper to hand a reviewer; the PowerShell script does the checks, the venv and the start. |
 | `pyproject.toml` | ruff configuration and pytest markers. |
 | `.gitlab-ci.yml` | lint, fast pytest, frontend tests on every push. |
 | `eval/phrase_queries_v1.json` | The 318-query benchmark, committed as data. |

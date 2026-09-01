@@ -5,7 +5,8 @@ its own so that the decision rules in §5 and §6 can be shown to predate the re
 judge. If a later commit changes a rule in this file, that change is a finding in its own
 right and must say what it was and why.
 
-Supersedes §1.2, §1.3, §1.5 and §1.6 of `reports/PARALLEL_WORK_PLAN.md` where they differ.
+Supersedes §1.2, §1.3, §1.5 and §1.6 of `reports/PARALLEL_WORK_PLAN.md`
+(removed from the tree on 2026-09-01, last present at `9c8554c`) where they differ.
 The reason for each divergence is given inline.
 
 ---

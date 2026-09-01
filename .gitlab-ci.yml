@@ -1,9 +1,10 @@
 # GitLab CI — the pipeline that actually runs on push.
 #
-# `origin` is GitLab (the submission repository), so `.github/workflows/ci.yml`
-# no longer runs on anything: removing a remote silently disables the CI attached
-# to it while leaving the workflow file in the tree looking alive. This file is a
-# port of that workflow, and the two are meant to stay in step.
+# `origin` is GitLab (the submission repository), so this is the only pipeline
+# that runs. A GitHub Actions port of it used to sit in `.github/workflows/ci.yml`
+# and was deleted once GitHub stopped being a remote: removing a remote silently
+# disables the CI attached to it while leaving the workflow file in the tree
+# looking alive.
 #
 # Not covered here, on purpose: `pytest -m slow`. Those tests download 338 MB of
 # CLIP weights and are the ones that check the heatmap is query-conditional, so

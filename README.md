@@ -234,14 +234,22 @@ checks everything first, starts the server and opens the browser at
 <http://localhost:8000>. No Node, because the backend serves the committed React
 build itself. Details in [For the course coordinator](#for-the-course-coordinator).
 
-**Working on the frontend?** Use the dev server instead, so edits hot-reload:
+**Working on the frontend?** Run the dev server instead, so edits hot-reload.
+Run `RUN_ME.bat` once first — it makes the virtual environment and writes
+`backend/.env` — then start the two processes in two terminals:
 
 ```powershell
-.\start.ps1
+# terminal 1 - the API on :8000
+cd backend
+.venv\Scripts\uvicorn.exe app:app --reload --port 8000
+
+# terminal 2 - Vite on :5173
+cd frontend
+npm install
+npm run dev
 ```
 
-That makes the virtual environment, installs the Python and npm packages, and
-starts the backend and the frontend together. Then open <http://localhost:5173>.
+Then open <http://localhost:5173>.
 
 The backend listens on port 8000 and Vite forwards `/api` and `/media` to it, so
 you only need the one address. Note that `RUN_ME.bat` serves the *built* bundle in
@@ -635,10 +643,12 @@ failure described above, and no CI could run them without downloading 338 MB of
 weights, so run them locally before touching the attention code.
 
 `.gitlab-ci.yml` runs the fast suite, `ruff check`, `ruff format --check` and a
-frontend build on every push to this repository. `.github/workflows/ci.yml` is the
-same pipeline for the GitHub mirror; GitHub is no longer a remote here, so nothing
-in `.github/` runs any more — a workflow file stays in the tree looking alive after
-the remote it belonged to is removed.
+frontend build on every push to this repository. It is the only pipeline that
+runs. A GitHub Actions port of it lived in `.github/workflows/ci.yml` until
+GitHub stopped being a remote, and was deleted then: a workflow file stays in the
+tree looking alive after the remote it belonged to is removed, which is worth
+noticing before trusting a green badge. The one file left under `.github/` is
+`deploy-hf.yml`, which is documented below and is inert without its two settings.
 
 ## Deployment
 
@@ -739,7 +749,6 @@ Dockerfile                three stages: npm build, pip install, slim runtime
 docker-compose.yml        the same image locally on :8000
 RUN_ME.bat                double-click launcher, checks then starts, opens browser
 scripts/run_me.ps1        what RUN_ME.bat actually runs
-start.ps1 / start.bat     dev mode: venv setup plus backend and Vite together
 ```
 
 Everything under `data/` is gitignored. `frontend/dist/` deliberately is not — see

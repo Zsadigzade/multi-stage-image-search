@@ -356,6 +356,8 @@ async def get_stats():
         "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
         "rerank_model": engine.active_rerank_model_name() if engine else None,
         "rerank_mode": engine.rerank_mode() if engine else None,
+        "image_query_model": engine.active_image_model_name() if engine else None,
+        "image_query_space": engine.image_space() if engine else None,
         "heatmap": {
             "method": "gradient x activation",
             "depth_fraction": GRADCAM_DEPTH,

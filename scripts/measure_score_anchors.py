@@ -67,19 +67,28 @@ def main() -> None:
     junk = _nonsense_queries(N_NONSENSE, rng)
     junk_top1 = (_encode_text(model, junk) @ embeddings.T).max(axis=1)
 
-    print(f"image: {N_IMAGE_QUERIES} stored embeddings as queries")
-    query_rows = rng.sample(range(len(embeddings)), N_IMAGE_QUERIES)
+    image_embeddings, image_model = embeddings, settings.CLIP_RETRIEVAL_MODEL
+    if settings.DINOV2_COLLECTION_NAME in {c.name for c in client.list_collections()}:
+        dino = client.get_collection(settings.DINOV2_COLLECTION_NAME)
+        if dino.count() == count:
+            raw = dino.get(limit=count, include=["embeddings"])
+            image_embeddings = np.asarray(raw["embeddings"], dtype="float32")
+            image_embeddings /= np.linalg.norm(image_embeddings, axis=1, keepdims=True)
+            image_model = settings.DINOV2_MODEL
+
+    print(f"image: {N_IMAGE_QUERIES} stored embeddings as queries, space = {image_model}")
+    query_rows = rng.sample(range(len(image_embeddings)), N_IMAGE_QUERIES)
     image_top1 = []
     for row in query_rows:
-        sims = embeddings @ embeddings[row]
+        sims = image_embeddings @ image_embeddings[row]
         sims[row] = -np.inf
         image_top1.append(float(sims.max()))
     image_top1 = np.asarray(image_top1)
 
     pair_rng = np.random.default_rng(SEED)
-    a = pair_rng.integers(0, len(embeddings), N_RANDOM_PAIRS)
-    b = pair_rng.integers(0, len(embeddings), N_RANDOM_PAIRS)
-    random_pairs = np.einsum("ij,ij->i", embeddings[a], embeddings[b])
+    a = pair_rng.integers(0, len(image_embeddings), N_RANDOM_PAIRS)
+    b = pair_rng.integers(0, len(image_embeddings), N_RANDOM_PAIRS)
+    random_pairs = np.einsum("ij,ij->i", image_embeddings[a], image_embeddings[b])
 
     def summarise(values: np.ndarray) -> dict:
         return {
@@ -105,6 +114,7 @@ def main() -> None:
     payload = {
         "seed": SEED,
         "model": settings.CLIP_RETRIEVAL_MODEL,
+        "image_model": image_model,
         "index_size": count,
         "index_sha256": phrase_set.get("index_sha256"),
         "anchors": anchors,
@@ -119,7 +129,9 @@ def main() -> None:
             "of real top-1 scores. A bar scaled between them reads 0 for something "
             "indistinguishable from noise and 100 for as good as this index gets. "
             "The raw cosine is shown alongside because the bar is a reading aid, "
-            "not the measurement."
+            "not the measurement. The text anchors describe the CLIP text-image "
+            "space and the image anchors describe whichever space actually answers "
+            "image queries, which is the DINOv2 collection when one is built."
         ),
     }
 

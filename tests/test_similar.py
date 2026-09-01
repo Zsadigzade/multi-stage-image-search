@@ -74,6 +74,8 @@ class PassthroughReranker:
 def _engine(collection):
     engine = SearchEngine.__new__(SearchEngine)
     engine.collection = collection
+    engine.dino_encoder = None
+    engine.dino_collection = None
     engine.reranker = PassthroughReranker()
     engine.skip_rerank = False
     engine.metrics = SearchEngine._new_metrics()
@@ -219,17 +221,23 @@ def test_similar_route_is_registered_before_the_spa_mount():
 
 
 def test_similar_engine_embedding_is_read_from_the_index(monkeypatch):
+    """
+    The stored vector is used as the query, never a fresh encode of the image.
+    Spied on _image_query rather than _chroma_query because the image paths now
+    resolve their own collection: with DINOv2 loaded they read the second space,
+    and a spy on the CLIP-only helper would silently observe nothing.
+    """
     collection = FakeCollection()
     engine = _engine(collection)
     seen = {}
 
-    original = SearchEngine._chroma_query
+    original = SearchEngine._image_query
 
     def spy(self, embedding, n):
         seen["embedding"] = np.asarray(embedding).tolist()
         return original(self, embedding, n)
 
-    monkeypatch.setattr(SearchEngine, "_chroma_query", spy)
+    monkeypatch.setattr(SearchEngine, "_image_query", spy)
 
     asyncio.run(engine.search_similar("query-image", top_k=3))
 

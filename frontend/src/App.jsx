@@ -9,6 +9,7 @@ import {
   describeQuery,
   heatmapQueryFor,
   looksLikeImageUrl,
+  scaleModeFor,
   splitQueryTerms,
 } from './lib/search'
 import SearchBar from './components/SearchBar'
@@ -180,6 +181,7 @@ export default function App() {
   const mode = MODE_LABELS[searchMode]
 
   const scoreScale = { anchors: stats?.score_anchors ?? null, mode: searchMode }
+  const scoreBand = stats?.score_anchors?.[scaleModeFor(searchMode)] ?? null
 
   const breakdownTerms = searchMode === MODES.TEXT ? splitQueryTerms(textQuery) : []
   const described = describeQuery(searchState)
@@ -328,12 +330,17 @@ export default function App() {
           </div>
         )}
 
-        {hasResults && !isLoading && (
+        {hasResults && !isLoading && scoreBand && (
           <p className="mb-3 text-xs leading-relaxed text-gray-400">
-            The number on each card is a cosine similarity, not a percentage. Text
-            matches span roughly 0.24 to 0.35 whatever the query, so the bar beside it
-            shows where the score falls inside that measured range rather than how
-            confident the model is.
+            The number on each card is a cosine similarity, not a percentage.{' '}
+            {searchMode === MODES.TEXT
+              ? 'Text matches span a narrow band whatever the query'
+              : `Image matches are scored in the ${
+                  stats?.image_query_space === 'dinov2' ? 'DINOv2' : 'CLIP'
+                } space, which is a different quantity from a text score`}
+            {' '}— measured here as {scoreBand.floor.toFixed(2)} to{' '}
+            {scoreBand.ceiling.toFixed(2)}. The bar shows where the score falls inside
+            that range, not how confident the model is.
           </p>
         )}
 

@@ -98,6 +98,22 @@ class SearchEngine:
             self.retrieval_encoder, rerank_encoder, rerank_collection
         )
 
+        self.dino_encoder = None
+        self.dino_collection = self._get_dino_collection()
+        if self.dino_collection is not None and settings.LOAD_DINOV2:
+            try:
+                from models.dino_encoder import DinoEncoder
+
+                self.dino_encoder = DinoEncoder(model_name=settings.DINOV2_MODEL)
+            except Exception as exc:
+                logger.warning(
+                    f"Could not load {settings.DINOV2_MODEL} ({exc}). "
+                    "Image queries fall back to CLIP."
+                )
+                self.dino_collection = None
+        else:
+            self.dino_collection = None
+
         self.skip_rerank = settings.SKIP_RERANK_ON_CPU and self.retrieval_encoder.device == "cpu"
         if self.skip_rerank:
             logger.info("SKIP_RERANK_ON_CPU is set, so stage 2 is off and we keep stage 1 order.")
@@ -203,8 +219,8 @@ class SearchEngine:
         t_start = time.time()
 
         t1 = time.time()
-        query_emb = self.retrieval_encoder.encode_image(image)
-        raw = self._chroma_query(query_emb, n=self._effective_pool(pool))
+        query_emb = self._encode_image_query(image)
+        raw = self._image_query(query_emb, n=self._effective_pool(pool))
         retrieval_ms = (time.time() - t1) * 1000
 
         if not raw["ids"][0]:
@@ -224,13 +240,13 @@ class SearchEngine:
         t_start = time.time()
 
         t1 = time.time()
-        stored = self.collection.get(ids=[image_id], include=["embeddings"])
+        stored = self._image_collection().get(ids=[image_id], include=["embeddings"])
         embeddings = stored.get("embeddings")
         if embeddings is None or len(embeddings) == 0:
             raise UnknownImage(image_id)
 
         query_emb = np.asarray(embeddings[0], dtype=np.float32)
-        raw = self._chroma_query(query_emb, n=self._effective_pool(pool) + 1)
+        raw = self._image_query(query_emb, n=self._effective_pool(pool) + 1)
         raw = self._drop_candidate(raw, image_id)
         retrieval_ms = (time.time() - t1) * 1000
 
@@ -397,6 +413,35 @@ class SearchEngine:
     def get_index_size(self) -> int:
         return self.collection.count()
 
+    def image_space(self) -> str:
+        return "dinov2" if self.dino_encoder is not None else "clip"
+
+    def active_image_model_name(self) -> str | None:
+        if self.dino_encoder is None:
+            return None
+        return self.dino_encoder.model_name
+
+    def _get_dino_collection(self):
+        try:
+            existing = {c.name for c in self.chroma_client.list_collections()}
+            if settings.DINOV2_COLLECTION_NAME not in existing:
+                return None
+            collection = self.chroma_client.get_collection(settings.DINOV2_COLLECTION_NAME)
+            if collection.count() != self.collection.count():
+                logger.warning(
+                    f"'{settings.DINOV2_COLLECTION_NAME}' holds {collection.count()} vectors "
+                    f"against {self.collection.count()} images. A partial second space would "
+                    "answer some image queries and not others, so it is not used."
+                )
+                return None
+            logger.info(
+                f"Found '{settings.DINOV2_COLLECTION_NAME}' with {collection.count()} embeddings."
+            )
+            return collection
+        except Exception as exc:
+            logger.warning(f"Could not open the DINOv2 collection: {exc}")
+            return None
+
     def _get_rerank_collection(self):
         try:
             existing = {c.name for c in self.chroma_client.list_collections()}
@@ -441,11 +486,25 @@ class SearchEngine:
         ]
 
     def _chroma_query(self, embedding: np.ndarray, n: int) -> dict:
-        return self.collection.query(
+        return self._query_collection(self.collection, embedding, n)
+
+    def _image_collection(self):
+        return self.dino_collection if self.dino_encoder is not None else self.collection
+
+    def _query_collection(self, collection, embedding: np.ndarray, n: int) -> dict:
+        return collection.query(
             query_embeddings=[embedding.tolist()],
-            n_results=min(n, max(self.collection.count(), 1)),
+            n_results=min(n, max(collection.count(), 1)),
             include=["metadatas", "embeddings", "distances"],
         )
+
+    def _image_query(self, embedding: np.ndarray, n: int) -> dict:
+        return self._query_collection(self._image_collection(), embedding, n)
+
+    def _encode_image_query(self, image: Image.Image) -> np.ndarray:
+        if self.dino_encoder is not None:
+            return self.dino_encoder.encode_image(image)
+        return self.retrieval_encoder.encode_image(image)
 
     def _rerank_text(
         self,

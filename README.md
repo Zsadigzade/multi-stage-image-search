@@ -736,6 +736,7 @@ the comment in `.gitignore`.
 | `evaluate_heatmap.py` | pointing game over 1200 COCO objects | yes, per arm |
 | `diagnose_heatmap_category.py` | why one category misses, with overlays | only with `--against` |
 | `render_architecture.py` | regenerate `reports/architecture.svg` | no |
+| `index_dinov2.py` | build the DINOv2 collection from the same images | yes, loads DINOv2 |
 
 ## Roadmap
 

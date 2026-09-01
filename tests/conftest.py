@@ -20,6 +20,7 @@ class DummyEngine:
         self.added_images = []
         self.active_rerank_model = None
         self.mode = "exact-cosine"
+        self.active_image_model = None
 
     def get_index_size(self):
         return 1
@@ -29,6 +30,12 @@ class DummyEngine:
 
     def rerank_mode(self):
         return self.mode
+
+    def active_image_model_name(self):
+        return self.active_image_model
+
+    def image_space(self):
+        return "dinov2" if self.active_image_model else "clip"
 
     def add_image(self, path):
         self.added_images.append(path)

@@ -176,7 +176,7 @@ def similar_engine(engine):
 
     calls = []
 
-    async def search_similar(image_id, top_k=None):
+    async def search_similar(image_id, top_k=None, pool=None):
         calls.append((image_id, top_k))
         if image_id == "missing":
             # appmod.UnknownImage, not the one imported at the top of this file.

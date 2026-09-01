@@ -9,17 +9,32 @@ import {
   describeQuery,
   heatmapQueryFor,
   looksLikeImageUrl,
+  splitQueryTerms,
 } from './lib/search'
 import SearchBar from './components/SearchBar'
 import ResultsGrid from './components/ResultsGrid'
 import SkeletonGrid from './components/SkeletonGrid'
 import PipelineStats from './components/PipelineStats'
+import QueryBreakdown from './components/QueryBreakdown'
 import ImagePreviewModal from './components/ImagePreviewModal'
-import { BarChart2, AlertTriangle, Type, Upload, Link2, Images } from 'lucide-react'
+import { BarChart2, AlertTriangle, Type, Upload, Link2, Images, Split } from 'lucide-react'
 
-// Result counts the user can pick. The maximum is 50 because stage 1 only fetches
-// 50 candidates, and the API refuses anything bigger.
+// Result counts the user can pick. The ceiling is the candidate pool, because
+// stage 2 can only reorder what stage 1 fetched, and the API refuses more.
 const RESULT_COUNTS = [10, 24, 50]
+
+// Candidate pool sizes. null is the server default of 50, which is what every
+// number in reports/ was measured at.
+//
+// The pool bounds everything downstream. Measured with exact search on this
+// index: recall@50 89.4%, @100 96.0%, @200 98.7%. Widening 50 to 100 recovers 6.6
+// points of reachable ceiling for a few milliseconds; past 200 the curve is flat,
+// which is why the list stops there.
+const POOL_SIZES = [
+  { value: null, label: '50 (default)' },
+  { value: 100, label: '100' },
+  { value: 200, label: '200' },
+]
 
 // Names and icons for the search modes. The app used to switch from text to image
 // search without saying so, which was confusing when a pasted link ended in .jpg.
@@ -38,6 +53,11 @@ export default function App() {
   const [similarToId, setSimilarToId] = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)
   const [searchMode, setSearchMode] = useState(MODES.TEXT)
+  // The term-by-term breakdown is opt-in, and closes itself on a new search.
+  const [showBreakdown, setShowBreakdown] = useState(false)
+  // Null means "use the server default", which is the 50 every reported number
+  // was measured at. A wider pool is something the user asks for.
+  const [pool, setPool] = useState(null)
   const [triggered, setTriggered] = useState(false)
   const [topK, setTopK] = useState(24)
 
@@ -58,7 +78,7 @@ export default function App() {
   })
 
   // The search query itself
-  const searchState = { mode: searchMode, textQuery, imageFile, imageUrl, similarToId, topK }
+  const searchState = { mode: searchMode, textQuery, imageFile, imageUrl, similarToId, topK, pool }
 
   const {
     data: searchResults,
@@ -70,13 +90,13 @@ export default function App() {
     queryFn: () => {
       switch (searchMode) {
         case MODES.SIMILAR:
-          return searchSimilar(similarToId, topK)
+          return searchSimilar(similarToId, topK, pool)
         case MODES.URL:
-          return searchImageUrl(imageUrl, topK)
+          return searchImageUrl(imageUrl, topK, pool)
         case MODES.UPLOAD:
-          return searchImage(imageFile, topK)
+          return searchImage(imageFile, topK, pool)
         default:
-          return searchText(textQuery, topK)
+          return searchText(textQuery, topK, pool)
       }
     },
     enabled: triggered && canSearch(searchState),
@@ -90,6 +110,9 @@ export default function App() {
     setImageUrl(null)
     setSimilarToId(null)
     setAutoSwitchedFrom(null)
+    // A breakdown belongs to the query that opened it. Every search path clears
+    // the inputs through here, so closing it here covers all of them.
+    setShowBreakdown(false)
   }, [])
 
   const handleTextSearch = useCallback((query) => {
@@ -182,6 +205,15 @@ export default function App() {
   const hasResults = searchResults?.results?.length > 0
   const showEmpty = triggered && !isLoading && !isError && !hasResults
   const mode = MODE_LABELS[searchMode]
+
+  // The measured floor and ceiling the result bars are drawn against, plus which
+  // of the two sets applies. Null anchors are passed through unchanged so the
+  // cards show the raw cosine on its own rather than a scale nobody measured.
+  const scoreScale = { anchors: stats?.score_anchors ?? null, mode: searchMode }
+
+  // The terms a compound text query could be broken into. Empty when there is
+  // nothing to break apart, which is what hides the button.
+  const breakdownTerms = searchMode === MODES.TEXT ? splitQueryTerms(textQuery) : []
   const described = describeQuery(searchState)
   const failure = isError ? describeError(error) : null
 
@@ -251,7 +283,29 @@ export default function App() {
             topK={topK}
             counts={RESULT_COUNTS}
             onTopKChange={setTopK}
+            pool={pool}
+            pools={POOL_SIZES}
+            onPoolChange={setPool}
           />
+        )}
+
+        {/* Break a compound query into its terms. Only offered when there is more
+            than one term, and only run on request: each term is a full search, so
+            doing it automatically would triple the cost of every pair query. */}
+        {hasResults && !isLoading && breakdownTerms.length > 1 && !showBreakdown && (
+          <button
+            type="button"
+            onClick={() => setShowBreakdown(true)}
+            data-testid="breakdown-button"
+            className="mb-4 flex items-center gap-1.5 text-xs text-gray-400
+                       hover:text-primary-300 transition-colors"
+          >
+            <Split size={13} />
+            Search each term on its own ({breakdownTerms.join(', ')})
+          </button>
+        )}
+        {hasResults && showBreakdown && breakdownTerms.length > 1 && (
+          <QueryBreakdown terms={breakdownTerms} onClose={() => setShowBreakdown(false)} />
         )}
 
         {/* Error */}
@@ -295,6 +349,7 @@ export default function App() {
           <ResultsGrid
             results={searchResults.results}
             query={heatmapQueryFor({ mode: searchMode, textQuery })}
+            scoreScale={scoreScale}
             onOpenPreview={handleOpenPreview}
             onOpenHeatmap={handleOpenPreview}
             onSimilarSearch={handleSimilarSearch}

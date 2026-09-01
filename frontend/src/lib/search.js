@@ -20,7 +20,9 @@ export function looksLikeImageUrl(value) {
 // The cache key TanStack Query uses for a search.
 //
 // topK has to be in the key. Without it, changing the number of results would
-// just show the same cached results again and the picker would do nothing.
+// just show the same cached results again and the picker would do nothing. The
+// same goes for pool: it changes what stage 1 retrieves, so two pools are two
+// different searches even for the same words.
 export function buildSearchQueryKey({
   mode,
   textQuery = '',
@@ -28,12 +30,13 @@ export function buildSearchQueryKey({
   imageUrl = null,
   similarToId = null,
   topK,
+  pool = null,
 }) {
   switch (mode) {
     case MODES.SIMILAR:
-      return ['search', MODES.SIMILAR, similarToId, topK]
+      return ['search', MODES.SIMILAR, similarToId, topK, pool]
     case MODES.URL:
-      return ['search', MODES.URL, imageUrl, topK]
+      return ['search', MODES.URL, imageUrl, topK, pool]
     case MODES.UPLOAD:
       // A File object cannot go in the key, because two File objects are never
       // equal and it would refetch on every render. Name, size and modified time
@@ -43,10 +46,11 @@ export function buildSearchQueryKey({
         MODES.UPLOAD,
         imageFile ? `${imageFile.name}:${imageFile.size}:${imageFile.lastModified}` : null,
         topK,
+        pool,
       ]
     case MODES.TEXT:
     default:
-      return ['search', MODES.TEXT, textQuery, topK]
+      return ['search', MODES.TEXT, textQuery, topK, pool]
   }
 }
 
@@ -132,4 +136,90 @@ export function describeError(error) {
     title: `Search failed (${status})`,
     detail: detail || 'The server rejected the request.',
   }
+}
+
+// Which set of score anchors applies to a search mode.
+//
+// A CLIP cosine is not a percentage, and text and image queries do not even
+// produce the same quantity: a text query against this index scores about 0.24
+// for nonsense and 0.34 for a good match, while an image query against stored
+// image embeddings runs 0.64 to 0.94 because both sides are in the same modality.
+// Uploads, URLs and "more like this" all end up comparing an image embedding to
+// image embeddings, so they share one scale, and text gets its own.
+export function scaleModeFor(mode) {
+  return mode === MODES.TEXT ? 'text' : 'image'
+}
+
+// Put a raw cosine on 0..1 between the measured floor and ceiling for its mode.
+//
+// Returns null when the anchors were not shipped, which the caller must render as
+// "no bar", not as a bar at zero. The same arithmetic lives in
+// backend/score_scale.py, which the Python tests pin; this copy exists so the bar
+// can be drawn without a second request.
+export function scoreStrength(score, anchors, mode) {
+  if (!anchors) return null
+  const band = anchors[scaleModeFor(mode)]
+  if (!band) return null
+  const span = band.ceiling - band.floor
+  if (!(span > 0)) return null
+  return Math.max(0, Math.min(1, (score - band.floor) / span))
+}
+
+// Function words dropped when a query is broken into terms. A fixed list, not a
+// parser and not a part-of-speech tagger: the breakdown is a diagnostic the user
+// asks for explicitly, so it can afford to be obvious and wrong at the edges
+// rather than clever and unexplainable.
+const FUNCTION_WORDS = new Set([
+  'a', 'an', 'the', 'of', 'on', 'in', 'at', 'with', 'and', 'or',
+  'to', 'for', 'is', 'are', 'near', 'next', 'by',
+])
+
+// The most terms a breakdown will run. Each one costs a full search, so this is
+// a budget as much as a design choice.
+export const MAX_BREAKDOWN_TERMS = 3
+
+// Split a query into the terms a breakdown should search separately.
+//
+// Two-term queries are where this system is measurably weakest: P@10 is 86.3% on
+// single nouns and 15.1% on pairs like `dog and couch`. Searching each term on
+// its own and showing where the results overlap makes that failure visible
+// instead of leaving it as a number in a report.
+//
+// Commas and the word "and" are the split points, because that is how people
+// write a compound query. If neither appears, fall back to whitespace and drop
+// the function words, so `a dog on a couch` still yields dog and couch.
+export function splitQueryTerms(text) {
+  if (typeof text !== 'string') return []
+  const cleaned = text.trim().toLowerCase()
+  if (!cleaned) return []
+
+  let parts = cleaned.split(/\s*,\s*|\s+and\s+/).filter(Boolean)
+  if (parts.length < 2) {
+    parts = cleaned.split(/\s+/).filter((w) => w.length > 1 && !FUNCTION_WORDS.has(w))
+  }
+
+  const seen = new Set()
+  const terms = []
+  for (const part of parts.map((p) => p.trim()).filter(Boolean)) {
+    if (seen.has(part)) continue
+    seen.add(part)
+    terms.push(part)
+    if (terms.length === MAX_BREAKDOWN_TERMS) break
+  }
+  return terms.length > 1 ? terms : []
+}
+
+// Which image ids came back for more than one term.
+//
+// This is the whole point of the breakdown: CLIP handles each concept well on its
+// own and composes them badly, so a pair query often returns images matching one
+// term or the other and few matching both. The overlap is that gap, counted.
+export function overlappingIds(resultsByTerm) {
+  const counts = new Map()
+  for (const rows of resultsByTerm) {
+    for (const id of new Set((rows ?? []).map((r) => r.image_id))) {
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+    }
+  }
+  return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([id]) => id))
 }

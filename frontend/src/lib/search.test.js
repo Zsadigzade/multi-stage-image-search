@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  MAX_BREAKDOWN_TERMS,
   MODES,
   buildSearchQueryKey,
   canSearch,
@@ -7,6 +8,8 @@ import {
   describeQuery,
   heatmapQueryFor,
   looksLikeImageUrl,
+  overlappingIds,
+  splitQueryTerms,
 } from './search'
 
 // URL detection
@@ -113,7 +116,19 @@ describe('buildSearchQueryKey', () => {
 
   it('keys a similar-search by the image id', () => {
     expect(buildSearchQueryKey({ mode: MODES.SIMILAR, similarToId: 'img7', topK: 24 }))
-      .toEqual(['search', 'similar', 'img7', 24])
+      .toEqual(['search', 'similar', 'img7', 24, null])
+  })
+
+  it('keys the candidate pool too, so widening it refetches', () => {
+    // The pool changes what stage 1 retrieves, so two pools are two different
+    // searches for the same words. Without it in the key the picker would move
+    // and the cached results would come straight back.
+    const wide = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10, pool: 200 })
+    const narrow = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10 })
+
+    expect(wide).not.toEqual(narrow)
+    expect(wide.at(-1)).toBe(200)
+    expect(narrow.at(-1)).toBe(null)
   })
 })
 
@@ -213,5 +228,60 @@ describe('describeError', () => {
   it('survives being handed something that is not an axios error', () => {
     expect(() => describeError(undefined)).not.toThrow()
     expect(describeError(undefined).kind).toBe('unreachable')
+  })
+})
+
+// Breaking a compound query into its terms. Two-term queries are the measured
+// weak point of this system: P@10 is 86.3% on single nouns and 15.1% on pairs.
+// The breakdown searches each term separately so that gap is visible on screen.
+
+describe('splitQueryTerms', () => {
+  it('splits on the word "and"', () => {
+    expect(splitQueryTerms('dog and couch')).toEqual(['dog', 'couch'])
+  })
+
+  it('splits on commas', () => {
+    expect(splitQueryTerms('dog, couch, lamp')).toEqual(['dog', 'couch', 'lamp'])
+  })
+
+  it('falls back to whitespace and drops function words', () => {
+    expect(splitQueryTerms('a dog on a couch')).toEqual(['dog', 'couch'])
+  })
+
+  it('caps the number of terms, because each one costs a search', () => {
+    expect(splitQueryTerms('dog, couch, lamp, table, chair')).toHaveLength(MAX_BREAKDOWN_TERMS)
+  })
+
+  it('returns nothing for a query with only one term to break out', () => {
+    // Nothing to compare, so the button should not appear at all.
+    expect(splitQueryTerms('dog')).toEqual([])
+    expect(splitQueryTerms('a dog')).toEqual([])
+    expect(splitQueryTerms('   ')).toEqual([])
+    expect(splitQueryTerms(null)).toEqual([])
+  })
+
+  it('does not repeat a term that appears twice', () => {
+    expect(splitQueryTerms('dog and dog')).toEqual([])
+    expect(splitQueryTerms('dog and couch and dog')).toEqual(['dog', 'couch'])
+  })
+})
+
+describe('overlappingIds', () => {
+  const rows = (...ids) => ids.map((id) => ({ image_id: id }))
+
+  it('finds the images every term agrees on', () => {
+    expect([...overlappingIds([rows('a', 'b'), rows('b', 'c')])]).toEqual(['b'])
+  })
+
+  it('is empty when the terms share nothing, which is the failure being shown', () => {
+    expect(overlappingIds([rows('a', 'b'), rows('c', 'd')]).size).toBe(0)
+  })
+
+  it('does not count one term twice for a duplicated id', () => {
+    expect(overlappingIds([rows('a', 'a'), rows('b')]).size).toBe(0)
+  })
+
+  it('tolerates a term whose search has not resolved yet', () => {
+    expect([...overlappingIds([rows('a'), undefined, rows('a')])]).toEqual(['a'])
   })
 })

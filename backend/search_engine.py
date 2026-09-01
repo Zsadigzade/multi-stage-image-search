@@ -561,9 +561,25 @@ class SearchEngine:
             top_k = settings.RERANK_TOP_K
         return max(1, min(int(top_k), cls._effective_pool(pool)))
 
+    @staticmethod
+    def _default_top_k(top_k: int | None) -> int:
+        """Fill in the server default, and do not clamp.
+
+        The helpers below are only ever reached through search_text, search_image
+        or search_similar, each of which has already resolved top_k against *this
+        request's* pool. Clamping again here against settings.RETRIEVAL_TOP_K
+        threw that away: a request with pool=200 and top_k=80 passed validation,
+        retrieved 200 candidates, and then came back with 50 results and no error
+        -- the same silent truncation this whole parameter has now produced twice.
+
+        The real bound at this point is how many candidates are actually in hand,
+        and the slices below already enforce that.
+        """
+        return max(1, int(settings.RERANK_TOP_K if top_k is None else top_k))
+
     def _retrieval_order(self, raw: dict, top_k: int | None = None) -> list[SearchResult]:
         """Stage 1 order, used when stage 2 is turned off."""
-        top_k = self._effective_top_k(top_k)
+        top_k = self._default_top_k(top_k)
         ids = raw["ids"][0]
         metas = raw["metadatas"][0]
         scores = [1.0 - d for d in raw["distances"][0]]
@@ -586,7 +602,7 @@ class SearchEngine:
         query_emb: np.ndarray | None = None,
         top_k: int | None = None,
     ) -> list[SearchResult]:
-        top_k = self._effective_top_k(top_k)
+        top_k = self._default_top_k(top_k)
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k=top_k)
 
@@ -602,7 +618,7 @@ class SearchEngine:
     def _rerank_image(
         self, query_emb: np.ndarray, raw: dict, top_k: int | None = None
     ) -> list[SearchResult]:
-        top_k = self._effective_top_k(top_k)
+        top_k = self._default_top_k(top_k)
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k=top_k)
 

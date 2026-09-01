@@ -4,34 +4,35 @@ const BASE = '/api'
 
 const client = axios.create({ baseURL: BASE })
 
-// topK is optional everywhere. If it is left out the server uses its own default.
+// topK and pool are optional everywhere. Left out, the server uses its own
+// defaults -- which are the ones every number in reports/ was measured at.
 
-export async function searchText(query, topK) {
-  const { data } = await client.post('/search/text', { query, top_k: topK })
+export async function searchText(query, topK, pool) {
+  const { data } = await client.post('/search/text', { query, top_k: topK, pool })
   return data
 }
 
-export async function searchImage(file, topK) {
+export async function searchImage(file, topK, pool) {
   const form = new FormData()
   form.append('file', file)
   // top_k goes in the URL here, because the body is already form data.
   const { data } = await client.post('/search/image', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
-    params: topK ? { top_k: topK } : undefined,
+    params: { ...(topK ? { top_k: topK } : {}), ...(pool ? { pool } : {}) },
   })
   return data
 }
 
-export async function searchImageUrl(url, topK) {
-  const { data } = await client.post('/search/image_url', { url, top_k: topK })
+export async function searchImageUrl(url, topK, pool) {
+  const { data } = await client.post('/search/image_url', { url, top_k: topK, pool })
   return data
 }
 
 // Find images like one that is already indexed. The server already has its
 // embedding, so nothing has to be uploaded and no model has to run.
-export async function searchSimilar(imageId, topK) {
+export async function searchSimilar(imageId, topK, pool) {
   const { data } = await client.get(`/similar/${encodeURIComponent(imageId)}`, {
-    params: topK ? { top_k: topK } : undefined,
+    params: { ...(topK ? { top_k: topK } : {}), ...(pool ? { pool } : {}) },
   })
   return data
 }

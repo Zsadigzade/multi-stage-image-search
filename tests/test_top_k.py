@@ -95,11 +95,11 @@ def counting_engine(engine):
             total_ms=11,
         )
 
-    async def search_text(query, top_k=None):
+    async def search_text(query, top_k=None, pool=None):
         calls.append(("text", top_k))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
-    async def search_image(image, top_k=None):
+    async def search_image(image, top_k=None, pool=None):
         calls.append(("image", top_k))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
@@ -269,3 +269,97 @@ def test_retrieval_order_defaults_to_the_configured_top_k():
     results = engine._retrieval_order(_fake_raw(50))
 
     assert len(results) == settings.RERANK_TOP_K
+
+
+# ---------------------------------------------------------------------------
+# The candidate pool
+# ---------------------------------------------------------------------------
+#
+# The pool is the ceiling on everything downstream: stage 2 can only reorder what
+# stage 1 fetched. Measured with exact search on this index, recall@50 is 89.4%
+# and recall@100 is 96.0%, so widening buys 6.6 points of reachable ceiling for a
+# few milliseconds. It is exposed per request, and the default is left alone,
+# because every number in reports/ was measured at 50.
+
+
+def test_the_default_pool_is_the_configured_one():
+    """Widening must be something a caller asks for, never a quiet change.
+
+    If the default moved, every accuracy table in reports/ would silently start
+    describing a different pipeline than the one running.
+    """
+    from backend.search_engine import SearchEngine
+
+    assert SearchEngine._effective_pool(None) == settings.RETRIEVAL_TOP_K
+
+
+def test_the_pool_is_capped_at_the_point_the_ceiling_stops_moving():
+    """Past 200 a wider pool costs latency and buys almost nothing: @200 98.7%,
+    @500 99.7%. Offering more would be offering a worse trade."""
+    from backend.search_engine import MAX_POOL, SearchEngine
+
+    assert MAX_POOL == 200
+    assert SearchEngine._effective_pool(10_000) == MAX_POOL
+    assert SearchEngine._effective_pool(0) == 1
+
+
+def test_a_wider_pool_raises_the_top_k_ceiling_with_it():
+    """top_k is bounded by the pool, so widening one has to widen the other.
+
+    Otherwise asking for pool=200 and top_k=100 would be refused for exceeding a
+    50-candidate pool that this request is not using.
+    """
+    from backend.search_engine import SearchEngine
+
+    assert SearchEngine._effective_top_k(100, pool=200) == 100
+    assert SearchEngine._effective_top_k(100, pool=None) == settings.RETRIEVAL_TOP_K
+
+
+def test_the_api_accepts_a_wider_pool_and_passes_it_down(client, counting_engine):
+    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
+
+    assert resp.status_code == 200
+    assert len(resp.json()["results"]) == 80
+
+
+def test_a_top_k_above_the_requested_pool_is_still_refused(client, counting_engine):
+    """Raising the pool moves the ceiling; it does not remove it."""
+    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 60})
+
+    assert resp.status_code == 422
+    assert "60" in resp.json()["detail"]
+
+
+def test_the_pool_has_its_own_upper_bound_in_the_schema(client, counting_engine):
+    resp = client.post("/api/search/text", json={"query": "a dog", "pool": 5000})
+
+    assert resp.status_code == 422
+
+
+def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_engine):
+    """Regression: pool=200 with top_k=80 came back with 50 results and no error.
+
+    The endpoint validated against the request's pool and the engine retrieved
+    200 candidates, but _rerank_text and _retrieval_order each re-clamped top_k
+    against the global settings.RETRIEVAL_TOP_K, throwing away the pool the
+    caller had asked for. Caught over real HTTP, not by the suite -- the test
+    doubles never reach those helpers.
+    """
+    from backend.search_engine import SearchEngine
+
+    assert SearchEngine._default_top_k(80) == 80, "the inner helpers must not re-clamp"
+    assert SearchEngine._default_top_k(None) == settings.RERANK_TOP_K
+
+    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
+
+    assert resp.status_code == 200
+    assert len(resp.json()["results"]) == 80
+
+
+def test_the_inner_helpers_never_return_more_than_the_candidates_they_hold():
+    """The real bound downstream is what is in hand, and the slice enforces it."""
+    from backend.search_engine import SearchEngine
+
+    engine = SearchEngine.__new__(SearchEngine)
+
+    assert len(engine._retrieval_order(_fake_raw(12), top_k=80)) == 12

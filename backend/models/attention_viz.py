@@ -35,8 +35,14 @@ def is_informative(attention_weights: np.ndarray, min_top3_mass: float = MIN_TOP
     return float(np.sort(positive)[-3:].sum() / total) >= min_top3_mass
 
 
-def crop_box(width: int, height: int, input_size: int = CLIP_INPUT) -> tuple[int, int, int, int]:
-    scale = input_size / min(width, height)
+def crop_box(
+    width: int,
+    height: int,
+    input_size: int = CLIP_INPUT,
+    resize_short: int | None = None,
+) -> tuple[int, int, int, int]:
+    resize_short = input_size if resize_short is None else resize_short
+    scale = resize_short / min(width, height)
     resized_w, resized_h = width * scale, height * scale
     left = (resized_w - input_size) / 2 / scale
     top = (resized_h - input_size) / 2 / scale
@@ -56,8 +62,9 @@ def patch_centre(
     width: int,
     height: int,
     input_size: int = CLIP_INPUT,
+    resize_short: int | None = None,
 ) -> tuple[float, float]:
-    left, top, right, bottom = crop_box(width, height, input_size)
+    left, top, right, bottom = crop_box(width, height, input_size, resize_short)
     x = left + (col + 0.5) / grid_w * (right - left)
     y = top + (row + 0.5) / grid_h * (bottom - top)
     return x, y

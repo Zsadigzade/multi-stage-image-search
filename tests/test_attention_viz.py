@@ -97,6 +97,29 @@ def test_the_crop_box_drops_the_sides_of_a_landscape_image():
     assert round((right - left) / 640, 3) == 0.666
 
 
+def test_a_wider_resize_crops_all_four_sides_not_only_the_long_one():
+    """
+    DINOv2 resizes the short side to 256 and then crops 224, so unlike CLIP it
+    discards a border on every side and keeps nothing of a square image whole.
+    Reusing CLIP's geometry for it would repeat the 92 px displacement in a new
+    place, which is why crop_box takes the resize separately from the crop.
+    """
+    from models.attention_viz import crop_box
+
+    left, top, right, bottom = crop_box(500, 500, 224, 256)
+
+    assert left > 0 and top > 0, "a square image loses a border on all four sides"
+    assert (right - left) == (bottom - top), "the crop is square"
+    assert abs((right - left) / 500 - 224 / 256) < 0.002, "the crop keeps 224 of 256"
+
+
+def test_the_clip_geometry_is_unchanged_by_the_new_argument():
+    from models.attention_viz import crop_box
+
+    assert crop_box(640, 426) == crop_box(640, 426, 224, 224)
+    assert crop_box(500, 500) == (0, 0, 500, 500)
+
+
 def test_a_patch_lands_where_the_model_saw_it_not_where_a_stretch_would_put_it():
     from models.attention_viz import patch_centre
 

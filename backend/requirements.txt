@@ -4,6 +4,13 @@
 # CLIP
 git+https://github.com/openai/CLIP.git
 
+# DINOv2 (facebook/dinov2-base, Apache-2.0) for the image-query paths.
+# Declared here rather than relied on: chromadb already pulls transformers in, so
+# it was importable in the venv without ever being a dependency of this project.
+# That is the shape of an undeclared dependency -- it works locally and fails in
+# a container built from this file alone.
+transformers>=4.40,<6
+
 # Vector DB
 # Upper-bounded on purpose: the on-disk index is baked into the deployed image,
 # and a chromadb major bump can change the store format, producing a container

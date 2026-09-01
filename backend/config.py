@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     SKIP_RERANK_ON_CPU: bool = False
     LOAD_RERANK_MODEL: bool = True
 
+    DINOV2_MODEL: str = "facebook/dinov2-base"
+    DINOV2_COLLECTION_NAME: str = "images_dinov2_b14"
+    LOAD_DINOV2: bool = True
+
     HOST: str = "0.0.0.0"
     PORT: int = 8000
     CORS_ORIGINS: list[str] = ["http://localhost:5173", "http://localhost:3000"]

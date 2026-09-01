@@ -60,3 +60,94 @@ describe('ImageCard opens the preview', () => {
     expect(onOpenPreview).not.toHaveBeenCalled()
   })
 })
+
+// The score badge used to render `value * 100` with a percent sign. Cross-modal
+// CLIP cosine does not span 0..1: measured on this index a nonsense text query
+// scores about 0.24 and a good match about 0.34, so every card on a page showed
+// within a point or two of the same number and a meaningless query still read
+// 24%. The card now shows the raw cosine, scaled against measured anchors.
+
+const ANCHORS = {
+  text: { floor: 0.24, ceiling: 0.34 },
+  image: { floor: 0.47, ceiling: 0.92 },
+}
+
+describe('ImageCard reports the score honestly', () => {
+  it('shows the raw cosine rather than a percentage', () => {
+    renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
+
+    expect(screen.getAllByText('0.310').length).toBe(2)
+    expect(screen.queryByText(/31%/)).toBeNull()
+  })
+
+  it('draws no bar at all when no anchors were shipped', () => {
+    // A deployment can ship without reports/. Drawing an unscaled bar would put a
+    // reading on screen that nobody measured.
+    const { container } = render(
+      <ImageCard
+        result={RESULT}
+        query="a dog"
+        scoreScale={{ anchors: null, mode: 'text' }}
+        onOpenPreview={vi.fn()}
+        onOpenHeatmap={vi.fn()}
+        onSimilarSearch={vi.fn()}
+      />
+    )
+
+    expect(container.querySelectorAll('span.rounded-full.bg-gray-800').length).toBe(0)
+    expect(screen.getAllByText('0.310').length).toBe(2)
+  })
+
+  it('marks a strong text match, which the old 0.9 threshold never could', () => {
+    // `rerank_score >= 0.9` was unreachable for every text search ever run: the
+    // highest cosine measured anywhere on this index is 0.34. The star was dead
+    // code, and a threshold on the measured scale is what brings it back.
+    const strong = { ...RESULT, retrieval_score: 0.335, rerank_score: 0.335 }
+    render(
+      <ImageCard
+        result={strong}
+        query="a dog"
+        scoreScale={{ anchors: ANCHORS, mode: 'text' }}
+        onOpenPreview={vi.fn()}
+        onOpenHeatmap={vi.fn()}
+        onSimilarSearch={vi.fn()}
+      />
+    )
+
+    expect(screen.getByTestId('strong-match')).toBeTruthy()
+  })
+
+  it('does not mark a weak match as strong', () => {
+    const weak = { ...RESULT, retrieval_score: 0.25, rerank_score: 0.25 }
+    render(
+      <ImageCard
+        result={weak}
+        query="a dog"
+        scoreScale={{ anchors: ANCHORS, mode: 'text' }}
+        onOpenPreview={vi.fn()}
+        onOpenHeatmap={vi.fn()}
+        onSimilarSearch={vi.fn()}
+      />
+    )
+
+    expect(screen.queryByTestId('strong-match')).toBeNull()
+  })
+
+  it('does not read an image-mode score on the text scale', () => {
+    // 0.50 is a poor image-to-image match and far above any text score. Sharing
+    // one scale would render it as a perfect result.
+    const imageResult = { ...RESULT, retrieval_score: 0.5, rerank_score: 0.5 }
+    render(
+      <ImageCard
+        result={imageResult}
+        query=""
+        scoreScale={{ anchors: ANCHORS, mode: 'similar' }}
+        onOpenPreview={vi.fn()}
+        onOpenHeatmap={vi.fn()}
+        onSimilarSearch={vi.fn()}
+      />
+    )
+
+    expect(screen.queryByTestId('strong-match')).toBeNull()
+  })
+})

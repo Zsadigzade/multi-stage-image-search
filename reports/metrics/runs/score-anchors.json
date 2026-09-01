@@ -1,0 +1,51 @@
+{
+ "seed": 42,
+ "model": "ViT-B/32",
+ "index_size": 5000,
+ "index_sha256": "3b4ea1d567a37f2d71549dd28f1783abf45270b84cffcee2acb008006fdf9d7f",
+ "anchors": {
+  "text": {
+   "floor": 0.2662,
+   "ceiling": 0.3473
+  },
+  "image": {
+   "floor": 0.4671,
+   "ceiling": 0.9491
+  }
+ },
+ "distributions": {
+  "text_real_top1": {
+   "n": 318,
+   "min": 0.2521,
+   "p01": 0.2697,
+   "p50": 0.3044,
+   "p99": 0.3473,
+   "max": 0.3592
+  },
+  "text_nonsense_top1": {
+   "n": 200,
+   "min": 0.2363,
+   "p01": 0.2383,
+   "p50": 0.2662,
+   "p99": 0.2924,
+   "max": 0.2957
+  },
+  "image_top1": {
+   "n": 500,
+   "min": 0.5985,
+   "p01": 0.6636,
+   "p50": 0.8151,
+   "p99": 0.9491,
+   "max": 0.9837
+  },
+  "image_random_pair": {
+   "n": 5000,
+   "min": 0.167,
+   "p01": 0.2673,
+   "p50": 0.4671,
+   "p99": 0.7131,
+   "max": 1.0
+  }
+ },
+ "note": "floor is the median score of a query with no match, ceiling is the p99 of real top-1 scores. A bar scaled between them reads 0 for something indistinguishable from noise and 100 for as good as this index gets. The raw cosine is shown alongside because the bar is a reading aid, not the measurement."
+}

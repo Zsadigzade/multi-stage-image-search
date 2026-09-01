@@ -1,11 +1,42 @@
 import { useState } from 'react'
 import { Eye, Search, Star } from 'lucide-react'
 import clsx from 'clsx'
+import { scoreStrength } from '../lib/search'
 
-function ScoreBadge({ label, value, color }) {
+// How close a result has to be to the measured ceiling to be called a strong
+// match. Not a confidence: it is a position on a scale whose ends were measured,
+// and it is only used to decide whether to draw the star.
+const STRONG_MATCH = 0.75
+
+// A raw CLIP cosine, shown honestly.
+//
+// This used to print `value * 100` with a percent sign. Cross-modal cosine does
+// not live on 0..1 -- measured on this index a text query scores about 0.24 for
+// nonsense and 0.34 for a good match -- so every card on a page showed within a
+// point or two of the same number, and a meaningless query still showed 24%.
+//
+// The bar is scaled between measured anchors (see backend/score_scale.py) so that
+// empty means "indistinguishable from a query about nothing" and full means "as
+// good as this index gets". The cosine itself is printed beside it, because the
+// bar is a reading aid and the number is the measurement. With no anchors
+// shipped, the number is shown alone rather than against a scale nobody measured.
+function ScoreBar({ label, value, strength, tone }) {
   return (
-    <span className={clsx('score-badge', color)}>
-      {label} {(value * 100).toFixed(0)}%
+    <span
+      className="flex items-center gap-1"
+      title={`${label ? label + ' ' : ''}cosine similarity ${value.toFixed(4)}`}
+    >
+      {strength !== null && (
+        <span className="relative block h-1 w-8 rounded-full bg-gray-800 overflow-hidden">
+          <span
+            className={clsx('absolute inset-y-0 left-0 rounded-full', tone)}
+            style={{ width: `${Math.round(strength * 100)}%` }}
+          />
+        </span>
+      )}
+      <span className="score-badge bg-gray-800 text-gray-400 font-mono">
+        {value.toFixed(3)}
+      </span>
     </span>
   )
 }
@@ -13,6 +44,7 @@ function ScoreBadge({ label, value, color }) {
 export default function ImageCard({
   result,
   query,
+  scoreScale,
   onOpenPreview,
   onOpenHeatmap,
   onSimilarSearch,
@@ -20,7 +52,17 @@ export default function ImageCard({
   const [imgError, setImgError] = useState(false)
   const [loaded, setLoaded] = useState(false)
 
-  const isTopResult = result.rerank_score >= 0.9
+  // Against the measured scale, not against 1.0. The old test was
+  // `rerank_score >= 0.9`, which no text search has ever satisfied: the highest
+  // cosine measured anywhere on this index is 0.34, so the star and the ring were
+  // dead code for every text query and only ever fired on image-to-image.
+  const strength = scoreStrength(result.rerank_score, scoreScale?.anchors, scoreScale?.mode)
+  const retrievalStrength = scoreStrength(
+    result.retrieval_score,
+    scoreScale?.anchors,
+    scoreScale?.mode
+  )
+  const isTopResult = strength !== null && strength >= STRONG_MATCH
 
   return (
     <div
@@ -70,7 +112,10 @@ export default function ImageCard({
 
         {/* Top-result star badge */}
         {isTopResult && (
-          <div className="absolute top-2 left-2 z-20 bg-primary-600/90 rounded-full p-0.5">
+          <div
+            data-testid="strong-match"
+            className="absolute top-2 left-2 z-20 bg-primary-600/90 rounded-full p-0.5"
+          >
             <Star size={10} className="text-white fill-white" />
           </div>
         )}
@@ -103,16 +148,18 @@ export default function ImageCard({
         <span className="text-xs text-gray-500 truncate flex-1 mr-1" title={result.filename}>
           {result.filename}
         </span>
-        <div className="flex gap-1 flex-shrink-0">
-          <ScoreBadge
-            label="R"
+        <div className="flex gap-2 flex-shrink-0 items-center">
+          <ScoreBar
+            label="stage 1"
             value={result.retrieval_score}
-            color="bg-gray-800 text-gray-400"
+            strength={retrievalStrength}
+            tone="bg-gray-600"
           />
-          <ScoreBadge
-            label=""
+          <ScoreBar
+            label="stage 2"
             value={result.rerank_score}
-            color="bg-primary-900/60 text-primary-300"
+            strength={strength}
+            tone="bg-primary-500"
           />
         </div>
       </div>

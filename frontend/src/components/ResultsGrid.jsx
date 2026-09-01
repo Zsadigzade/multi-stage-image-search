@@ -3,6 +3,7 @@ import ImageCard from './ImageCard'
 export default function ResultsGrid({
   results,
   query,
+  scoreScale,
   onOpenPreview,
   onOpenHeatmap,
   onSimilarSearch,
@@ -19,6 +20,7 @@ export default function ResultsGrid({
           <ImageCard
             result={result}
             query={query}
+            scoreScale={scoreScale}
             onOpenPreview={(r) => onOpenPreview(r, i)}
             onOpenHeatmap={(r) => onOpenHeatmap(r, i)}
             onSimilarSearch={onSimilarSearch}

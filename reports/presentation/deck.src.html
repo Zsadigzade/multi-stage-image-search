@@ -388,31 +388,32 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 <section class="slide title-slide" id="s1">
   <div class="rail"><span>Multi-Stage Image Search</span><span class="stage">01 / 18</span></div>
   <div>
-    <h1>Search 5&nbsp;000 photos by describing them &mdash; then ask the model why</h1>
-    <p class="lead" style="margin-top:18px">CLIP embeddings in a vector database, an exact-cosine correctness pass,
-    and a query-conditional saliency map over the vision transformer. Runs on a laptop with no GPU.</p>
+    <h1>Find a photo by describing it, then see why the model picked it</h1>
+    <p class="lead" style="margin-top:18px">You type words. The system searches 5000 photos and
+    ranks them. Click any result and it shows you which parts of that photo matched your words.
+    It runs on a normal laptop with no graphics card.</p>
   </div>
   <div class="figure-row">
     <div class="figure">
       <div class="value">30.4&thinsp;%</div>
-      <div class="label">Recall@1, caption &rarr; image, 5&nbsp;000 queries</div>
-      <div class="control">published zero-shot CLIP ViT-B/32: ~30&thinsp;%</div>
+      <div class="label">the right photo is first, over 5000 test searches</div>
+      <div class="control">the published CLIP result for this test is about 30&thinsp;%</div>
     </div>
     <div class="figure">
       <div class="value">86.3&thinsp;%</div>
-      <div class="label">P@10 on single-noun phrases, 63 queries</div>
-      <div class="control">two-term phrases: 15.1&thinsp;% &mdash; the honest weak spot</div>
+      <div class="label">of the top 10 are correct for one-word searches like "dog"</div>
+      <div class="control">two-word searches: 15.1&thinsp;%. That is the weak spot.</div>
     </div>
     <div class="figure">
       <div class="value">~50&nbsp;ms</div>
-      <div class="label">median text search, CPU, whole pipeline</div>
-      <div class="control">stage 2 of that: 0.3&nbsp;ms</div>
+      <div class="label">time for one search on my laptop CPU</div>
+      <div class="control">stage 2 is 0.3 ms of that</div>
     </div>
   </div>
   <div class="title-meta">
     <span>Ziya Sadigzade</span>
     <span>NPRG045 Individual Software Project</span>
-    <span>MS-COCO val2017, 5&thinsp;000 images</span>
+    <span>MS-COCO val2017, 5000 images</span>
     <span>FastAPI &middot; React &middot; ChromaDB &middot; PyTorch</span>
   </div>
 </section>
@@ -420,58 +421,59 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 <!-- 2 ................................................................. -->
 <section class="slide" id="s2">
   <div class="rail"><span>What it is</span><span class="stage">02 / 18</span></div>
-  <h2>The product, in one screen</h2>
+  <h2>What the app looks like</h2>
   <div class="cols wide-left">
     <figure>
       <img src="{{IMAGE:media/results-page.png}}" alt="Search results grid for the query 'a red double decker bus', each card showing a thumbnail and a score bar">
-      <figcaption>Query &rarr; ranked grid. Each card carries a score bar drawn against a measured scale, not a percentage.</figcaption>
+      <figcaption>You type a description, you get photos back in order. Each card has a bar showing
+      how strong the match is.</figcaption>
     </figure>
     <div style="display:flex; flex-direction:column; gap:16px">
       <div>
-        <h3>Three ways to ask</h3>
+        <h3>Three ways to search</h3>
         <ul>
-          <li><strong>Text</strong> &mdash; <code>a red double decker bus</code></li>
-          <li><strong>An uploaded photo</strong>, or an image URL</li>
-          <li><strong>&ldquo;More like this&rdquo;</strong> on any result</li>
+          <li><strong>Type words</strong>, like <code>a red double decker bus</code></li>
+          <li><strong>Upload a photo</strong>, or paste a link to one</li>
+          <li><strong>Click "similar"</strong> on any result to find photos like it</li>
         </ul>
       </div>
       <div>
-        <h3>And one way to interrogate it</h3>
-        <p>Click a result and the system draws where in <em>that</em> image the model
-        found <em>your</em> words. Change the words, the map changes.</p>
+        <h3>And one way to check it</h3>
+        <p>Click a result and you get a colour map over that photo showing which parts matched
+        your words. Type different words and the map changes.</p>
       </div>
-      <div class="callout plain">No tags, no captions, no filenames are searched. Nothing in the
-      index is text. The match happens between two vectors.</div>
+      <div class="callout plain">There are no tags, no captions and no file names being searched.
+      Nothing in the database is text. The photos and your words are both turned into numbers, and
+      the numbers are compared.</div>
     </div>
   </div>
   <details class="notes"><summary>Presenter note</summary>
-  <p>Open the running app here rather than the screenshot if the room allows. Type the bus query,
-  then click a result to show the heatmap. The five-minute tour in the README is the same sequence.</p></details>
+  <p>Use the running app here instead of this screenshot if you can. Type the bus query, then click
+  a result to show the heatmap. Same order as the five-minute tour in the README.</p></details>
 </section>
 
 <!-- 3 ................................................................. -->
 <section class="slide" id="s3">
   <div class="rail"><span>The problem</span><span class="stage">03 / 18</span></div>
-  <h2>Why keyword search cannot do this</h2>
+  <h2>Why normal search does not work for photos</h2>
   <div class="cols">
     <div>
-      <p>A photo library has no words in it. Classical image search either needs somebody to
-      caption every picture, or matches pixels &mdash; colour histograms, SIFT keypoints &mdash; which
-      finds pictures that <em>look</em> alike, not pictures that <em>mean</em> the same thing.</p>
-      <p style="margin-top:14px">A tag-based system can only answer questions its tag vocabulary
-      already contains. <code>a man riding a skateboard</code> is not a tag. It is a sentence about
-      a relationship between two objects.</p>
+      <p>A photo has no words in it. So normal search has two options, and both are bad.</p>
+      <p style="margin-top:14px">Option one: someone writes a description for every photo by hand.
+      That does not scale, and you can only search for words that someone thought to write down.</p>
+      <p style="margin-top:14px">Option two: compare pixels, colours or shapes. That finds photos
+      that <em>look</em> similar, not photos that <em>mean</em> the same thing. A red car and a red
+      sofa look alike to that kind of search.</p>
     </div>
     <div>
-      <h3>What is needed</h3>
+      <h3>What we need instead</h3>
       <ul>
-        <li>One space that holds <strong>both</strong> sentences and photographs</li>
-        <li>A distance in that space that means <em>&ldquo;describes&rdquo;</em></li>
-        <li>Nearest-neighbour search over 5&nbsp;000 vectors fast enough to feel instant</li>
+        <li>A way to turn <strong>both</strong> photos and sentences into the same kind of numbers</li>
+        <li>Those numbers should be close together when the sentence describes the photo</li>
+        <li>A fast way to find the closest numbers out of 5000</li>
       </ul>
-      <div class="callout" style="margin-top:16px">That first requirement is exactly what CLIP was
-      built to provide, and it is the reason this project uses it rather than training an encoder
-      from scratch &mdash; see slide 5.</div>
+      <div class="callout" style="margin-top:16px">This is exactly what a model called CLIP already
+      does. That is why I used it instead of building my own model. Slide 5 explains that choice.</div>
     </div>
   </div>
 </section>
@@ -479,135 +481,136 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 <!-- 4 ................................................................. -->
 <section class="slide" id="s4">
   <div class="rail"><span>Theory &middot; CLIP</span><span class="stage">04 / 18</span></div>
-  <h2>Contrastive pretraining, and what a shared space buys</h2>
+  <h2>How CLIP works</h2>
   <div class="cols">
     <div>
-      <p>CLIP is two encoders trained together on 400&nbsp;million image&ndash;text pairs. A batch of
-      <em>N</em> pairs gives an <em>N</em>&times;<em>N</em> grid of cosine similarities; the loss
-      (InfoNCE, symmetric over rows and columns, with a learned temperature) pushes the
-      <em>N</em> matched pairs up and the <em>N</em>&sup2;&minus;<em>N</em> mismatched ones down.</p>
-      <p style="margin-top:14px">Nothing in that objective is a classifier. What it produces is a
-      <strong>geometry</strong>: a 512-dimensional space where a sentence lands near the pictures it
-      describes. Retrieval is then a distance query, and every embedding is L2-normalised, so
-      cosine similarity is a dot product.</p>
-      <div class="callout" style="margin-top:16px"><strong>The modality gap matters later.</strong>
-      Text and image vectors occupy different regions of that shared sphere, which is why a
-      text&ndash;image cosine on this index runs 0.24&ndash;0.35 and never near 1.0. Slide 15.</div>
+      <p>CLIP is two neural networks trained at the same time: one reads images, one reads text.
+      OpenAI trained them on 400 million image and text pairs taken from the web.</p>
+      <p style="margin-top:14px">The training works like a matching game. Take a batch of pairs.
+      Compare every image with every caption, which gives a grid of scores. The training pushes the
+      score up for the pairs that really belong together, and down for all the wrong combinations.
+      The loss function for this is called InfoNCE.</p>
+      <p style="margin-top:14px">The result is not a classifier. It does not put photos in
+      categories. What it gives you is a <strong>space</strong> of 512 numbers where a sentence ends
+      up near the photos it describes. Searching is then just measuring distance.</p>
+      <div class="callout" style="margin-top:16px">One thing to remember for later: text numbers and
+      photo numbers sit in slightly different parts of that space. This is called the modality gap.
+      It is why a text match scores around 0.3 and never close to 1. Slide 15.</div>
     </div>
     <div>
-      <h3>ViT-B/32, concretely</h3>
+      <h3>The image side, in detail</h3>
       <ul>
-        <li>224&times;224 input, cut into <strong>32&times;32 patches</strong> &rarr; a 7&times;7 grid = 49 patch tokens</li>
-        <li>Plus one <strong>CLS token</strong>; 12 transformer blocks of self-attention</li>
-        <li>Only CLS survives to the projection &mdash; that is the image vector</li>
-        <li>Text side: BPE tokens, 77 positions, its own transformer</li>
+        <li>The photo is resized and cut into <strong>32&times;32 pixel squares</strong>, called patches</li>
+        <li>224&div;32 = 7, so there are <strong>7&times;7 = 49 patches</strong></li>
+        <li>One extra token, called CLS, is added. Its job is to summarise the whole photo</li>
+        <li>12 transformer layers let the patches share information</li>
+        <li>At the end, <strong>only the CLS token is kept</strong>. That is the photo's 512 numbers</li>
       </ul>
-      <p style="margin-top:14px">The 7&times;7 grid is the resolution limit of every explanation this
-      system can give: one patch is 2&thinsp;% of the image. That single fact predicts the weakest
+      <p style="margin-top:14px">The 7&times;7 grid is important later. It is the finest detail the
+      heatmap can ever show, because one patch is 2&thinsp;% of the photo. That explains the weakest
       number on slide 13.</p>
-      <div class="flow" style="margin-top:16px">"a red bus"  --&gt; text encoder  --&gt; 512-D, |v| = 1
-   photo.jpg  --&gt; image encoder --&gt; 512-D, |v| = 1
-                 score = v_text . v_image</div>
+      <div class="flow" style="margin-top:16px">"a red bus"  --&gt; text network  --&gt; 512 numbers
+   photo.jpg  --&gt; image network --&gt; 512 numbers
+                 score = how close they point</div>
     </div>
   </div>
 </section>
 
 <!-- 5 ................................................................. -->
 <section class="slide" id="s5">
-  <div class="rail"><span>Scope &middot; read this one</span><span class="stage">05 / 18</span></div>
-  <h2>There is no training loop in this repository, and that is a decision</h2>
+  <div class="rail"><span>Scope &middot; important</span><span class="stage">05 / 18</span></div>
+  <h2>I did not train CLIP, and here is why</h2>
   <div class="cols">
     <div>
-      <p><strong>CLIP is used zero-shot.</strong> No fine-tuning, no loss curves, no checkpoints.
-      The weights are the published <code>ViT-B/32</code>. What was built is everything around them:
-      the index, the retrieval pipeline, the explanation, the benchmarks, and the deployment.</p>
-      <h3 style="margin-top:18px">Why that is the right call here</h3>
+      <p><strong>I used CLIP as it was published, without changing it.</strong> There is no training
+      loop in my code, so there are no loss curves. What I built is everything around the model: the
+      database of photo numbers, the search pipeline, the heatmap explanation, the tests that measure
+      how well it works, and the deployment.</p>
+      <h3 style="margin-top:18px">Why this is the right choice here</h3>
       <ul>
-        <li><strong>Matching the baseline is the evidence.</strong> This pipeline reproduces published
-        zero-shot COCO 5k numbers to within a point. A pipeline with a subtle defect &mdash; wrong
-        normalisation, mismatched preprocessing, a shuffled id map &mdash; lands <em>far below</em> its
-        baseline, not slightly beside it. Landing on it is how you know the wiring is right.</li>
-        <li><strong>Fine-tuning on 5&nbsp;000 val images would corrupt the benchmark.</strong> Those are
-        the same images every number here is measured on.</li>
-        <li><strong>The interesting failures are not in the weights.</strong> They were in geometry,
-        in scoring, and in what the interface claimed &mdash; slides 12&ndash;15.</li>
+        <li><strong>Training CLIP needs 400 million pairs and a cluster of GPUs.</strong> I have a
+        laptop with no GPU and a free Colab account.</li>
+        <li><strong>My results match the published ones, and that is the proof my code is correct.</strong>
+        If I had made a mistake in the pipeline, like normalising wrongly or mixing up which photo
+        belongs to which vector, my numbers would be far below the published ones, not one point
+        away from them.</li>
+        <li><strong>Fine-tuning on these 5000 photos would ruin my own tests</strong>, because those
+        are the same photos I measure on.</li>
       </ul>
     </div>
     <div>
-      <h3>If a fine-tune is wanted, here is the protocol</h3>
-      <p>Written the same way every other experiment here was: rule first, number second.</p>
+      <h3>If you want a fine-tune, this is how I would do it</h3>
+      <p>Written the same way as the rest of my experiments: decide the rule first, then run it.</p>
       <ul>
-        <li><strong>Data:</strong> COCO <code>train2017</code> captions &mdash; disjoint from the val2017
-        index, so the benchmark stays clean</li>
-        <li><strong>Method:</strong> freeze both towers, train a LoRA adapter or a linear projection
-        head on the image side; InfoNCE with CLIP's own temperature</li>
-        <li><strong>Curves:</strong> train and held-out contrastive loss per step, plus R@1 on a
-        held-out caption split at each checkpoint</li>
-        <li><strong>Acceptance, fixed before running:</strong> adopt only if the paired confidence
-        interval on phrase-set P@10 lies entirely above zero</li>
+        <li><strong>Data:</strong> COCO <code>train2017</code> captions. These are different photos
+        from the 5000 I search, so my tests stay honest.</li>
+        <li><strong>Method:</strong> freeze CLIP and train a small extra layer on top (LoRA or a
+        linear head), using the same InfoNCE loss.</li>
+        <li><strong>Graphs:</strong> training loss and validation loss per step, plus accuracy on a
+        held-out set at each checkpoint.</li>
+        <li><strong>The rule, decided before running:</strong> only keep it if it beats the current
+        system by more than the noise in the measurement.</li>
       </ul>
-      <div class="callout" style="margin-top:16px">The same rule already governed the ViT-L/14
-      reranker, pre-registered in commit <code>ab4c677</code> before any number existed. A negative
-      result gets written up as one &mdash; slide 14 is exactly that.</div>
+      <div class="callout" style="margin-top:16px">I already used this rule once. Before testing a
+      bigger model for stage 2, I wrote the accept-or-reject rule into commit <code>ab4c677</code>,
+      before I had any numbers. Slide 14 is a test I ran and lost, and kept anyway.</div>
     </div>
   </div>
   <details class="notes"><summary>Presenter note</summary>
-  <p>Say this early and plainly rather than letting it surface under questioning. The honest framing
-  is: the coursework question I set myself was whether a zero-shot pipeline could be built and
-  <em>measured properly</em>, and the measurement work is where the substance is.</p></details>
+  <p>Say this yourself, early, before he asks. Then move to what you did build. If he asks for loss
+  curves, this slide is the answer: there are none, here is why, and here is how I would produce
+  them.</p></details>
 </section>
 
 <!-- 6 ................................................................. -->
 <section class="slide" id="s6">
   <div class="rail"><span>Architecture</span><span class="stage">06 / 18</span></div>
-  <h2>Three stages, and where the work happens</h2>
+  <h2>The three stages</h2>
   <div class="pipeline">
     <div class="stage-card">
-      <div class="k">Stage 1 &middot; retrieval</div>
+      <div class="k">Stage 1 &middot; search</div>
       <div class="t">CLIP + ChromaDB</div>
-      <div class="d">Encode the query once, ask an HNSW index for the 50 nearest image vectors by
-      cosine distance.</div>
-      <div class="ms">~50 ms &middot; does the real work</div>
+      <div class="d">Turn the query into numbers, then ask the database for the 50 closest photos.</div>
+      <div class="ms">~50 ms &middot; this does the real work</div>
     </div>
     <div class="stage-card inert">
-      <div class="k">Stage 2 &middot; re-scoring</div>
-      <div class="t">Exact cosine</div>
-      <div class="d">Re-score those 50 candidates exactly, in the same space, to correct
-      approximate-search near-ties.</div>
-      <div class="ms">0.3 ms &middot; measurably inert &mdash; slide 11</div>
+      <div class="k">Stage 2 &middot; double-check</div>
+      <div class="t">Exact comparison</div>
+      <div class="d">Compare those 50 again, this time exactly, to fix any that the fast search put
+      in the wrong order.</div>
+      <div class="ms">0.3 ms &middot; almost never changes anything, slide 11</div>
     </div>
     <div class="stage-card">
-      <div class="k">Stage 3 &middot; explanation</div>
-      <div class="t">Gradient &times; activation</div>
-      <div class="d">On demand, for one image: backprop the query&ndash;image similarity and score every
-      patch.</div>
-      <div class="ms">~350 ms &middot; only when clicked</div>
+      <div class="k">Stage 3 &middot; explain</div>
+      <div class="t">Heatmap</div>
+      <div class="d">Only when you click a photo. Works out which parts of it matched your words.</div>
+      <div class="ms">~350 ms &middot; on demand only</div>
     </div>
   </div>
   <div class="cols" style="margin-top:4px">
     <div>
-      <h3>Where each piece runs</h3>
-      <div class="flow">Colab T4         indexing: 5 000 images -> 512-D vectors
+      <h3>Where each part runs</h3>
+      <div class="flow">Colab (free GPU)  turn 5000 photos into numbers, once
                   |
                   v
-ChromaDB         chroma.sqlite3 + HNSW graph  (15 MB, in the repo image)
+ChromaDB          a database file, 15 MB, kept in the project
                   |
-FastAPI          loads CLIP once at startup; serves /api and the built SPA
+FastAPI           loads CLIP once when it starts, answers requests
                   |
-React + Vite     one origin in production, proxied in dev</div>
-      <p style="margin-top:12px">Image embeddings are computed <strong>once, offline</strong>. A text
-      search therefore runs no image inference at all &mdash; that is what makes a GPU unnecessary at
-      query time.</p>
+React             the web page you actually use</div>
+      <p style="margin-top:12px">The photos are turned into numbers <strong>once, in advance</strong>.
+      So when you search, only your query has to go through the model. That is why no GPU is needed
+      to run it.</p>
     </div>
     <div>
-      <h3>Deliberate constraints</h3>
+      <h3>Choices I made on purpose</h3>
       <ul>
-        <li><strong>One process, one port.</strong> The API also serves the built frontend, so there is
-        no CORS surface and one thing to deploy.</li>
-        <li><strong>Uploads are queries, never corpus.</strong> An earlier version indexed every upload,
-        which would let any search silently grow the benchmark set.</li>
-        <li><strong>The API reports what is loaded, never what is configured.</strong>
-        <code>/api/stats</code> returns the rerank model actually in memory, or <code>null</code>.</li>
+        <li><strong>One program, one port.</strong> The backend also serves the web page, so there is
+        only one thing to start and one thing to deploy.</li>
+        <li><strong>Uploaded photos are never added to the database.</strong> An earlier version did
+        add them, which meant every search quietly changed the data I was measuring on.</li>
+        <li><strong>The app reports what is really loaded, not what the settings file says.</strong>
+        If the bigger model is not in memory, the API says so.</li>
       </ul>
     </div>
   </div>
@@ -616,40 +619,38 @@ React + Vite     one origin in production, proxied in dev</div>
 <!-- 7 ................................................................. -->
 <section class="slide" id="s7">
   <div class="rail"><span>Stage 1</span><span class="stage">07 / 18</span></div>
-  <h2>Retrieval: approximate search, and the pool it fills</h2>
+  <h2>Stage 1: the fast search</h2>
   <div class="cols">
     <div>
-      <p>ChromaDB stores the 5&nbsp;000 vectors in an <strong>HNSW</strong> graph &mdash; a layered
-      small-world structure where search descends from a sparse top layer to a dense bottom one,
-      greedily following the neighbour closest to the query. It is <em>approximate</em>: it trades an
-      exactness guarantee for sub-linear time.</p>
-      <p style="margin-top:14px">The collection is created with <code>hnsw:space = cosine</code>, so
-      the distance ChromaDB returns is <code>1 &minus; cos</code>. Every stored vector is already
-      normalised at index time.</p>
-      <h3 style="margin-top:18px">The pool is the ceiling</h3>
-      <p>Stage 1 returns <strong>50</strong> candidates and stage 2 can only reorder them. So
-      Recall@50 bounds what any reranker could ever achieve &mdash; an image outside the pool cannot
-      be promoted by anything. That made the pool worth measuring rather than assuming.</p>
+      <p>Comparing your query against all 5000 photos one by one works, but it gets slow as the
+      collection grows. So ChromaDB uses a method called <strong>HNSW</strong>. It builds a graph of
+      links between similar photos, then walks that graph towards your query instead of checking
+      everything.</p>
+      <p style="margin-top:14px">The trade-off is that it is <em>approximate</em>. It can miss the
+      true best answer occasionally. So I measured how much it actually misses.</p>
+      <h3 style="margin-top:18px">Why 50 photos</h3>
+      <p>Stage 1 hands 50 photos to stage 2, and stage 2 can only reorder those 50. So if the right
+      photo is not in the 50, nothing later can save it. That makes 50 an important number, so I
+      measured it instead of guessing.</p>
     </div>
     <div>
       <div class="figure-row">
         <div class="figure">
           <div class="value">4</div>
-          <div class="label">median rank of the correct image, 5&nbsp;000 caption queries</div>
-          <div class="control">random ranking would give ~2&thinsp;500</div>
+          <div class="label">typical position of the correct photo in the results</div>
+          <div class="control">random guessing would put it around 2500</div>
         </div>
         <div class="figure">
           <div class="value">0.4&nbsp;pp</div>
-          <div class="label">gap between CPU+HNSW and GPU exact search at Recall@50</div>
-          <div class="control">approximate loses slightly, as it must &mdash; the right direction</div>
+          <div class="label">how much accuracy the fast search loses against exact comparison</div>
+          <div class="control">it loses a little, which is what it should do</div>
         </div>
       </div>
-      <div class="callout" style="margin-top:16px"><strong>Why that second number is the interesting
-      one.</strong> The same quantity was measured two ways, on two machines, by two algorithms &mdash;
-      89.0&thinsp;% local, 89.4&thinsp;% on a T4 with a brute-force 5000&times;5000 matmul. Agreement
-      that close, with the approximation losing by the small amount it should, is stronger evidence
-      than either figure alone. A third Colab run on a different VM returned
-      <strong>bit-for-bit identical</strong> output.</div>
+      <div class="callout" style="margin-top:16px"><strong>Why I trust this number.</strong> I
+      measured the same thing twice, in two different ways. My laptop with the fast search got
+      89.0&thinsp;%. Colab with a GPU, comparing everything exactly, got 89.4&thinsp;%. Two different
+      methods on two different machines, almost the same answer. Then I ran the Colab version a
+      third time on another machine and got <strong>exactly the same file back, byte for byte</strong>.</div>
     </div>
   </div>
 </section>
@@ -657,7 +658,7 @@ React + Vite     one origin in production, proxied in dev</div>
 <!-- 8 ................................................................. -->
 <section class="slide" id="s8">
   <div class="rail"><span>Results &middot; captions</span><span class="stage">08 / 18</span></div>
-  <h2>Benchmark A: one COCO caption per image, all 5&nbsp;000</h2>
+  <h2>Test 1: search with a full sentence</h2>
   <div class="cols wide-left">
     <div>
       <svg class="chart" viewBox="0 0 640 300" role="img" aria-labelledby="c1t">
@@ -674,7 +675,6 @@ React + Vite     one origin in production, proxied in dev</div>
         <text class="ax-label" x="44" y="144" text-anchor="end">50</text>
         <text class="ax-label" x="44" y="199" text-anchor="end">25</text>
         <text class="ax-label" x="44" y="254" text-anchor="end">0</text>
-        <!-- x: K = 1,5,10,20,50,100,200,500,1000 at even ordinal spacing -->
         <polyline class="series-line" points="80,182 147,129 214,105 281,80 348,53 415,39 482,33 549,30 616,29"></polyline>
         <g class="dots">
           <circle class="dot" cx="80"  cy="182" r="4"><title>K=1: 30.6%</title></circle>
@@ -691,7 +691,7 @@ React + Vite     one origin in production, proxied in dev</div>
         <text class="val-label" x="348" y="43"  text-anchor="middle">89.4</text>
         <text class="val-label" x="482" y="23"  text-anchor="middle">98.7</text>
         <line class="grid-line" x1="348" y1="53" x2="348" y2="250" stroke-dasharray="3 4"></line>
-        <text class="ax-label" x="352" y="243">pool = 50 today</text>
+        <text class="ax-label" x="352" y="243">50 is what I use</text>
         <g class="x-labels">
           <text class="ax-label" x="80"  y="268" text-anchor="middle">1</text>
           <text class="ax-label" x="147" y="268" text-anchor="middle">5</text>
@@ -703,127 +703,130 @@ React + Vite     one origin in production, proxied in dev</div>
           <text class="ax-label" x="549" y="268" text-anchor="middle">500</text>
           <text class="ax-label" x="616" y="268" text-anchor="middle">1000</text>
         </g>
-        <text class="ax-label" x="336" y="290" text-anchor="middle">candidate pool K (ordinal spacing)</text>
-        <text class="ax-label" x="52" y="16">Recall @ K, %</text>
+        <text class="ax-label" x="336" y="290" text-anchor="middle">how many photos stage 1 hands over</text>
+        <text class="ax-label" x="52" y="16">how often the right photo is in there, %</text>
       </svg>
       <details class="data"><summary>Data &mdash; exact search, Colab T4</summary>
       <div class="scroll-x"><table>
         <thead><tr><th>K</th><th class="n">1</th><th class="n">5</th><th class="n">10</th><th class="n">20</th><th class="n">50</th><th class="n">100</th><th class="n">200</th><th class="n">500</th><th class="n">1000</th></tr></thead>
-        <tbody><tr><td>Recall</td><td class="n">30.6</td><td class="n">55.2</td><td class="n">66.2</td><td class="n">77.4</td><td class="n win">89.4</td><td class="n">96.0</td><td class="n">98.7</td><td class="n">99.7</td><td class="n">99.8</td></tr></tbody>
+        <tbody><tr><td>found, %</td><td class="n">30.6</td><td class="n">55.2</td><td class="n">66.2</td><td class="n">77.4</td><td class="n win">89.4</td><td class="n">96.0</td><td class="n">98.7</td><td class="n">99.7</td><td class="n">99.8</td></tr></tbody>
       </table></div></details>
     </div>
     <div>
-      <h3>The protocol</h3>
+      <h3>How the test works</h3>
       <ul>
-        <li>5&nbsp;000 queries, one random caption per image, <strong>seed 42</strong>, committed</li>
-        <li>Exactly one correct answer per query &mdash; so Recall and MRR are well defined</li>
-        <li>The index is identified by a <strong>hash of its 5&nbsp;000 ids</strong>, asserted by the
-        evaluator, so a number can never be attributed to the wrong index</li>
+        <li>Every photo in COCO comes with human-written captions. I take one caption per photo and
+        search with it.</li>
+        <li>5000 searches, one per photo. There is exactly <strong>one correct answer</strong> each
+        time, so I can just check what position it came in.</li>
+        <li>The random choice of caption uses a fixed seed, so anyone can repeat it and get the same
+        result.</li>
       </ul>
       <div class="figure-row" style="margin-top:16px">
         <div class="figure">
           <div class="value">65.9&thinsp;%</div>
-          <div class="label">Recall@10 &mdash; what a user looking at a grid actually experiences</div>
-          <div class="control">R@1 30.4&thinsp;%, MRR 0.4210</div>
+          <div class="label">the right photo is in the top 10</div>
+          <div class="control">first place 30.4&thinsp;%. People look at a grid, so top 10 is what matters</div>
         </div>
       </div>
-      <div class="callout" style="margin-top:16px"><strong>Widening the pool is now a request
-      parameter</strong>, capped at 200 where the curve flattens. The default stays 50, because every
-      number in this deck was measured at 50 and the default is what protects them.</div>
+      <div class="callout" style="margin-top:16px">The graph shows that asking for more than 50
+      photos would find more correct answers: 100 photos would find 96&thinsp;% instead of 89&thinsp;%.
+      You can now change this in the app. I left the default at 50 because that is what all my other
+      measurements used.</div>
     </div>
   </div>
 </section>
 
 <!-- 9 ................................................................. -->
 <section class="slide" id="s9">
-  <div class="rail"><span>Results &middot; phrases</span><span class="stage">09 / 18</span></div>
-  <h2>Benchmark B: what people actually type</h2>
+  <div class="rail"><span>Results &middot; short phrases</span><span class="stage">09 / 18</span></div>
+  <h2>Test 2: search the way people really type</h2>
   <div class="cols wide-left">
     <div>
       <svg class="chart" viewBox="0 0 640 250" role="img" aria-labelledby="c2t">
-        <title id="c2t">Precision at 10 by query stratum: single noun 86.3%, head category 63.3%, two-term pair 15.1%</title>
+        <title id="c2t">Precision at 10 by query type: single noun 86.3%, common category 63.3%, two-word pair 15.1%</title>
         <line class="axis-line" x1="190" y1="26" x2="190" y2="216"></line>
         <g>
           <rect class="bar-after" x="190" y="34" width="366" height="34" rx="4"></rect>
           <text class="val-label" x="566" y="56">86.3&thinsp;%</text>
-          <text class="ax-label" x="182" y="50" text-anchor="end">single noun</text>
-          <text class="ax-label" x="182" y="64" text-anchor="end">n = 63</text>
+          <text class="ax-label" x="182" y="50" text-anchor="end">one word, "dog"</text>
+          <text class="ax-label" x="182" y="64" text-anchor="end">63 searches</text>
         </g>
         <g>
           <rect class="bar-after" x="190" y="96" width="268" height="34" rx="4"></rect>
           <text class="val-label" x="468" y="118">63.3&thinsp;%</text>
-          <text class="ax-label" x="182" y="112" text-anchor="end">head category</text>
-          <text class="ax-label" x="182" y="126" text-anchor="end">n = 15</text>
+          <text class="ax-label" x="182" y="112" text-anchor="end">very common, "person"</text>
+          <text class="ax-label" x="182" y="126" text-anchor="end">15 searches</text>
         </g>
         <g>
           <rect class="bar-after" x="190" y="158" width="64" height="34" rx="4"></rect>
           <text class="val-label" x="264" y="180">15.1&thinsp;%</text>
-          <text class="ax-label" x="182" y="174" text-anchor="end">two-term pair</text>
-          <text class="ax-label" x="182" y="188" text-anchor="end">n = 240</text>
+          <text class="ax-label" x="182" y="174" text-anchor="end">two things, "dog and couch"</text>
+          <text class="ax-label" x="182" y="188" text-anchor="end">240 searches</text>
         </g>
-        <text class="ax-label" x="190" y="18">P@10, 318 committed queries, never pooled across strata</text>
+        <text class="ax-label" x="190" y="18">how many of the top 10 are correct, 318 searches</text>
         <text class="ax-label" x="190" y="236">0</text>
         <text class="ax-label" x="614" y="236" text-anchor="end">100&thinsp;%</text>
       </svg>
       <details class="data"><summary>Data &mdash; eval/phrase_queries_v1.json</summary>
       <div class="scroll-x"><table>
-        <thead><tr><th>stratum</th><th class="n">n</th><th class="n">mean |R|</th><th class="n">P@5</th><th class="n">P@10</th><th class="n">hit@1</th></tr></thead>
+        <thead><tr><th>type of search</th><th class="n">n</th><th class="n">correct photos in the set</th><th class="n">top 5</th><th class="n">top 10</th><th class="n">first is right</th></tr></thead>
         <tbody>
-          <tr><td>single noun &mdash; <code>dog</code></td><td class="n">63</td><td class="n">117</td><td class="n">88.9</td><td class="n win">86.3</td><td class="n">90.5</td></tr>
-          <tr><td>head category &mdash; <code>person</code></td><td class="n">15</td><td class="n">483</td><td class="n">68.0</td><td class="n">63.3</td><td class="n">73.3</td></tr>
-          <tr><td>pair &mdash; <code>dog and couch</code></td><td class="n">240</td><td class="n">18</td><td class="n">17.2</td><td class="n">15.1</td><td class="n">25.4</td></tr>
+          <tr><td>one word, <code>dog</code></td><td class="n">63</td><td class="n">117</td><td class="n">88.9</td><td class="n win">86.3</td><td class="n">90.5</td></tr>
+          <tr><td>very common, <code>person</code></td><td class="n">15</td><td class="n">483</td><td class="n">68.0</td><td class="n">63.3</td><td class="n">73.3</td></tr>
+          <tr><td>two things, <code>dog and couch</code></td><td class="n">240</td><td class="n">18</td><td class="n">17.2</td><td class="n">15.1</td><td class="n">25.4</td></tr>
         </tbody>
       </table></div></details>
     </div>
     <div>
-      <h3>Why this benchmark had to exist</h3>
-      <p>Every number before it scored full COCO captions. The search box receives
-      <strong>short phrases</strong>, and nobody had ever measured those &mdash; so no change to the
-      pipeline could be shown to help a query a demo would actually type.</p>
-      <h3 style="margin-top:16px">Why recall is not reported here</h3>
-      <p>Relevance is set-valued: the median category covers 127 of 5&nbsp;000 images, so Recall@10
-      is capped at <strong>7.9&thinsp;%</strong> for a flawless ranker. The metric would read as
-      catastrophe while describing perfect behaviour. P@10 and hit@1 are reported instead, per
-      stratum, and <strong>never pooled</strong> &mdash; with relevant-set sizes from 8 to 2&thinsp;693 a
-      pooled mean would track query difficulty, not ranking quality.</p>
-      <div class="callout" style="margin-top:14px"><strong>15.1&thinsp;% on two-term queries is the
-      real limitation of this system.</strong> A bag-of-concepts embedding has no compositional
-      structure: <code>dog and couch</code> lands between the two clusters, near images of either.</div>
+      <h3>Why I built this test</h3>
+      <p>Test 1 uses full sentences written by people who were describing a photo in detail. Nobody
+      types like that in a search box. People type two or three words. So I built a second test out
+      of short phrases and measured that instead.</p>
+      <h3 style="margin-top:16px">Why the numbers are different here</h3>
+      <p>With a phrase like <code>dog</code>, many photos are correct, not just one. So "was the right
+      photo first" makes no sense. I measure <strong>how many of the top 10 are correct</strong>
+      instead.</p>
+      <p style="margin-top:12px">I also keep the three types of search separate and never average
+      them together, because they are not the same difficulty. Mixing them would hide what is
+      happening.</p>
+      <div class="callout" style="margin-top:14px"><strong>15.1&thinsp;% on two-word searches is the
+      real weakness of this system.</strong> CLIP squashes your whole query into one set of numbers.
+      So <code>dog and couch</code> lands halfway between dogs and couches, and you get photos of
+      one or the other instead of both together.</div>
     </div>
   </div>
 </section>
 
 <!-- 10 ................................................................ -->
 <section class="slide" id="s10">
-  <div class="rail"><span>Results &middot; image queries</span><span class="stage">10 / 18</span></div>
-  <h2>Benchmark C: a photo as the query</h2>
+  <div class="rail"><span>Results &middot; photo search</span><span class="stage">10 / 18</span></div>
+  <h2>Test 3: searching with a photo instead of words</h2>
   <div class="cols">
     <div>
       <div class="figure-row">
         <div class="figure">
           <div class="value">72.2&thinsp;%</div>
-          <div class="label">P@10, 500 query images, relevance = shared non-head COCO category</div>
-          <div class="control">random ranking over the same queries: 3.9&thinsp;% &mdash; 18.3&times;</div>
+          <div class="label">of the top 10 share a real object with the photo you searched with</div>
+          <div class="control">random order gives 3.9&thinsp;%, so this is 18 times better</div>
         </div>
       </div>
-      <p style="margin-top:16px"><strong>Always quote the control.</strong> 72.2&thinsp;% on its own
-      could have meant the corpus was homogeneous &mdash; every image similar to every other. At
-      3.9&thinsp;% random, plainly it is not.</p>
-      <p style="margin-top:12px">This is the easiest task CLIP has here: two vectors from the same
-      encoder, on the same kind of input, with none of the modality gap that text&nbsp;&rarr;&nbsp;image
-      has to cross.</p>
+      <p style="margin-top:16px"><strong>The 3.9&thinsp;% matters as much as the 72.2&thinsp;%.</strong>
+      On its own, 72&thinsp;% could just mean all the photos are similar to each other. Comparing it
+      against random order shows that they are not.</p>
+      <p style="margin-top:12px">This is the easiest job for CLIP. Both sides are photos, made by the
+      same network, so there is no gap between text and images to cross.</p>
     </div>
     <div>
-      <h3>Three decisions that keep it honest</h3>
+      <h3>Three things I had to be careful about</h3>
       <ul>
-        <li><strong>The query image is dropped from its own results.</strong> Otherwise rank 1 is
-        always itself and P@10 is inflated by 10 points for free.</li>
-        <li><strong>15 head categories are excluded from relevance</strong> &mdash; <code>person</code>,
-        <code>chair</code>, <code>car</code>&hellip; Sharing <code>person</code> is true of over half the
-        corpus and would say nothing about retrieval quality.</li>
-        <li><strong>The ground truth is derived, not authored</strong>, and the write-up says so:
-        category overlap is a proxy for &ldquo;similar&rdquo;, and it rewards cluttered scenes, which have
-        more chances to match.</li>
+        <li><strong>Remove the photo you searched with from its own results.</strong> Otherwise it is
+        always first and the score goes up by 10 points for free.</li>
+        <li><strong>Ignore very common objects like "person" and "chair" when deciding if two photos
+        match.</strong> More than half the photos have a person in them, so counting that would make
+        everything look like a match.</li>
+        <li><strong>Nobody wrote down which photos are "similar".</strong> I use shared object labels
+        as a stand-in, and I say so, because it is a weaker test than the text ones.</li>
       </ul>
     </div>
   </div>
@@ -831,159 +834,153 @@ React + Vite     one origin in production, proxied in dev</div>
 
 <!-- 11 ................................................................ -->
 <section class="slide" id="s11">
-  <div class="rail"><span>Stage 2 &middot; a negative result</span><span class="stage">11 / 18</span></div>
-  <h2>Stage 2 does almost nothing, and it is reported that way</h2>
+  <div class="rail"><span>Stage 2 &middot; a result I did not want</span><span class="stage">11 / 18</span></div>
+  <h2>Stage 2 barely does anything, and I say so</h2>
   <div class="cols">
     <div>
-      <p>Stage 2 re-scores stage 1's candidates with <strong>exact cosine in the same ViT-B/32
-      space</strong> ChromaDB already searched. The only thing it can fix is a near-tie the
-      approximate index ordered wrongly &mdash; and at 5&nbsp;000 vectors, HNSW is nearly exact.</p>
+      <p>Stage 2 takes the 50 photos from stage 1 and compares them again, exactly this time, using
+      the same numbers. So the only thing it can fix is when two photos were very close and the fast
+      search got their order slightly wrong. With only 5000 photos, that almost never happens.</p>
       <div class="scroll-x" style="margin-top:16px"><table>
-        <thead><tr><th>measurement</th><th class="n">queries</th><th class="n">top-10 reorders</th></tr></thead>
+        <thead><tr><th>test</th><th class="n">searches</th><th class="n">times it changed the top 10</th></tr></thead>
         <tbody>
-          <tr><td>caption baseline</td><td class="n">5000</td><td class="n">1</td></tr>
-          <tr><td>phrase benchmark</td><td class="n">318</td><td class="n win">0</td></tr>
-          <tr><td>deployed container capture</td><td class="n">8</td><td class="n">0</td></tr>
+          <tr><td>full sentences</td><td class="n">5000</td><td class="n">1</td></tr>
+          <tr><td>short phrases</td><td class="n">318</td><td class="n win">0</td></tr>
+          <tr><td>live container check</td><td class="n">8</td><td class="n">0</td></tr>
         </tbody>
       </table></div>
-      <div class="callout" style="margin-top:16px"><strong>So it is called a correctness pass, not a
-      reranker</strong> &mdash; in the docs, in the code, and in the API. The results page prints the
-      count per search: <em>&ldquo;Stage 2 reordered 0 of 10 results.&rdquo;</em> A user can watch it do
+      <div class="callout" style="margin-top:16px"><strong>So I do not call it a reranker.</strong>
+      I call it a double-check, in the documents, in the code and in the API. The results page even
+      prints it for every search: <em>"Stage 2 reordered 0 of 10 results."</em> You can watch it do
       nothing.</div>
     </div>
     <div>
       <h3>Then why keep it?</h3>
       <ul>
-        <li>It costs <strong>0.3 ms</strong> against stage 1's ~50 ms</li>
-        <li>It becomes load-bearing as the index grows and HNSW's approximation starts costing recall</li>
-        <li>It is the seam a real reranker plugs into &mdash; the ViT-L/14 path is written and tested</li>
+        <li>It costs <strong>0.3 ms</strong> out of about 50 ms, so it is nearly free</li>
+        <li>With more photos, the fast search makes more mistakes and this starts to matter</li>
+        <li>It is the place where a stronger model would plug in later</li>
       </ul>
-      <h3 style="margin-top:18px">The reranker that is wired but not loaded</h3>
-      <p>Loading a 600&nbsp;MB model whose 768-D space has nothing to compare against is occupied RAM,
-      so it activates only when a <code>images_vitl14</code> collection exists. Its acceptance rule was
-      <strong>pre-registered in <code>ab4c677</code></strong>, before any number existed: adopt only if
-      the paired CI on phrase P@10 lies entirely above zero.</p>
-      <div class="callout plain" style="margin-top:14px">The headroom is real: at the current pool,
-      89.4&thinsp;% of correct answers are inside the candidate set while R@1 is 30.6&thinsp;% &mdash;
-      about <strong>59 points</strong> a perfect reranker could win.</div>
+      <h3 style="margin-top:18px">The bigger model that is not switched on</h3>
+      <p>I wrote the code for a stronger model (ViT-L/14) but I do not load it. It is 600 MB and it
+      would need its own set of numbers for all 5000 photos, which I have not built yet. Loading it
+      without that would just waste memory.</p>
+      <div class="callout plain" style="margin-top:14px">There is room for it to help. The right
+      photo is inside the 50 for 89&thinsp;% of searches, but only first for 31&thinsp;%. So a really
+      good reranker has about <strong>58 points</strong> to win.</div>
     </div>
   </div>
 </section>
 
 <!-- 12 ................................................................ -->
 <section class="slide" id="s12">
-  <div class="rail"><span>Stage 3 &middot; theory</span><span class="stage">12 / 18</span></div>
-  <h2>Explaining a match: gradient &times; activation over the patch grid</h2>
+  <div class="rail"><span>Stage 3 &middot; how it works</span><span class="stage">12 / 18</span></div>
+  <h2>How the heatmap is made</h2>
   <div class="cols wide-left">
     <div>
-      <p>The question is <em>&ldquo;which parts of this image made it score highly for
-      <strong>these words</strong>?&rdquo;</em> &mdash; so the map has to be conditioned on the query, not
-      just on the image.</p>
-      <div class="flow">s = cos( image_encoder(img), text_encoder(query) )
-s.backward()
+      <p>The question is: which parts of this photo made it match <strong>these words</strong>? So
+      the answer has to depend on the words, not just on the photo.</p>
+      <div class="flow">score = how well this photo matches these words
+score.backward()
 
-score(patch p) = sum_d  grad[p,d] * activation[p,d]
+for each patch:  add up (gradient x activation)
 
-  activations: block 9 of 12  (GRADCAM_DEPTH = 0.75)
-  49 patch scores -> clip negatives -> normalise -> 7x7 -> JET overlay</div>
-      <h3 style="margin-top:18px">Why block 9 and not the last one</h3>
-      <p>CLIP keeps <strong>only the CLS token</strong> at the end, so in the final block the patch
-      tokens feed nothing downstream and their gradient is <strong>exactly zero</strong> &mdash; an empty
-      map, provably. Early blocks are noise. Three-quarters depth reaches CLS through later layers
-      while patch tokens still carry gradient.</p>
+  read at layer 9 of 12
+  49 numbers -> drop the negatives -> 7x7 grid -> colours</div>
+      <p style="margin-top:14px">A gradient tells you how much a small change in one place would
+      change the final score. So a patch with a big gradient is a patch that mattered. PyTorch works
+      these out for me when I call <code>backward()</code>.</p>
+      <h3 style="margin-top:18px">Why layer 9 and not the last one</h3>
+      <p>At the end CLIP throws away the patches and keeps only the summary token. So in the last
+      layer the patches affect nothing, their gradient is zero, and the map comes out blank. The
+      first layers are too early and just look like noise. Layer 9 works.</p>
     </div>
     <div>
       <figure>
         <img src="{{IMAGE:media/heatmap-modal.png}}" alt="Heatmap overlay on a search result, with the query terms listed beside it">
-        <figcaption>The same image under two different queries produces two different maps. A
-        permanent test asserts exactly that, over real HTTP.</figcaption>
+        <figcaption>Same photo, different words, different map. There is a test that checks exactly
+        this and fails if the map stops depending on the words.</figcaption>
       </figure>
-      <div class="callout" style="margin-top:14px"><strong>Two engineering details that are easy to
-      get wrong.</strong> CLIP's blocks call attention with <code>need_weights=False</code>, so a normal
-      hook captures <code>None</code> &mdash; the encoder temporarily swaps each block's forward to turn
-      them back on, then restores it. And negative scores are clipped away, unless clipping leaves
-      nothing at all &mdash; which is its own finding, on the next slide.</div>
+      <div class="callout" style="margin-top:14px"><strong>One annoying detail.</strong> CLIP is
+      written in a way that throws the attention numbers away before you can read them. So my code
+      temporarily replaces part of the model with a version that keeps them, runs the photo through,
+      then puts the original back.</div>
     </div>
   </div>
 </section>
 
 <!-- 13 ................................................................ -->
 <section class="slide" id="s13">
-  <div class="rail"><span>Stage 3 &middot; the bug that mattered</span><span class="stage">13 / 18</span></div>
-  <h2>The heatmap was misregistered for months, and only a measurement found it</h2>
+  <div class="rail"><span>Stage 3 &middot; the bug</span><span class="stage">13 / 18</span></div>
+  <h2>The heatmap was in the wrong place, and only measuring found it</h2>
   <div class="cols wide-left">
     <div>
       <svg class="chart" viewBox="0 0 640 280" role="img" aria-labelledby="c3t">
         <title id="c3t">Pointing-game hit rate by object size: chance, before the geometry fix, and after</title>
         <line class="axis-line" x1="150" y1="30" x2="150" y2="220"></line>
-        <!-- small -->
         <g>
-          <text class="ax-label" x="142" y="46"  text-anchor="end">small &lt;5%</text>
+          <text class="ax-label" x="142" y="46"  text-anchor="end">small objects</text>
           <rect class="bar-control" x="150" y="34" width="7"  height="14" rx="3"><title>chance 1.5%</title></rect>
           <rect class="bar-before"  x="150" y="52" width="46" height="14" rx="3"><title>before 10.0%</title></rect>
           <rect class="bar-after"   x="150" y="70" width="81" height="14" rx="3"><title>after 17.5%</title></rect>
           <text class="val-label" x="241" y="82">17.5&thinsp;%</text>
           <text class="ax-label" x="163" y="46">1.5</text>
         </g>
-        <!-- medium -->
         <g>
-          <text class="ax-label" x="142" y="118" text-anchor="end">medium 5&ndash;20%</text>
+          <text class="ax-label" x="142" y="118" text-anchor="end">medium objects</text>
           <rect class="bar-control" x="150" y="106" width="50"  height="14" rx="3"><title>chance 10.8%</title></rect>
           <rect class="bar-before"  x="150" y="124" width="224" height="14" rx="3"><title>before 48.5%</title></rect>
           <rect class="bar-after"   x="150" y="142" width="273" height="14" rx="3"><title>after 59.0%</title></rect>
           <text class="val-label" x="433" y="154">59.0&thinsp;%</text>
           <text class="ax-label" x="206" y="118">10.8</text>
         </g>
-        <!-- large -->
         <g>
-          <text class="ax-label" x="142" y="190" text-anchor="end">large &gt;20%</text>
+          <text class="ax-label" x="142" y="190" text-anchor="end">large objects</text>
           <rect class="bar-control" x="150" y="178" width="233" height="14" rx="3"><title>chance 50.4%</title></rect>
           <rect class="bar-before"  x="150" y="196" width="347" height="14" rx="3"><title>before 75.0%</title></rect>
           <rect class="bar-after"   x="150" y="214" width="372" height="14" rx="3"><title>after 80.5%</title></rect>
           <text class="val-label" x="532" y="226">80.5&thinsp;%</text>
           <text class="ax-label" x="389" y="190">50.4</text>
         </g>
-        <text class="ax-label" x="150" y="20">hit rate, reporting half, n = 200 per stratum</text>
+        <text class="ax-label" x="150" y="20">how often the hottest patch lands on the right object</text>
         <text class="ax-label" x="150" y="258">0</text>
         <text class="ax-label" x="614" y="258" text-anchor="end">100&thinsp;%</text>
       </svg>
       <div class="legend" style="margin-top:6px">
-        <span><i class="swatch" style="background:var(--control)"></i> chance (box area)</span>
+        <span><i class="swatch" style="background:var(--control)"></i> pure luck</span>
         <span><i class="swatch" style="background:var(--before)"></i> before the fix</span>
         <span><i class="swatch" style="background:var(--accent)"></i> after the fix</span>
       </div>
       <details class="data"><summary>Data &mdash; reports/metrics/heatmap-localisation.md</summary>
       <div class="scroll-x"><table>
-        <thead><tr><th>stratum</th><th class="n">chance</th><th class="n">before</th><th class="n">after</th><th class="n">+ Grad-CAM</th></tr></thead>
+        <thead><tr><th>object size</th><th class="n">luck</th><th class="n">before</th><th class="n">after</th><th class="n">+ Grad-CAM</th></tr></thead>
         <tbody>
-          <tr><td>small &lt;5&thinsp;%</td><td class="n">1.5</td><td class="n">10.0</td><td class="n win">17.5</td><td class="n">16.0</td></tr>
-          <tr><td>medium 5&ndash;20&thinsp;%</td><td class="n">10.8</td><td class="n">48.5</td><td class="n win">59.0</td><td class="n">45.0</td></tr>
-          <tr><td>large &gt;20&thinsp;%</td><td class="n">50.4</td><td class="n">75.0</td><td class="n win">80.5</td><td class="n">75.0</td></tr>
+          <tr><td>small, under 5&thinsp;% of the photo</td><td class="n">1.5</td><td class="n">10.0</td><td class="n win">17.5</td><td class="n">16.0</td></tr>
+          <tr><td>medium, 5&ndash;20&thinsp;%</td><td class="n">10.8</td><td class="n">48.5</td><td class="n win">59.0</td><td class="n">45.0</td></tr>
+          <tr><td>large, over 20&thinsp;%</td><td class="n">50.4</td><td class="n">75.0</td><td class="n win">80.5</td><td class="n">75.0</td></tr>
         </tbody>
       </table></div></details>
     </div>
     <div>
-      <h3>The defect</h3>
-      <p>CLIP preprocesses with <code>Resize(224)</code> then <code>CenterCrop(224)</code>. On a
-      640&times;426 image &mdash; the most common COCO shape &mdash; <strong>33.4&thinsp;% of the width never
-      reaches the model</strong>. The 7&times;7 grid describes that crop. The renderer stretched it
-      over the <em>whole</em> image.</p>
-      <p style="margin-top:12px">Error: <strong>92&nbsp;px on landscape, 0&nbsp;px on square and
-      portrait</strong>. That is why the symptom was &ldquo;some results look wrong&rdquo; and why looking at
-      it never caught it: over half the corpus rendered correctly.</p>
-      <h3 style="margin-top:16px">How it was found and fixed</h3>
+      <h3>What was wrong</h3>
+      <p>Before CLIP looks at a photo it shrinks it and then <strong>cuts out the middle square</strong>.
+      On a normal wide photo, about a third of the width never reaches the model at all.</p>
+      <p style="margin-top:12px">The 7&times;7 grid describes that middle square. My code was
+      stretching it over the whole photo. So the colours were up to <strong>92 pixels away</strong>
+      from where they belonged on wide photos, and <strong>perfectly correct</strong> on square ones.
+      That is why only some results looked wrong, and why I never caught it by looking at it.</p>
+      <h3 style="margin-top:16px">How I found it</h3>
       <ul>
-        <li><strong>Pointing game</strong>: does the hottest patch, mapped back through the crop, land
-        inside a ground-truth box of the queried category? 1&thinsp;200 objects, seed 42.</li>
-        <li>Protocol committed <strong>before the harness existed</strong>; strata split into a tuning
-        half and a reporting half, and every number above is from the half nothing was fitted on.</li>
-        <li>Result: <strong>+7.8 pp overall, 95&thinsp;% CI [+5.3, +10.5]</strong>, from the mapping alone.</li>
+        <li>COCO tells you where each object is in each photo. So I could check: does the hottest
+        patch land inside the right box? 1200 objects.</li>
+        <li>I wrote down the rules of this test <strong>before writing the test</strong>, and I tuned
+        the settings on one half of the data and reported on the other half.</li>
+        <li>Fixing the position alone made it <strong>7.8 points better</strong>.</li>
       </ul>
-      <div class="callout" style="margin-top:14px"><strong>Never read a hit rate without its
-      control.</strong> 17.5&thinsp;% is <strong>11&times;</strong> chance; 80.5&thinsp;% is
-      <strong>1.6&times;</strong> chance. Read apart from the controls, the ordering inverts. Small
-      objects stay hard for a reason no fix can remove: one patch of a 7&times;7 grid is 2&thinsp;% of
-      the image.</div>
+      <div class="callout" style="margin-top:14px"><strong>Always compare against luck.</strong>
+      17.5&thinsp;% sounds bad and 80.5&thinsp;% sounds good, but luck alone gives 1.5&thinsp;% and
+      50.4&thinsp;%. So the small-object result is 11 times better than luck and the large one is only
+      1.6 times better. Small objects stay hard because one patch is 2&thinsp;% of the photo.</div>
     </div>
   </div>
 </section>
@@ -991,67 +988,64 @@ score(patch p) = sum_d  grad[p,d] * activation[p,d]
 <!-- 14 ................................................................ -->
 <section class="slide" id="s14">
   <div class="rail"><span>Method</span><span class="stage">14 / 18</span></div>
-  <h2>The textbook method lost, and it was written up as a loss</h2>
+  <h2>I tried the textbook method and it lost</h2>
   <div class="cols">
     <div>
-      <p>Once the geometry was fixed, the obvious next question was whether the saliency
-      <em>computation</em> should be replaced with channel-weighted <strong>Grad-CAM proper</strong> &mdash;
-      global-average-pool the gradients into per-channel weights, then take the weighted sum of
-      activations.</p>
-      <p style="margin-top:12px">It was implemented, and measured under the rule fixed beforehand.</p>
+      <p>Once the position was fixed, the obvious next question was whether I should also change
+      <em>how</em> the patch scores are calculated, and use proper Grad-CAM, which is the standard
+      method you find in papers.</p>
+      <p style="margin-top:12px">So I wrote it, and tested it against what I already had.</p>
       <div class="figure-row" style="margin-top:16px">
         <div class="figure flat">
-          <div class="value">+0.8 pp</div>
-          <div class="label">textbook Grad-CAM against the method already shipping</div>
-          <div class="control">95&thinsp;% CI [&minus;3.5, +5.2] &mdash; spans zero; &minus;3.5 pp on medium objects</div>
+          <div class="value">+0.8 points</div>
+          <div class="label">proper Grad-CAM against my simpler method</div>
+          <div class="control">the error range is &minus;3.5 to +5.2, which includes zero, so this is not a real improvement</div>
         </div>
       </div>
-      <p style="margin-top:16px">So it did not ship. The interface names what actually runs:
-      <code>/api/stats</code> reports <code>"method": "gradient x activation"</code>, and the deck,
-      the docs and the code agree with it.</p>
+      <p style="margin-top:16px">It also made medium objects <strong>worse</strong>. So I did not use
+      it, and the app honestly reports the method it really runs.</p>
     </div>
     <div>
-      <h3>Why this slide is here</h3>
+      <h3>Why this slide is in the presentation</h3>
       <ul>
-        <li><strong>The rule came first.</strong> Three arms were specified before any of them ran:
-        current, geometry-fixed, geometry + Grad-CAM. Arm 2 passed, arm 3 did not.</li>
-        <li><strong>The protocol permitted a fourth arm only if no arm passed.</strong> Arm 2 passed,
-        so attention-rollout was never built &mdash; no iterating until a number moves.</li>
-        <li><strong>The whole defect was registration, not the algorithm.</strong> That is the finding,
-        and it is more useful than a win would have been.</li>
+        <li><strong>I decided the rule before I saw the numbers.</strong> Three versions to compare,
+        written down in advance. Version 2 won, version 3 lost.</li>
+        <li><strong>I stopped when the rule said to stop.</strong> I was allowed a fourth attempt only
+        if nothing worked. Something worked, so I did not keep trying until I got a nicer number.</li>
+        <li><strong>The real problem was the position, not the method.</strong> That is worth knowing,
+        and I would not have known it if I had only tried the fancy version.</li>
       </ul>
-      <div class="callout" style="margin-top:16px"><strong>A map that localises nothing now draws no
-      overlay.</strong> Min-max over signed values used to paint the <em>least negative</em> patch red,
-      so a query matching no part of an image produced a confident, inverted picture. The API now
-      returns <code>localised: false</code> with a reason, and the UI shows the plain image.</div>
+      <div class="callout" style="margin-top:16px"><strong>Another fix from the same work:</strong>
+      if your words match nothing in the photo, the app now draws <strong>no colours at all</strong>
+      and says so. Before, it would still colour the least-bad patch bright red, which looked
+      confident and was completely meaningless.</div>
     </div>
   </div>
 </section>
 
 <!-- 15 ................................................................ -->
 <section class="slide" id="s15">
-  <div class="rail"><span>Honesty in the interface</span><span class="stage">15 / 18</span></div>
-  <h2>The score was never a percentage</h2>
+  <div class="rail"><span>Being honest in the app</span><span class="stage">15 / 18</span></div>
+  <h2>The score is not a percentage</h2>
   <div class="cols wide-left">
     <div>
       <svg class="chart" viewBox="0 0 640 220" role="img" aria-labelledby="c4t">
-        <title id="c4t">Top-1 cosine score distributions: real phrases 0.270 to 0.347, nonsense 0.238 to 0.292, overlapping between 0.270 and 0.292</title>
-        <!-- x scale: 0.22 -> 0.36 maps to 90 -> 610 -->
+        <title id="c4t">Top-1 score ranges: real phrases 0.270 to 0.347, nonsense 0.238 to 0.292, overlapping between 0.270 and 0.292</title>
         <rect x="275" y="40" width="84" height="96" fill="var(--warm-soft)"></rect>
-        <text class="ax-label" x="317" y="34" text-anchor="middle">overlap</text>
+        <text class="ax-label" x="317" y="34" text-anchor="middle">they overlap</text>
         <g>
-          <text class="ax-label" x="82" y="72" text-anchor="end">real phrase</text>
-          <text class="ax-label" x="82" y="86" text-anchor="end">n = 318</text>
+          <text class="ax-label" x="82" y="72" text-anchor="end">real searches</text>
+          <text class="ax-label" x="82" y="86" text-anchor="end">318</text>
           <line x1="276" y1="76" x2="565" y2="76" stroke="var(--accent)" stroke-width="10" stroke-linecap="round"></line>
-          <circle cx="405" cy="76" r="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2"><title>median 0.3044</title></circle>
+          <circle cx="405" cy="76" r="6" fill="var(--panel)" stroke="var(--accent)" stroke-width="2"><title>middle 0.3044</title></circle>
           <text class="val-label" x="276" y="62" text-anchor="middle">0.270</text>
           <text class="val-label" x="565" y="62" text-anchor="middle">0.347</text>
         </g>
         <g>
-          <text class="ax-label" x="82" y="122" text-anchor="end">nonsense</text>
-          <text class="ax-label" x="82" y="136" text-anchor="end">n = 200</text>
+          <text class="ax-label" x="82" y="122" text-anchor="end">nonsense words</text>
+          <text class="ax-label" x="82" y="136" text-anchor="end">200</text>
           <line x1="159" y1="126" x2="359" y2="126" stroke="var(--control)" stroke-width="10" stroke-linecap="round"></line>
-          <circle cx="262" cy="126" r="6" fill="var(--panel)" stroke="var(--control)" stroke-width="2"><title>median 0.2662</title></circle>
+          <circle cx="262" cy="126" r="6" fill="var(--panel)" stroke="var(--control)" stroke-width="2"><title>middle 0.2662</title></circle>
           <text class="val-label" x="159" y="150" text-anchor="middle">0.238</text>
           <text class="val-label" x="359" y="150" text-anchor="middle">0.292</text>
         </g>
@@ -1062,38 +1056,37 @@ score(patch p) = sum_d  grad[p,d] * activation[p,d]
           <text class="ax-label" x="387" y="188" text-anchor="middle">0.30</text>
           <text class="ax-label" x="536" y="188" text-anchor="middle">0.34</text>
         </g>
-        <text class="ax-label" x="350" y="208" text-anchor="middle">top-1 cosine similarity &mdash; bars span p01 to p99, dot is the median</text>
+        <text class="ax-label" x="350" y="208" text-anchor="middle">score of the best result, bar shows the range, dot is the middle</text>
       </svg>
       <details class="data"><summary>Data &mdash; reports/metrics/score-scale.md</summary>
       <div class="scroll-x"><table>
-        <thead><tr><th>distribution</th><th class="n">n</th><th class="n">p01</th><th class="n">p50</th><th class="n">p99</th></tr></thead>
+        <thead><tr><th>what was searched</th><th class="n">n</th><th class="n">low</th><th class="n">middle</th><th class="n">high</th></tr></thead>
         <tbody>
-          <tr><td>text, real phrase, top-1</td><td class="n">318</td><td class="n">0.2697</td><td class="n">0.3044</td><td class="n">0.3473</td></tr>
-          <tr><td>text, nonsense control</td><td class="n">200</td><td class="n">0.2383</td><td class="n">0.2662</td><td class="n">0.2924</td></tr>
-          <tr><td>image &rarr; image, top-1</td><td class="n">500</td><td class="n">0.6636</td><td class="n">0.8151</td><td class="n">0.9491</td></tr>
-          <tr><td>image, random pair</td><td class="n">5000</td><td class="n">0.2673</td><td class="n">0.4671</td><td class="n">0.7131</td></tr>
+          <tr><td>real phrases</td><td class="n">318</td><td class="n">0.2697</td><td class="n">0.3044</td><td class="n">0.3473</td></tr>
+          <tr><td>made-up nonsense words</td><td class="n">200</td><td class="n">0.2383</td><td class="n">0.2662</td><td class="n">0.2924</td></tr>
+          <tr><td>photo searching for photos</td><td class="n">500</td><td class="n">0.6636</td><td class="n">0.8151</td><td class="n">0.9491</td></tr>
+          <tr><td>two random photos</td><td class="n">5000</td><td class="n">0.2673</td><td class="n">0.4671</td><td class="n">0.7131</td></tr>
         </tbody>
       </table></div></details>
     </div>
     <div>
-      <h3>What the cards used to show</h3>
-      <p>Every result rendered <code>score * 100</code> with a percent sign. Ten results on one page
-      span about 0.01, so after rounding <strong>most pages showed the same number on every card</strong>
-      &mdash; and a meaningless query still showed ~24&thinsp;%.</p>
-      <h3 style="margin-top:16px">What the measurement says</h3>
-      <p>The weakest real phrase (p01 0.2697) scores <strong>below</strong> the strongest nonsense query
-      (p99 0.2924). <strong>The score cannot reliably separate a weak real query from a meaningless
-      one.</strong> That is the modality gap, not a bug &mdash; and any display implying otherwise is
-      overclaiming.</p>
-      <h3 style="margin-top:16px">What ships now</h3>
+      <h3>What was wrong</h3>
+      <p>The app used to multiply the score by 100 and print a <code>%</code>. But this score never
+      goes near 1, and the ten results on one page are all within about 0.01 of each other. So
+      <strong>every card showed nearly the same number</strong>, and typing gibberish still showed
+      about 24&thinsp;%.</p>
+      <h3 style="margin-top:16px">What I measured</h3>
+      <p>I searched with 200 made-up words like <code>kazor mib</code> and compared the scores with
+      real searches. The two ranges <strong>overlap</strong>. So the score genuinely cannot tell a
+      weak real search from a meaningless one, and the app must not pretend it can.</p>
+      <h3 style="margin-top:16px">What it does now</h3>
       <ul>
-        <li>A bar drawn between <strong>measured anchors</strong> &mdash; floor = median nonsense score,
-        ceiling = p99 of real top-1 &mdash; with the raw cosine printed beside it</li>
-        <li><strong>Separate anchors for text and image</strong>: image&nbsp;&rarr;&nbsp;image runs
-        0.66&ndash;0.95 and is a different quantity entirely</li>
-        <li>Anchors live in a committed data file, not in a component. If it is missing the API
-        reports <code>null</code> and the UI shows the raw cosine &mdash; a guessed scale would look
-        identical to a measured one on screen</li>
+        <li>The bar goes from <strong>the typical nonsense score</strong> to <strong>a very good real
+        score</strong>, both measured, with the real number printed next to it</li>
+        <li>Photo searches get their own scale, because they run from 0.66 to 0.95, which is a
+        completely different range</li>
+        <li>If the measured numbers are missing, the app shows the raw score instead of inventing a
+        scale</li>
       </ul>
     </div>
   </div>
@@ -1101,59 +1094,58 @@ score(patch p) = sum_d  grad[p,d] * activation[p,d]
 
 <!-- 16 ................................................................ -->
 <section class="slide" id="s16">
-  <div class="rail"><span>Engineering</span><span class="stage">16 / 18</span></div>
-  <h2>What keeps it from silently breaking</h2>
+  <div class="rail"><span>Making it reliable</span><span class="stage">16 / 18</span></div>
+  <h2>What stops it breaking quietly</h2>
   <div class="cols-3">
     <div>
       <h3>Tests</h3>
       <ul>
-        <li><strong>213 fast pytest</strong> + 15 model-backed</li>
-        <li><strong>92 vitest</strong> over the frontend</li>
-        <li>ruff clean across 40 files</li>
-        <li>GitLab CI runs lint, fast tests and the frontend suite on every push</li>
+        <li><strong>213 backend tests</strong> plus 15 that load the real model</li>
+        <li><strong>92 frontend tests</strong></li>
+        <li>Code style checked across 40 files</li>
+        <li>GitLab runs all of it automatically on every push</li>
       </ul>
     </div>
     <div>
-      <h3>The deployment gate</h3>
-      <p><code>scripts/smoke_deploy.py &lt;url&gt;</code> runs from outside, over HTTP:</p>
+      <h3>The deployment check</h3>
+      <p>One script tests a running server from outside, over the network:</p>
       <ul>
-        <li>index size, SPA not shadowing <code>/api</code></li>
-        <li>every image URL resolving to real bytes</li>
-        <li><code>top_k</code> honoured, its ceiling refused with 422</li>
-        <li>the rate limiter actually refusing a flood</li>
-        <li><strong>two queries &rarr; two byte-different heatmaps</strong></li>
+        <li>the database has the right number of photos</li>
+        <li>every image link actually returns an image</li>
+        <li>asking for too many results is refused properly</li>
+        <li>the rate limiter really blocks a flood</li>
+        <li><strong>two different searches give two different heatmaps</strong></li>
       </ul>
     </div>
     <div>
-      <h3>Truth-telling endpoints</h3>
+      <h3>The app tells the truth about itself</h3>
       <ul>
-        <li><code>/api/stats</code> reports the rerank model <em>loaded</em>, or <code>null</code></li>
-        <li>the saliency method that actually runs</li>
-        <li>the localisation figures <em>with their controls</em></li>
-        <li><code>/api/metrics</code> reports per-stage p50/p95 and the sample count &mdash; a percentile
-        over three samples means nothing</li>
+        <li>it reports the model that is <em>really loaded</em>, not the one in the settings</li>
+        <li>it reports which heatmap method actually runs</li>
+        <li>it reports the accuracy numbers <em>with</em> the luck numbers next to them</li>
+        <li>it reports speed per stage, and how many measurements that is based on</li>
       </ul>
     </div>
   </div>
-  <div class="callout"><strong>The guard that was necessary and never sufficient.</strong> &ldquo;Two
-  queries produce two different heatmaps&rdquo; passed throughout the entire period the overlay was
-  being painted in the wrong place &mdash; both maps were displaced identically. Only a measurement
-  against external ground truth found it. That is why the pointing game exists.</div>
+  <div class="callout"><strong>One test that was not enough.</strong> "Two searches give two
+  different heatmaps" passed the whole time the heatmap was in the wrong place, because both maps
+  were wrong in exactly the same way. Only comparing against real object positions found it. That is
+  why the test on slide 13 exists.</div>
   <div class="figure-row">
     <div class="figure">
-      <div class="value">&minus;2.8 ms</div>
-      <div class="label">container minus host latency, 40 paired shuffled samples</div>
-      <div class="control">95&thinsp;% CI [&minus;14.2, +8.6] &mdash; spans zero: no detectable cost</div>
+      <div class="value">no slower</div>
+      <div class="label">running in Docker versus running directly</div>
+      <div class="control">measured 40 times each, alternating, difference too small to detect</div>
     </div>
     <div class="figure">
       <div class="value">0.3 ms</div>
-      <div class="label">stage 2, p50, from <code>/api/metrics</code></div>
-      <div class="control">stage 1: ~50 ms &middot; heatmap: ~350 ms on demand</div>
+      <div class="label">stage 2, measured live by the app</div>
+      <div class="control">stage 1 is about 50 ms, the heatmap about 350 ms</div>
     </div>
     <div class="figure">
-      <div class="value">13 &rarr; 429</div>
-      <div class="label">heavy-endpoint burst before the limiter refuses</div>
-      <div class="control">burst 10, 30/min &mdash; verified live, not assumed</div>
+      <div class="value">13 then blocked</div>
+      <div class="label">heatmap requests before the rate limiter says no</div>
+      <div class="control">tested by actually flooding it, not by assuming</div>
     </div>
   </div>
 </section>
@@ -1161,41 +1153,41 @@ score(patch p) = sum_d  grad[p,d] * activation[p,d]
 <!-- 17 ................................................................ -->
 <section class="slide" id="s17">
   <div class="rail"><span>Limits</span><span class="stage">17 / 18</span></div>
-  <h2>What this system does not do</h2>
-  <p class="lead">Stated first, because a reviewer will find them anyway.</p>
+  <h2>What it does not do</h2>
+  <p class="lead">I would rather say these myself than have you find them.</p>
   <div class="scroll-x">
     <table>
-      <thead><tr><th>limitation</th><th>detail</th></tr></thead>
+      <thead><tr><th>limitation</th><th>details</th></tr></thead>
       <tbody>
-        <tr><td><strong>No training or fine-tuning</strong></td><td>CLIP is zero-shot. There is no training loop anywhere in the repository. Protocol for one is on slide 5.</td></tr>
-        <tr><td><strong>Two-term queries are weak</strong></td><td>P@10 15.1&thinsp;%. A real limitation of bag-of-concepts embeddings, measured rather than hidden.</td></tr>
-        <tr><td><strong>Small objects localise at 17.5&thinsp;%</strong></td><td>11&times; chance, but a 7&times;7 grid cannot do better &mdash; one patch is 2&thinsp;% of the image.</td></tr>
-        <tr><td><strong>5&thinsp;000 images</strong></td><td>COCO val2017. The 118k train split indexes fine but breaks the bake-the-index-into-the-container deployment.</td></tr>
-        <tr><td><strong><code>data/</code> is not in the repository</strong></td><td>94 MB. A fresh clone starts empty; the launcher detects it and refuses to start with instructions rather than failing into a broken state. <strong>The biggest remaining gap.</strong></td></tr>
-        <tr><td><strong>No live deployment</strong></td><td>Dockerfile, checklist and smoke gate are written and the container is verified locally; the public Space does not exist.</td></tr>
-        <tr><td><strong>Stage 2 is inert</strong></td><td>At this scale it reorders essentially nothing &mdash; slide 11.</td></tr>
+        <tr><td><strong>No training</strong></td><td>CLIP is used as published. There is no training loop in my code, so there are no loss curves. Slide 5 has the plan for one.</td></tr>
+        <tr><td><strong>Two-word searches are weak</strong></td><td>Only 15.1&thinsp;% of the top 10 are right. This is a real limit of how CLIP encodes a query, and I measured it instead of hiding it.</td></tr>
+        <tr><td><strong>Small objects are hard to highlight</strong></td><td>17.5&thinsp;%, which is 11 times better than luck, but a 7&times;7 grid cannot do much better.</td></tr>
+        <tr><td><strong>Only 5000 photos</strong></td><td>The full COCO set is 118000. It would work, but then the database no longer fits inside the container the way I ship it.</td></tr>
+        <tr><td><strong>The database is not in the repository</strong></td><td>It is 94 MB. So a fresh copy of the project starts empty. The launcher notices this and refuses to start, with instructions, instead of looking broken. <strong>This is the biggest gap.</strong></td></tr>
+        <tr><td><strong>It is not online anywhere</strong></td><td>The Docker setup and the checks are written and work locally, but I have not put it on a public server.</td></tr>
+        <tr><td><strong>Stage 2 does almost nothing</strong></td><td>At this size it changes nearly no results. Slide 11.</td></tr>
       </tbody>
     </table>
   </div>
-  <h3 style="margin-top:6px">Next, in the order the measurements argue for</h3>
+  <h3 style="margin-top:6px">What I would do next, in this order</h3>
   <ul>
-    <li><strong>Build the ViT-L/14 space</strong> so stage 2 becomes a real reranker &mdash; the pool
-    leaves ~59 points of R@1 headroom, and the acceptance rule is already pre-registered.</li>
-    <li><strong>Attack compositionality</strong>, since two-term queries are 240 of the 318 benchmark
-    queries and the weakest stratum by far.</li>
-    <li><strong>Ship the index with the clone</strong> &mdash; the one gap that stops a reviewer seeing
-    it work unaided.</li>
+    <li><strong>Build the numbers for the bigger model</strong> so stage 2 actually does something.
+    My measurements say there are about 58 points to win, and I already wrote down how I will decide
+    if it worked.</li>
+    <li><strong>Work on two-word searches</strong>, since they are 240 of my 318 test searches and by
+    far the weakest.</li>
+    <li><strong>Ship the database with the project</strong>, so anyone can clone it and run it.</li>
   </ul>
 </section>
 
 <!-- 18 ................................................................ -->
 <section class="slide" id="s18">
   <div class="rail"><span>Reference</span><span class="stage">18 / 18</span></div>
-  <h2>Where everything lives</h2>
+  <h2>Where everything is</h2>
   <div class="cols">
     <div>
       <h3>To run it</h3>
-      <div class="flow">RUN_ME.bat                 # Windows, one double-click
+      <div class="flow">RUN_ME.bat                 # Windows, double-click it
 docker compose up --build  # same app, port 8000
 
 python scripts/evaluate_retrieval.py --n 0
@@ -1203,24 +1195,23 @@ python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json
 python scripts/evaluate_heatmap.py
 python scripts/smoke_deploy.py http://localhost:8000
 pytest -m "not slow"  &amp;&amp;  npm --prefix frontend test</div>
-      <p style="margin-top:14px">Every number in this deck is reproduced by one of those commands,
-      and each has a protocol file that was committed <em>before</em> the run.</p>
+      <p style="margin-top:14px">Every number in this presentation comes from one of those commands,
+      and each test has a file describing its rules that I wrote before running it.</p>
     </div>
     <div>
       <h3>To read it</h3>
       <ul>
-        <li><code>reports/TECHNICAL_REFERENCE.md</code> &mdash; the technical account in one place,
-        including 13 anticipated questions</li>
-        <li><code>reports/metrics/*.md</code> &mdash; one file per measurement, with its protocol and
-        raw run JSON beside it</li>
-        <li><code>reports/presentation/CODE_WALKTHROUGH.md</code> &mdash; every file, what it does, and
-        the one tricky part in it</li>
+        <li><code>reports/TECHNICAL_REFERENCE.md</code> &mdash; the full technical description, with
+        13 likely questions answered</li>
+        <li><code>reports/metrics/</code> &mdash; one file per measurement, with its rules and its raw
+        output</li>
+        <li><code>reports/presentation/CODE_WALKTHROUGH.md</code> &mdash; every file and what it does</li>
         <li><code>reports/presentation/THEORY_QA.md</code> &mdash; the theory behind each choice</li>
       </ul>
-      <div class="callout plain" style="margin-top:16px">The measurement discipline is the point of
-      the project: pre-register the rule, quote the control, keep the negative results. Three of the
-      most useful findings here &mdash; stage 2, Grad-CAM, the score bar &mdash; are things that
-      <em>did not work</em>.</div>
+      <div class="callout plain" style="margin-top:16px">If there is one thing to take from this: I
+      measured things properly. I wrote the rules before running the tests, I always compared against
+      luck or against random, and I kept the results that went against me. Three of the most useful
+      things I found here are things that <em>did not work</em>.</div>
     </div>
   </div>
 </section>
@@ -1254,7 +1245,7 @@ pytest -m "not slow"  &amp;&amp;  npm --prefix frontend test</div>
     if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
   });
 
-  // Keep the counter honest when the deck is scrolled by hand.
+  // Keep the counter right when the deck is scrolled by hand.
   if ("IntersectionObserver" in window) {
     var io = new IntersectionObserver(function (entries) {
       entries.forEach(function (entry) {

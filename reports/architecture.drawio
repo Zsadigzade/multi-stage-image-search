@@ -72,7 +72,7 @@
         <mxCell id="engine" value="SearchEngine — three stages&#xa;backend/search_engine.py" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#C07A2B;strokeColor=#C07A2B;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="46" y="556" width="940" height="236" as="geometry" />
         </mxCell>
-        <mxCell id="s1" value="Stage 1  retrieval&#xa;&#xa;CLIP ViT-B/32 encodes the text&#xa;ChromaDB HNSW, cosine&#xa;pool 50 by default, up to 200&#xa;&#xa;R@1 30.4 %  ·  R@10 65.9 %" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#3D6EA8;fillColor=#F2F6FB;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+        <mxCell id="s1" value="Stage 1  retrieval&#xa;&#xa;text &#8594; CLIP ViT-B/32&#xa;image &#8594; DINOv2 ViT-B/14&#xa;ChromaDB HNSW cosine, pool 50&#xa;&#xa;R@10 65.9 %  ·  img P@10 80.9 %" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#3D6EA8;fillColor=#F2F6FB;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
           <mxGeometry x="68" y="594" width="288" height="176" as="geometry" />
         </mxCell>
         <mxCell id="s2" value="Stage 2  re-scoring&#xa;&#xa;exact cosine over the candidates&#xa;SAME ViT-B/32 space&#xa;correctness pass, not a reranker&#xa;&#xa;0 reorders in 318 phrase queries" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#C07A2B;fillColor=#FBF5EE;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
@@ -94,16 +94,16 @@
         <mxCell id="data" value="Data on disk&#xa;data/ — 105 MB, gitignored, baked into the image" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="46" y="840" width="940" height="122" as="geometry" />
         </mxCell>
-        <mxCell id="d1" value="ChromaDB&#xa;5 000 × 512-D, cosine" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+        <mxCell id="d1" value="images&#xa;5 000 × 512-D, CLIP" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="68" y="878" width="214" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="d2" value="thumbnails&#xa;5 000 × 256 px" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+        <mxCell id="d2" value="images_dinov2_b14&#xa;5 000 × 768-D, DINOv2" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="296" y="878" width="214" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="d3" value="heatmap cache&#xa;keyed by RENDER_VERSION" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+        <mxCell id="d3" value="thumbnails&#xa;5 000 × 256 px" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="524" y="878" width="214" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="d4" value="images&#xa;empty by design" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+        <mxCell id="d4" value="heatmap cache&#xa;keyed by RENDER_VERSION" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="752" y="878" width="214" height="44" as="geometry" />
         </mxCell>
         <mxCell id="e6" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#6D5B93;" edge="1" parent="1" source="s1" target="d1">
@@ -125,7 +125,7 @@
         <mxCell id="i3" value="chroma_db_val.zip&#xa;via Google Drive" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
           <mxGeometry x="1056" y="324" width="428" height="54" as="geometry" />
         </mxCell>
-        <mxCell id="i4" value="data/chroma_db&#xa;extracted locally" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
+        <mxCell id="i4" value="data/chroma_db, then index_dinov2.py&#xa;extracted locally, second space 33 min on CPU" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
           <mxGeometry x="1056" y="408" width="428" height="54" as="geometry" />
         </mxCell>
         <mxCell id="e8" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#8A8178;" edge="1" parent="1" source="i1" target="i2"><mxGeometry relative="1" as="geometry" /></mxCell>
@@ -136,7 +136,7 @@
         <mxCell id="evalb" value="Offline — evaluation&#xa;measured outside the app" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#B4553F;strokeColor=#B4553F;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="1026" y="556" width="488" height="260" as="geometry" />
         </mxCell>
-        <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
+        <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses&#xa;&#xa;evaluate_image_search.py — image-to-image, per space" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
           <mxGeometry x="1056" y="590" width="428" height="140" as="geometry" />
         </mxCell>
         <mxCell id="evnote" value="50 queries re-run through the real SearchEngine:&#xa;the benchmark is not the product" style="text;html=1;align=center;fontFamily=Architects Daughter;fontSize=11;fontColor=#B4553F;" vertex="1" parent="1">

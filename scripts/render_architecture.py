@@ -187,10 +187,10 @@ stages = [
         BLUE,
         "Stage 1  retrieval",
         [
-            "CLIP ViT-B/32 encodes the text",
-            "ChromaDB HNSW, cosine",
-            "pool 50 by default, up to 200",
-            "R@1 30.4 %  ·  R@10 65.9 %",
+            "text -> CLIP ViT-B/32",
+            "image -> DINOv2 ViT-B/14",
+            "ChromaDB HNSW cosine, pool 50",
+            "R@10 65.9 %  ·  img P@10 80.9 %",
         ],
     ),
     (
@@ -234,10 +234,10 @@ for i, (col, title, lines) in enumerate(stages):
 band(LX, 840, LW, 122, "Data on disk", PURPLE, "data/  105 MB, gitignored, baked into the image")
 for i, (lab, sub) in enumerate(
     [
-        ("ChromaDB", "5 000 x 512-D, cosine"),
+        ("images", "5 000 x 512-D, CLIP"),
+        ("images_dinov2_b14", "5 000 x 768-D, DINOv2"),
         ("thumbnails", "5 000 x 256 px"),
         ("heatmap cache", "keyed by RENDER_VERSION"),
-        ("images", "empty by design"),
     ]
 ):
     chip(LX + 22 + i * 228, 878, 214, lab, PURPLE, sub)
@@ -245,24 +245,25 @@ for i, (lab, sub) in enumerate(
 arrow(LX + 160, 792, LX + 160, 840, PURPLE, width=1.6)
 arrow(LX + 700, 792, LX + 700, 840, PURPLE, width=1.6)
 
-band(RX, 116, RW, 380, "Offline — indexing", MUTED, "Colab T4, once")
+band(RX, 116, RW, 460, "Offline — indexing", MUTED, "Colab once, then local")
 steps = [
     ("MS-COCO val2017", "5 000 images + annotations"),
     ("01_colab_index_coco.ipynb", "CLIP image embeddings"),
     ("chroma_db_val.zip", "via Google Drive"),
     ("data/chroma_db", "extracted locally"),
+    ("scripts/index_dinov2.py", "second space, 33 min on CPU"),
 ]
 for i, (lab, sub) in enumerate(steps):
     y = 156 + i * 84
     rough_rect(RX + 30, y, RW - 60, 54, MUTED, fill=MUTED, fill_opacity=0.05, r=10)
     text(RX + RW / 2, y + 24, lab, 14, INK, "middle")
     text(RX + RW / 2, y + 42, sub, 11, MUTED, "middle", font=MONO)
-    if i < 3:
+    if i < 4:
         arrow(RX + RW / 2, y + 54, RX + RW / 2, y + 84, MUTED, width=1.5)
-arrow(RX + 20, 452, LX + LW + 8, 898, PURPLE, dashed=True, width=1.6, curve=-30)
+arrow(RX + 20, 536, LX + LW + 8, 898, PURPLE, dashed=True, width=1.6, curve=-30)
 text(LX + LW - 4, 984, "unzipped once, by hand", 11, PURPLE, "end", font=MONO)
 
-band(RX, 556, RW, 260, "Offline — evaluation", RED, "measured outside the app")
+band(RX, 600, RW, 230, "Offline — evaluation", RED, "measured outside the app")
 evals = [
     ("evaluate_retrieval.py", "captions: R@k, MRR"),
     ("build_query_set.py", "318 phrase queries, stratified"),
@@ -270,12 +271,12 @@ evals = [
     ("diagnose_heatmap_category.py", "why one category misses"),
 ]
 for i, (lab, sub) in enumerate(evals):
-    y = 592 + i * 48
+    y = 628 + i * 38
     text(RX + 30, y + 18, lab, 13, INK, font=MONO)
     text(RX + RW - 30, y + 18, sub, 11, MUTED, "end")
     rough_line(RX + 30, y + 28, RX + RW - 30, y + 28, MUTED, 0.9, passes=1, opacity=0.5)
-text(RX + RW / 2, 782, "50 queries re-run through the real SearchEngine:", 11, RED, "middle")
-text(RX + RW / 2, 800, "the benchmark is not the product", 11, RED, "middle")
+text(RX + RW / 2, 794, "50 queries re-run through the real SearchEngine:", 11, RED, "middle")
+text(RX + RW / 2, 810, "the benchmark is not the product", 11, RED, "middle")
 
 band(RX, 840, RW, 122, "Deployment", INK, "Dockerfile, three stages")
 for i, (lab, sub) in enumerate(

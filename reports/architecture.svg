@@ -282,10 +282,10 @@
 <polyline points="356.3,759.1 355.5,763.6 352.6,766.9 349.1,769.8 344.7,770.2" fill="none" stroke="#3d6ea8" stroke-width="1.70" stroke-linecap="round"/>
 <polyline points="79.3,769.7 74.6,768.7 71.4,767.3 68.6,763.3 67.8,759.6" fill="none" stroke="#3d6ea8" stroke-width="1.70" stroke-linecap="round"/>
 <text x="212.0" y="620.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="15" fill="#3d6ea8" text-anchor="middle" font-weight="bold" opacity="1.0">Stage 1  retrieval</text>
-<text x="212.0" y="646.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">CLIP ViT-B/32 encodes the text</text>
-<text x="212.0" y="667.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">ChromaDB HNSW, cosine</text>
-<text x="212.0" y="688.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">pool 50 by default, up to 200</text>
-<text x="212.0" y="709.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">R@1 30.4 %  ·  R@10 65.9 %</text>
+<text x="212.0" y="646.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">text -&gt; CLIP ViT-B/32</text>
+<text x="212.0" y="667.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">image -&gt; DINOv2 ViT-B/14</text>
+<text x="212.0" y="688.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11.5" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">ChromaDB HNSW cosine, pool 50</text>
+<text x="212.0" y="709.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">R@10 65.9 %  ·  img P@10 80.9 %</text>
 <path d="M356.7,682.6 Q363.0,682.0 370.0,681.3" fill="none" stroke="#2f2b28" stroke-width="1.6" stroke-linecap="round"/>
 <path d="M370.0,682.0 L358.8,677.8" stroke="#2f2b28" stroke-width="1.6" stroke-linecap="round" fill="none"/>
 <path d="M370.0,682.0 L358.8,686.2" stroke="#2f2b28" stroke-width="1.6" stroke-linecap="round" fill="none"/>
@@ -357,8 +357,8 @@
 <polyline points="274.8,878.0 277.8,878.3 279.8,880.2 280.9,882.3 282.0,884.5" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="282.7,913.7 281.1,915.2 279.8,917.9 278.0,919.5 275.3,920.2" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="75.3,920.1 72.9,920.0 69.9,917.6 68.9,916.1 68.0,913.1" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
-<text x="175.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">ChromaDB</text>
-<text x="175.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">5 000 x 512-D, cosine</text>
+<text x="175.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">images</text>
+<text x="175.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">5 000 x 512-D, CLIP</text>
 <rect x="296.0" y="877.2" width="214.0" height="42.0" rx="7" fill="#6d5b93" fill-opacity="0.07" stroke="none"/>
 <path d="M302.3,877.7 Q403.2,879.2 503.1,877.5" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
 <path d="M304.0,878.3 Q403.9,879.7 502.5,876.8" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
@@ -372,8 +372,8 @@
 <polyline points="503.4,878.5 505.1,878.8 507.4,880.4 509.6,882.2 509.5,885.6" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="509.6,913.1 510.0,916.0 508.6,917.7 506.2,919.6 502.9,919.7" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="302.7,919.8 300.0,919.2 297.7,918.1 296.1,916.2 296.4,913.5" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
-<text x="403.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">thumbnails</text>
-<text x="403.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">5 000 x 256 px</text>
+<text x="403.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">images_dinov2_b14</text>
+<text x="403.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">5 000 x 768-D, DINOv2</text>
 <rect x="524.7" y="877.7" width="214.0" height="42.0" rx="7" fill="#6d5b93" fill-opacity="0.07" stroke="none"/>
 <path d="M530.4,878.0 Q632.1,878.2 731.3,877.3" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
 <path d="M532.3,878.8 Q632.0,876.9 730.5,879.3" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
@@ -387,8 +387,8 @@
 <polyline points="731.3,877.6 733.7,878.9 735.3,880.3 737.6,883.0 738.4,884.8" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="737.8,912.9 737.4,915.4 735.5,918.2 733.7,919.4 731.0,919.9" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="530.7,919.6 528.2,919.4 526.6,918.6 524.3,915.9 524.2,913.6" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
-<text x="631.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">heatmap cache</text>
-<text x="631.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">keyed by RENDER_VERSION</text>
+<text x="631.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">thumbnails</text>
+<text x="631.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">5 000 x 256 px</text>
 <rect x="752.6" y="878.8" width="214.0" height="42.0" rx="7" fill="#6d5b93" fill-opacity="0.07" stroke="none"/>
 <path d="M758.2,877.2 Q858.1,879.4 959.2,877.3" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
 <path d="M760.2,877.1 Q859.4,877.8 958.7,876.7" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
@@ -402,8 +402,8 @@
 <polyline points="958.6,878.7 961.5,879.2 963.7,880.6 964.9,882.1 966.4,885.5" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="965.5,913.5 965.6,916.0 964.5,918.1 961.3,918.8 958.4,920.2" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
 <polyline points="759.2,920.4 756.3,919.9 753.7,917.6 752.2,915.8 751.5,913.1" fill="none" stroke="#6d5b93" stroke-width="1.30" stroke-linecap="round"/>
-<text x="859.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">images</text>
-<text x="859.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">empty by design</text>
+<text x="859.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#6d5b93" text-anchor="middle" font-weight="normal" opacity="1.0">heatmap cache</text>
+<text x="859.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">keyed by RENDER_VERSION</text>
 <path d="M205.4,792.0 Q206.0,816.0 206.2,840.5" fill="none" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round"/>
 <path d="M206.0,840.0 L210.2,828.8" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
 <path d="M206.0,840.0 L201.8,828.8" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
@@ -412,20 +412,20 @@
 <path d="M746.0,840.0 L741.8,828.8" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
 <path d="M1039.5,115.4 Q1271.6,116.6 1499.5,116.3" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
 <path d="M1039.9,116.6 Q1271.6,118.5 1500.8,117.0" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1514.7,130.2 Q1514.4,306.5 1514.8,482.4" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1515.2,131.1 Q1514.1,308.3 1514.8,480.8" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1499.8,496.3 Q1269.7,497.6 1039.2,496.1" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1500.5,496.4 Q1272.9,496.8 1038.6,496.1" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1026.3,482.2 Q1025.6,307.5 1025.3,130.7" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1026.7,482.2 Q1027.3,303.5 1026.7,129.5" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1514.7,130.2 Q1514.4,346.5 1514.8,562.4" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1515.2,131.1 Q1514.1,348.3 1514.8,560.8" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1499.8,576.3 Q1269.7,577.6 1039.2,576.1" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1500.5,576.4 Q1272.9,576.8 1038.6,576.1" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1026.3,562.2 Q1025.6,347.5 1025.3,130.7" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1026.7,562.2 Q1027.3,343.5 1026.7,129.5" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
 <polyline points="1025.5,130.5 1026.4,124.9 1030.4,120.5 1035.0,116.6 1039.4,115.9" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
 <polyline points="1499.4,116.6 1505.1,117.5 1509.7,119.5 1512.8,124.1 1514.6,130.6" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1514.0,482.5 1513.1,487.7 1509.5,491.6 1504.7,494.7 1500.2,495.6" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1040.4,495.4 1034.9,495.1 1029.9,492.5 1026.9,487.0 1025.6,481.8" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1514.0,562.5 1513.1,567.7 1509.5,571.6 1504.7,574.7 1500.2,575.6" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1040.4,575.4 1034.9,575.1 1029.9,572.5 1026.9,567.0 1025.6,561.8" fill="none" stroke="#8a8178" stroke-width="2.10" stroke-linecap="round"/>
 <rect x="1044" y="105" width="183.6" height="22" fill="#fdfbf5" stroke="none"/>
 <text x="1053.0" y="122.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="16" fill="#8a8178" text-anchor="start" font-weight="bold" opacity="1.0">Offline — indexing</text>
-<rect x="1390.0" y="106" width="118.0" height="20" fill="#fdfbf5" stroke="none"/>
-<text x="1498.0" y="121.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">Colab T4, once</text>
+<rect x="1334.0" y="106" width="174.0" height="20" fill="#fdfbf5" stroke="none"/>
+<text x="1498.0" y="121.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">Colab once, then local</text>
 <rect x="1056.9" y="155.2" width="428.0" height="54.0" rx="10" fill="#8a8178" fill-opacity="0.05" stroke="none"/>
 <path d="M1066.4,156.6 Q1271.7,156.2 1473.7,156.2" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="1.00"/>
 <path d="M1064.9,155.8 Q1267.8,157.8 1475.4,155.0" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="0.55"/>
@@ -495,102 +495,120 @@
 <polyline points="1065.6,461.4 1062.7,461.5 1059.6,458.9 1057.3,456.0 1056.0,452.2" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round"/>
 <text x="1270.0" y="432.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="14" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">data/chroma_db</text>
 <text x="1270.0" y="450.0" font-family="'Consolas','SF Mono',monospace" font-size="11" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">extracted locally</text>
-<path d="M1046.0,452.2 Q1049.8,678.5 994.7,898.0" fill="none" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 6"/>
-<path d="M994.0,898.0 L1000.8,888.1" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
-<path d="M994.0,898.0 L992.7,886.1" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<path d="M1270.0,462.2 Q1270.0,477.0 1270.7,492.0" fill="none" stroke="#8a8178" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M1270.0,492.0 L1274.2,480.8" stroke="#8a8178" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<path d="M1270.0,492.0 L1265.8,480.8" stroke="#8a8178" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<rect x="1055.0" y="491.7" width="428.0" height="54.0" rx="10" fill="#8a8178" fill-opacity="0.05" stroke="none"/>
+<path d="M1066.7,492.0 Q1269.9,492.4 1473.3,492.1" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="1.00"/>
+<path d="M1065.0,493.0 Q1271.6,489.4 1475.4,491.3" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="0.55"/>
+<path d="M1483.5,501.7 Q1482.9,518.8 1484.3,536.9" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="1.00"/>
+<path d="M1485.0,503.3 Q1485.1,519.2 1484.5,534.6" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="0.55"/>
+<path d="M1473.3,545.1 Q1269.4,544.6 1066.3,545.4" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="1.00"/>
+<path d="M1473.7,545.1 Q1268.0,546.6 1066.9,547.1" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="0.55"/>
+<path d="M1055.2,536.1 Q1054.3,519.5 1055.4,502.6" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="1.00"/>
+<path d="M1056.6,534.5 Q1055.6,519.1 1056.6,500.7" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1056.3,502.6 1056.3,497.7 1058.7,494.5 1062.3,492.2 1065.9,491.7" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round"/>
+<polyline points="1473.7,492.5 1477.3,492.2 1481.0,494.2 1482.9,498.4 1483.5,502.5" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round"/>
+<polyline points="1484.0,535.8 1483.7,539.8 1481.5,543.4 1477.9,544.8 1474.4,545.9" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round"/>
+<polyline points="1065.8,545.8 1062.6,545.6 1059.6,543.5 1056.3,540.4 1055.9,536.7" fill="none" stroke="#8a8178" stroke-width="1.70" stroke-linecap="round"/>
+<text x="1270.0" y="516.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="14" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">scripts/index_dinov2.py</text>
+<text x="1270.0" y="534.0" font-family="'Consolas','SF Mono',monospace" font-size="11" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">second space, 33 min on CPU</text>
+<path d="M1045.8,536.4 Q1049.7,721.3 993.3,898.4" fill="none" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="7 6"/>
+<path d="M994.0,898.0 L1001.4,888.5" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+<path d="M994.0,898.0 L993.4,886.0" stroke="#6d5b93" stroke-width="1.6" stroke-linecap="round" fill="none"/>
 <text x="982.0" y="984.0" font-family="'Consolas','SF Mono',monospace" font-size="11" fill="#6d5b93" text-anchor="end" font-weight="normal" opacity="1.0">unzipped once, by hand</text>
-<path d="M1039.9,556.2 Q1268.2,555.5 1500.7,556.0" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1040.8,554.7 Q1267.8,556.3 1499.0,557.0" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1513.4,569.9 Q1515.7,685.1 1513.5,801.7" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1514.6,570.1 Q1514.9,689.0 1515.0,803.3" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1499.7,815.3 Q1270.6,814.3 1039.3,815.1" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1499.0,816.3 Q1271.1,814.1 1039.7,815.1" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1025.2,802.3 Q1027.0,687.3 1025.2,570.1" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1025.8,802.0 Q1023.9,687.9 1026.6,568.5" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<polyline points="1026.3,569.4 1027.4,565.2 1029.6,559.7 1034.5,556.6 1040.1,555.4" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1499.9,555.7 1505.1,557.5 1509.4,559.6 1512.9,564.0 1513.7,570.2" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1513.5,802.5 1513.0,807.2 1510.3,811.9 1505.8,815.3 1500.0,815.6" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1040.4,815.9 1034.4,814.8 1030.5,812.3 1027.7,807.8 1025.6,802.5" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
-<rect x="1044" y="545" width="202.0" height="22" fill="#fdfbf5" stroke="none"/>
-<text x="1053.0" y="562.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="16" fill="#b4553f" text-anchor="start" font-weight="bold" opacity="1.0">Offline — evaluation</text>
-<rect x="1320.0" y="546" width="188.0" height="20" fill="#fdfbf5" stroke="none"/>
-<text x="1498.0" y="561.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">measured outside the app</text>
-<text x="1056.0" y="610.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">evaluate_retrieval.py</text>
-<text x="1484.0" y="610.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">captions: R@k, MRR</text>
-<path d="M1055.8,620.4 Q1269.6,621.7 1483.2,620.4" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
-<text x="1056.0" y="658.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">build_query_set.py</text>
-<text x="1484.0" y="658.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">318 phrase queries, stratified</text>
-<path d="M1055.4,668.4 Q1269.5,667.8 1484.2,668.8" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
-<text x="1056.0" y="706.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">evaluate_heatmap.py</text>
-<text x="1484.0" y="706.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">pointing game, 1 200 objects</text>
-<path d="M1056.7,716.0 Q1271.8,717.8 1484.7,716.3" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
-<text x="1056.0" y="754.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">diagnose_heatmap_category.py</text>
-<text x="1484.0" y="754.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">why one category misses</text>
-<path d="M1055.4,764.0 Q1271.5,765.8 1483.7,764.2" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
-<text x="1270.0" y="782.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#b4553f" text-anchor="middle" font-weight="normal" opacity="1.0">50 queries re-run through the real SearchEngine:</text>
-<text x="1270.0" y="800.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#b4553f" text-anchor="middle" font-weight="normal" opacity="1.0">the benchmark is not the product</text>
-<path d="M1040.1,840.4 Q1270.8,839.1 1499.2,839.1" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1040.8,840.3 Q1268.9,837.1 1499.8,838.8" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1513.2,854.7 Q1515.2,901.6 1513.7,948.0" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1514.1,854.1 Q1516.4,903.8 1515.2,948.6" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1499.7,961.3 Q1270.9,960.7 1039.6,961.2" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1499.7,962.5 Q1268.9,963.5 1041.2,963.5" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<path d="M1026.8,948.0 Q1025.9,902.1 1025.2,853.9" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
-<path d="M1026.5,947.5 Q1028.7,900.3 1025.7,853.1" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
-<polyline points="1025.7,853.7 1026.4,848.5 1030.5,844.3 1035.1,840.5 1039.9,839.4" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1499.5,840.5 1506.0,840.6 1510.0,843.6 1512.5,848.7 1514.3,853.6" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1513.5,947.8 1513.0,954.0 1510.1,958.6 1504.8,961.2 1499.8,962.0" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
-<polyline points="1040.2,962.4 1034.8,960.4 1030.7,958.6 1027.7,952.9 1025.6,948.3" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
+<path d="M1039.4,600.4 Q1269.5,599.8 1500.2,600.8" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1041.1,599.9 Q1273.0,602.9 1501.2,600.4" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1513.4,614.0 Q1515.5,716.8 1513.7,816.2" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1514.2,614.6 Q1515.3,713.6 1512.7,814.5" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1500.5,830.2 Q1269.3,828.2 1039.9,829.3" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1498.6,831.1 Q1271.9,831.0 1039.4,830.0" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1026.1,816.1 Q1027.4,716.7 1026.7,614.4" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1025.5,814.9 Q1027.5,712.8 1025.3,612.6" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1025.7,614.4 1026.9,608.9 1030.7,604.8 1034.6,601.5 1040.6,600.0" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1499.4,599.9 1506.0,600.9 1510.1,603.9 1512.8,608.2 1513.7,613.7" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1513.3,815.8 1513.3,821.6 1510.4,825.4 1505.2,828.3 1499.5,830.5" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1040.7,829.5 1034.8,828.5 1029.6,825.9 1027.4,820.9 1025.5,815.8" fill="none" stroke="#b4553f" stroke-width="2.10" stroke-linecap="round"/>
+<rect x="1044" y="589" width="202.0" height="22" fill="#fdfbf5" stroke="none"/>
+<text x="1053.0" y="606.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="16" fill="#b4553f" text-anchor="start" font-weight="bold" opacity="1.0">Offline — evaluation</text>
+<rect x="1320.0" y="590" width="188.0" height="20" fill="#fdfbf5" stroke="none"/>
+<text x="1498.0" y="605.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">measured outside the app</text>
+<text x="1056.0" y="646.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">evaluate_retrieval.py</text>
+<text x="1484.0" y="646.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">captions: R@k, MRR</text>
+<path d="M1056.3,656.9 Q1270.1,657.6 1483.2,656.3" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
+<text x="1056.0" y="684.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">build_query_set.py</text>
+<text x="1484.0" y="684.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">318 phrase queries, stratified</text>
+<path d="M1056.3,694.5 Q1269.5,694.0 1484.2,693.3" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
+<text x="1056.0" y="722.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">evaluate_heatmap.py</text>
+<text x="1484.0" y="722.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">pointing game, 1 200 objects</text>
+<path d="M1056.8,731.5 Q1271.5,733.8 1483.4,732.3" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
+<text x="1056.0" y="760.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#2f2b28" text-anchor="start" font-weight="normal" opacity="1.0">diagnose_heatmap_category.py</text>
+<text x="1484.0" y="760.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">why one category misses</text>
+<path d="M1055.4,770.5 Q1269.4,770.7 1483.1,769.3" fill="none" stroke="#8a8178" stroke-width="0.90" stroke-linecap="round" opacity="0.50"/>
+<text x="1270.0" y="794.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#b4553f" text-anchor="middle" font-weight="normal" opacity="1.0">50 queries re-run through the real SearchEngine:</text>
+<text x="1270.0" y="810.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="11" fill="#b4553f" text-anchor="middle" font-weight="normal" opacity="1.0">the benchmark is not the product</text>
+<path d="M1040.7,840.5 Q1271.5,838.2 1499.9,840.4" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1041.4,841.0 Q1272.1,838.7 1501.4,839.8" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1513.9,853.3 Q1512.7,901.5 1514.0,947.4" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1513.4,853.6 Q1511.8,903.7 1514.4,946.8" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1500.6,962.2 Q1268.4,960.2 1039.7,962.2" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1501.2,961.1 Q1270.2,964.2 1038.8,961.6" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<path d="M1025.3,948.8 Q1027.4,899.7 1025.3,854.4" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>
+<path d="M1025.7,947.6 Q1023.3,898.1 1025.0,853.5" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1025.8,853.8 1026.5,848.9 1029.7,843.5 1034.4,840.6 1040.1,840.6" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1500.1,840.3 1505.7,841.6 1509.3,843.6 1513.3,848.1 1514.0,853.6" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1514.6,948.1 1512.5,953.0 1509.2,958.5 1505.6,960.6 1500.5,962.1" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
+<polyline points="1039.5,962.3 1034.1,961.5 1029.4,958.2 1027.4,952.9 1025.4,948.0" fill="none" stroke="#2f2b28" stroke-width="2.10" stroke-linecap="round"/>
 <rect x="1044" y="829" width="110.0" height="22" fill="#fdfbf5" stroke="none"/>
 <text x="1053.0" y="846.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="16" fill="#2f2b28" text-anchor="start" font-weight="bold" opacity="1.0">Deployment</text>
 <rect x="1320.0" y="830" width="188.0" height="20" fill="#fdfbf5" stroke="none"/>
 <text x="1498.0" y="845.0" font-family="'Consolas','SF Mono',monospace" font-size="11.5" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">Dockerfile, three stages</text>
-<rect x="1051.7" y="878.4" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
-<path d="M1058.1,877.3 Q1119.9,878.9 1183.8,877.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1058.8,878.6 Q1123.4,879.8 1184.1,877.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1190.8,884.9 Q1191.7,900.2 1189.3,913.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1189.9,884.0 Q1189.6,896.7 1188.9,914.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1183.3,919.3 Q1120.3,919.5 1058.2,919.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1182.5,920.3 Q1122.9,920.7 1059.1,921.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1051.3,912.8 Q1053.4,897.9 1052.7,884.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1050.8,913.7 Q1049.7,901.6 1050.7,883.6" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<polyline points="1051.9,884.8 1052.1,882.1 1053.9,879.8 1055.8,878.7 1058.6,877.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1182.8,877.5 1185.7,879.1 1188.1,880.3 1189.8,882.8 1189.4,884.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1190.4,912.5 1189.4,915.3 1188.6,918.1 1185.3,919.1 1182.3,920.6" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1059.2,919.7 1056.8,919.5 1053.6,918.2 1052.0,916.3 1051.3,913.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<rect x="1052.0" y="877.2" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
+<path d="M1058.7,877.5 Q1121.5,879.5 1183.3,877.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1057.6,877.9 Q1120.1,880.8 1183.6,877.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1190.9,884.7 Q1190.5,900.3 1190.3,913.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1191.2,884.9 Q1191.7,899.1 1190.6,912.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1182.7,920.6 Q1121.9,921.2 1058.7,920.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1184.3,919.7 Q1118.8,919.2 1060.1,918.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1052.7,912.9 Q1052.8,899.9 1052.8,885.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1051.3,913.0 Q1053.4,900.3 1053.5,885.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1052.5,884.6 1052.5,882.2 1054.1,880.0 1056.4,878.8 1059.6,878.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1183.2,878.0 1185.5,879.1 1188.5,880.5 1190.0,882.2 1189.8,884.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1190.2,912.3 1189.8,915.4 1187.8,918.5 1185.0,918.9 1183.5,920.0" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1059.5,920.4 1055.8,919.0 1054.3,918.1 1053.1,915.1 1052.3,912.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
 <text x="1121.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">node:build</text>
 <text x="1121.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">npm run build -&gt; dist</text>
-<rect x="1202.4" y="877.3" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
-<path d="M1209.0,877.3 Q1269.4,878.0 1333.3,878.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1209.6,876.8 Q1270.1,876.3 1332.6,879.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1340.4,884.7 Q1338.3,898.9 1340.3,913.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1340.4,885.4 Q1342.9,898.1 1340.8,913.0" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1333.3,919.8 Q1272.5,919.9 1209.4,920.6" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1332.5,920.2 Q1270.1,922.1 1207.9,919.6" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1202.7,912.2 Q1203.5,898.6 1202.4,885.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1203.3,914.2 Q1204.3,898.6 1202.7,885.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<polyline points="1201.7,885.0 1203.2,882.4 1204.6,879.7 1206.3,878.4 1209.1,878.0" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1333.1,878.2 1336.2,878.6 1338.2,880.1 1339.3,882.9 1340.5,885.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1340.6,912.9 1339.3,915.4 1338.2,917.3 1336.0,919.2 1332.8,920.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1208.3,919.5 1206.9,919.5 1204.5,918.4 1202.1,915.2 1202.2,913.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<rect x="1201.4" y="877.1" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
+<path d="M1209.0,878.1 Q1269.5,878.4 1333.7,877.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1208.6,878.6 Q1270.4,876.6 1333.2,878.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1340.8,885.5 Q1341.6,897.9 1340.0,912.9" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1340.3,884.9 Q1342.8,900.6 1339.6,912.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1333.6,920.6 Q1272.2,918.7 1208.5,920.0" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1334.0,920.1 Q1270.1,918.8 1208.3,920.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1201.5,912.6 Q1202.4,897.7 1202.8,884.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1202.5,912.5 Q1201.7,901.2 1203.4,883.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1201.5,885.3 1202.8,882.2 1203.4,880.2 1205.6,878.8 1209.5,878.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1332.4,877.6 1336.1,878.2 1338.1,879.5 1339.1,881.7 1340.7,885.7" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1340.1,913.1 1338.8,916.2 1338.1,918.5 1335.6,920.1 1332.6,919.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1208.5,920.3 1205.9,920.1 1203.8,918.1 1202.0,915.2 1202.5,912.9" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
 <text x="1271.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">python:deps</text>
 <text x="1271.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">venv + CLIP weights</text>
-<rect x="1352.8" y="877.1" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
-<path d="M1358.5,877.2 Q1421.8,877.4 1482.3,878.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1360.2,877.7 Q1420.9,878.2 1482.7,877.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1490.1,885.3 Q1489.5,899.7 1490.8,912.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1490.0,884.9 Q1492.6,900.8 1491.4,913.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1482.8,919.7 Q1421.3,919.9 1359.6,919.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1482.2,920.0 Q1422.9,922.1 1358.6,919.4" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<path d="M1351.6,913.1 Q1353.2,899.1 1352.2,884.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
-<path d="M1353.4,912.1 Q1350.3,897.6 1351.9,886.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
-<polyline points="1352.2,884.8 1353.2,881.6 1353.5,880.4 1356.6,878.4 1358.4,878.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1482.3,878.3 1486.2,879.2 1487.4,879.7 1489.9,882.0 1490.1,884.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1489.6,912.4 1490.1,916.4 1488.1,918.1 1485.0,920.0 1483.2,920.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
-<polyline points="1358.9,920.6 1355.9,918.8 1353.6,918.2 1352.1,916.3 1351.8,913.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<rect x="1352.4" y="878.0" width="138.0" height="42.0" rx="7" fill="#2f2b28" fill-opacity="0.07" stroke="none"/>
+<path d="M1358.7,877.3 Q1422.2,876.3 1482.3,878.5" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1359.3,877.7 Q1422.4,876.2 1483.8,877.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1489.9,884.4 Q1490.7,897.2 1489.4,912.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1490.1,884.6 Q1487.2,897.4 1489.5,912.3" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1483.2,920.9 Q1421.8,920.7 1358.9,920.9" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1483.1,919.6 Q1418.3,918.4 1359.1,920.6" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<path d="M1351.9,912.9 Q1353.7,897.2 1351.3,884.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="1.00"/>
+<path d="M1350.9,912.6 Q1352.0,898.7 1351.7,885.8" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round" opacity="0.55"/>
+<polyline points="1351.9,885.5 1353.2,882.7 1353.4,880.3 1355.8,879.0 1359.7,878.1" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1483.2,878.1 1485.7,878.2 1488.0,879.8 1489.2,882.9 1489.8,885.2" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1489.8,913.7 1490.1,915.0 1488.3,917.3 1485.4,920.0 1482.9,920.0" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
+<polyline points="1359.3,920.0 1356.1,919.1 1353.7,918.2 1353.1,915.8 1352.5,912.9" fill="none" stroke="#2f2b28" stroke-width="1.30" stroke-linecap="round"/>
 <text x="1421.0" y="896.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="13" fill="#2f2b28" text-anchor="middle" font-weight="normal" opacity="1.0">runtime</text>
 <text x="1421.0" y="911.0" font-family="'Consolas','SF Mono',monospace" font-size="10.5" fill="#8a8178" text-anchor="middle" font-weight="normal" opacity="1.0">uvicorn, index baked in</text>
-<path d="M46.6,999.9 Q778.6,998.9 1514.4,1000.0" fill="none" stroke="#8a8178" stroke-width="1.10" stroke-linecap="round" opacity="0.50"/>
+<path d="M46.0,1000.6 Q779.8,1000.8 1513.3,1000.2" fill="none" stroke="#8a8178" stroke-width="1.10" stroke-linecap="round" opacity="0.50"/>
 <text x="46.0" y="1030.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="12.5" fill="#8a8178" text-anchor="start" font-weight="normal" opacity="1.0">·  Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.</text>
 <text x="46.0" y="1054.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="12.5" fill="#8a8178" text-anchor="start" font-weight="normal" opacity="1.0">·  /api/stats reports the model that was LOADED and the saliency that actually runs. A config value is a plan; a loaded model is a fact.</text>
 <text x="46.0" y="1078.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="12.5" fill="#8a8178" text-anchor="start" font-weight="normal" opacity="1.0">·  The heatmap grid describes CLIP's centre crop. Stretching it over the whole image displaced it by 92 px on a 640x426 photo.</text>

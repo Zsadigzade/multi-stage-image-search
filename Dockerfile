@@ -97,6 +97,12 @@ COPY --chown=user:user backend/ ./backend/
 COPY --chown=user:user data/chroma_db/ ./data/chroma_db/
 COPY --chown=user:user data/thumbnails/ ./data/thumbnails/
 
+# The measured results the API serves: the score anchors behind every result bar and
+# the heatmap localisation figures shown with their controls. backend/score_scale.py
+# and backend/heatmap_quality.py read these paths, and report null if they are absent.
+COPY --chown=user:user reports/metrics/runs/score-anchors.json ./reports/metrics/runs/
+COPY --chown=user:user reports/metrics/runs/heatmap-localisation.json ./reports/metrics/runs/
+
 # Fail the build if the index arrived as git-lfs pointer files rather than data.
 #
 # On Hugging Face the index lives in the Space repo under git-lfs, and the build

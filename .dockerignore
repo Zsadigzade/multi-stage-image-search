@@ -42,6 +42,14 @@ reports
 notebooks
 media
 
+# ...except the two measured results the running app serves. /api/stats reports the
+# score anchors and the heatmap localisation figures, and the UI draws its result
+# bars and its "X% against a Y% control" line from them. Without these the container
+# answers null for both -- honestly, but two features quietly disappear from the
+# deployed demo. A few KB of JSON each.
+!reports/metrics/runs/score-anchors.json
+!reports/metrics/runs/heatmap-localisation.json
+
 # Dev-only tooling
 tests
 scripts

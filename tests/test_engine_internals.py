@@ -199,3 +199,44 @@ def test_the_sweep_interval_is_what_the_module_says():
     fires = [n for n in range(1, HEATMAP_SWEEP_INTERVAL * 2 + 1) if n % HEATMAP_SWEEP_INTERVAL == 0]
 
     assert fires == [HEATMAP_SWEEP_INTERVAL, HEATMAP_SWEEP_INTERVAL * 2]
+
+
+def test_the_heatmap_cache_key_changes_when_the_renderer_does(monkeypatch):
+    """A cached overlay must not outlive the code that drew it.
+
+    Every other part of the key describes an input -- image id, query, model,
+    file mtime -- and none of them move when the renderer changes. When the
+    geometry fix landed on 2026-09-01, every previously cached overlay would have
+    gone on being served with the bug in it, and nothing in the cache said which
+    entries were which.
+    """
+    from backend import search_engine as se
+    from backend.search_engine import SearchEngine
+
+    monkeypatch.setattr(se, "RENDER_VERSION", 1)
+    before = SearchEngine._heatmap_cache_key("img7", "a dog", 1_700_000_000)
+
+    monkeypatch.setattr(se, "RENDER_VERSION", 2)
+    after = SearchEngine._heatmap_cache_key("img7", "a dog", 1_700_000_000)
+
+    assert before != after, "two renderer versions must not share a cache entry"
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"image_id": "img8"},
+        {"query": "a cat"},
+        {"mtime": 1_700_000_001},
+    ],
+    ids=["image", "query", "mtime"],
+)
+def test_every_input_the_overlay_depends_on_is_in_the_cache_key(changed):
+    """Change any input and the entry has to be a different one."""
+    from backend.search_engine import SearchEngine
+
+    base = {"image_id": "img7", "query": "a dog", "mtime": 1_700_000_000}
+
+    assert SearchEngine._heatmap_cache_key(**base) != SearchEngine._heatmap_cache_key(
+        **{**base, **changed}
+    )

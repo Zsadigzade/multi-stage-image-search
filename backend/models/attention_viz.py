@@ -23,6 +23,17 @@ PATCH_GRID = {
 }
 
 
+# Bumped whenever a change here would render the same inputs differently. It goes
+# into the heatmap cache key, because everything else in that key describes the
+# *inputs* -- image, query, model, file mtime -- and none of it moves when the
+# renderer does. Without it the 2026-09-01 geometry fix left every previously
+# cached overlay being served unchanged: a fixed bug still showing its old output,
+# with nothing to indicate which entries were which.
+#
+# 1: original, grid stretched over the whole image, signed min-max normalisation
+# 2: grid drawn onto the centre crop, bands dimmed, positive-only normalisation
+RENDER_VERSION = 2
+
 # CLIP's preprocessing is Resize(short side -> 224) then CenterCrop(224).
 CLIP_INPUT = 224
 

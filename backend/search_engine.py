@@ -20,6 +20,7 @@ import chromadb
 import numpy as np
 from config import settings
 from models.attention_viz import (
+    RENDER_VERSION,
     generate_heatmap_base64,
     image_to_base64,
     is_informative,
@@ -378,6 +379,22 @@ class SearchEngine:
             total_ms=round(total_ms, 1),
         )
 
+    @staticmethod
+    def _heatmap_cache_key(image_id: str, query: str, mtime: float) -> str:
+        """Name a cached overlay by everything that decides what it looks like.
+
+        The inputs -- image, query, model, the file's mtime -- and the renderer's
+        own version. That last part matters because none of the others move when
+        the drawing code changes: when the geometry fix landed on 2026-09-01 every
+        entry cached before it would have gone on being served with the bug in it,
+        and nothing in the cache said which entries were which.
+        """
+        key = (
+            f"{image_id}|{query or ''}|{settings.CLIP_RETRIEVAL_MODEL}"
+            f"|{int(mtime)}|v{RENDER_VERSION}"
+        )
+        return hashlib.sha256(key.encode()).hexdigest()
+
     def get_heatmap(self, image_id: str, query: str) -> HeatmapResult:
         """Make the heatmap for one image and one text query.
 
@@ -395,14 +412,16 @@ class SearchEngine:
             raise FileNotFoundError(f"Image not found locally: {image_id}")
 
         image = Image.open(filepath).convert("RGB")
-        # Cache key: image id, query, model name and the file's modified time.
+        # Cache key: the inputs -- image id, query, model, the file's mtime -- plus
+        # the renderer's own version. Without that last part a change to how the
+        # overlay is drawn leaves every existing entry being served as though
+        # nothing happened, which is what the geometry fix would have done.
         try:
             mtime = os.path.getmtime(filepath)
         except Exception:
             mtime = 0
 
-        key_str = f"{image_id}|{query or ''}|{settings.CLIP_RETRIEVAL_MODEL}|{int(mtime)}"
-        key_hash = hashlib.sha256(key_str.encode()).hexdigest()
+        key_hash = self._heatmap_cache_key(image_id, query, mtime)
         cache_path = os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}.jpg")
         # A second name for the same key, used when the map did not localise. The
         # flag has to survive the cache: reading back only the JPEG would turn a

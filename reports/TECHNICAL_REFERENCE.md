@@ -112,7 +112,7 @@ one prerequisite.
                               │  only when the user clicks "Why this?"
                               ▼
   ┌────────────────────────────────────────────────────────┐
-  │ STAGE 3  Grad-CAM on the vision transformer,           │  ~300 ms
+  │ STAGE 3  saliency on the vision transformer,           │  ~300 ms
   │          conditioned on the query text                 │  for ONE image
   └────────────────────────────────────────────────────────┘
 ```
@@ -132,7 +132,7 @@ one prerequisite.
 | Retrieval encoder | CLIP ViT-B/32, 512-D |
 | Vector store | ChromaDB, persistent, HNSW, cosine space |
 | Stage 2 | exact cosine, same space (or ViT-L/14 if that collection exists) |
-| Explainability | Grad-CAM at 75 % of vision-transformer depth |
+| Explainability | gradient x activation at 75 % of vision-transformer depth |
 | Backend | FastAPI, Python 3.11 in the container |
 | Frontend | React 18 + Vite + Tailwind + TanStack Query |
 | Corpus | MS-COCO val2017, 5 000 images |
@@ -212,7 +212,7 @@ loaded when one is not (see [§14](#14-anticipated-questions), Q9).
 
 Two different mechanisms, chosen by whether there is a query.
 
-### With a query: Grad-CAM (`get_query_conditional_attention`)
+### With a query: gradient x activation (`get_query_conditional_attention`)
 
 1. Encode the image and the query, normalise both.
 2. Compute their cosine similarity — a single scalar.
@@ -231,10 +231,23 @@ code:**
   completely empty map. Early blocks are noise. Around 75 % depth the map points
   at the right object. This was tuned on COCO images and the reasoning is
   recorded in the source.
-- **Negative scores are clipped, but not into nothing.** If clipping leaves an
-  all-zero map — which happens when the query matches no part of the image — the
-  unclipped values are returned instead, so a genuine "nothing here" reads as a
-  weak map rather than a blank rectangle.
+- **The map is drawn onto the crop the model was given, not the whole image.**
+  CLIP preprocesses with `Resize(224)` then `CenterCrop(224)`, so on a 640×426
+  image the 7×7 grid describes the middle 66.6 % of the width. Until 2026-09-01
+  the grid was resized to the full image, displacing the rightmost patch by
+  92 px on a landscape photo and by nothing at all on a square one — which is why
+  the symptom appeared on only some results. Fixing the mapping was worth
+  **+7.8 pp of pointing-game hit rate, CI [+5.3, +10.5]**.
+- **A map with nothing positive in it is not rendered.** Min-max normalising
+  signed values painted the *least negative* patch red, so a query matching no
+  part of an image produced a confident, inverted overlay. `is_informative`
+  rejects that case and the flat case; the API then returns the plain picture with
+  `localised: false` and a sentence saying why.
+- **It is not Grad-CAM, and is no longer called that.** Channel-weighted Grad-CAM
+  proper was implemented and measured against gradient × activation on the same
+  1200 objects under a pre-registered rule. It won nothing — +0.8 pp,
+  CI [−3.5, +5.2] — and lost 3.5 pp on medium objects, so it does not ship and
+  `/api/stats` reports `"method": "gradient x activation"`.
 
 ### Without a query: attention rollout (`get_image_attention`)
 
@@ -452,13 +465,26 @@ under the limit can never demonstrate that the limiter works.
 | `/api/search/image` | POST | uploaded image query (multipart) |
 | `/api/search/image_url` | POST | image-URL query |
 | `/api/similar/{image_id}` | GET | more like this |
-| `/api/images/{image_id}/heatmap` | GET | Grad-CAM overlay for one image + query |
-| `/api/stats` | GET | what is actually loaded |
+| `/api/images/{image_id}/heatmap` | GET | saliency overlay for one image + query, with whether it localised |
+| `/api/stats` | GET | what is actually loaded, plus the measured score anchors and heatmap localisation |
 | `/api/metrics` | GET | latency percentiles + sample counts |
 
-`top_k` is caller-controlled up to `MAX_TOP_K = 50`, and is clamped to
-`RETRIEVAL_TOP_K` — asking for more results than were retrieved is refused rather
-than silently under-filled.
+`top_k` and `pool` are both caller-controlled. `pool` is how many candidates
+stage 1 retrieves, defaulting to `RETRIEVAL_TOP_K = 50` and capped at
+`MAX_POOL = 200`; `top_k` cannot exceed *this request's* pool and is refused with
+a 422 rather than silently under-filled. The default pool is deliberately
+unchanged, because every accuracy figure in this document was measured at 50.
+
+Widening is offered because the pool bounds everything downstream — stage 2 can
+only reorder what stage 1 fetched. Measured live, `pool=200` costs about 3 ms of
+extra retrieval time. Past 200 the ceiling curve is flat (§9), which is why that
+is the cap.
+
+Both limits have now been got wrong once each, in the same way and in different
+places: a bound written out as a literal beside a bound read from settings, and
+an inner helper re-clamping a value its caller had already resolved. Each returned
+**200 with fewer results than were asked for**. A parameter the schema accepts and
+the behaviour quietly ignores is this project's most repeated defect.
 
 `/api/metrics` returns the **sample count** alongside every percentile, because a
 p95 computed over three samples is not a p95.
@@ -472,9 +498,9 @@ bundle from a single origin — one process, one port, **no CORS surface**.
 
 | Suite | Count | Notes |
 |---|---|---|
-| pytest (fast) | 176 | no model downloads |
+| pytest (fast) | 209 | no model downloads |
 | pytest (slow) | 15 | model-backed, excluded from CI |
-| vitest | 54 | frontend |
+| vitest | 89 | frontend |
 
 Plus `ruff check` and `ruff format --check` across the repo (`reports/` is
 excluded from formatting, because a repo-wide formatter reformats Python fenced
@@ -553,12 +579,25 @@ permanent guard requests a heatmap for the same image under two different querie
 and asserts the bytes differ; a query-independent implementation fails it
 immediately, over real HTTP. See [§6](#6-stage-3--explainability).
 
-**Q5. Why Grad-CAM at 75 % depth and not the final layer?**
+**Q5. Why read the saliency at 75 % depth and not the final layer?**
 
 Because at the final block the map is *empty*, and provably so. CLIP keeps only
 the CLS token at the end, so patch tokens in the last block feed nothing
 downstream — their gradient is exactly zero. Early blocks are noise. 75 % depth
 reaches CLS through later layers while patch tokens still carry gradient.
+
+**Q5b. How do you know the heatmap points at the right thing, not just at
+something different for each query?**
+
+Because it is scored. A pointing game over 1200 COCO objects checks whether the
+hottest patch, mapped back through the crop, lands inside a ground-truth box of
+the queried category, against the chance of a random point doing so: 17.5 % vs
+1.5 % on small objects, 59.0 % vs 10.8 % on medium, 80.5 % vs 50.4 % on large.
+The sample, the strata and the acceptance rule were fixed in
+`reports/metrics/HEATMAP_PROTOCOL.md` before the harness existed, and the
+threshold for suppressing weak maps was tuned on a held-out half that the
+reported figures never came from. Full result:
+`reports/metrics/heatmap-localisation.md`.
 
 **Q6. Why do two-word queries perform so badly?**
 
@@ -566,7 +605,10 @@ CLIP's text encoder behaves substantially like a bag of words. It represents
 "dog" well and "couch" well, but not reliably "dog *and* couch" as a joint
 constraint. This is a known property of contrastive image-text models. The
 project measures it (15.1 % P@10 over 240 such queries) rather than avoiding it,
-and it is the single largest improvement opportunity.
+and it is the single largest improvement opportunity. The interface now makes it
+visible too: any compound query offers a breakdown that searches each term
+separately and outlines the images returned for more than one, so a thin overlap
+row shows the failure directly.
 
 **Q7. Why don't you report recall on the phrase benchmark?**
 
@@ -656,9 +698,9 @@ python scripts/measure_container_latency.py
 python scripts/smoke_deploy.py http://localhost:8000
 
 # Tests
-pytest -m "not slow"        # 176
+pytest -m "not slow"        # 209
 pytest -m slow              # 15, downloads models
-cd frontend && npm test     # 54
+cd frontend && npm test     # 89
 ruff check . && ruff format --check .
 ```
 
@@ -682,7 +724,7 @@ backend/
   ratelimit.py               per-IP token bucket
   pipeline.py                local indexer
   models/
-    clip_encoder.py          CLIP wrapper; attention capture; Grad-CAM
+    clip_encoder.py          CLIP wrapper; attention capture; saliency
     cross_encoder.py         stage 2; picks exact-cosine or vit-l14 at startup
     attention_viz.py         patch scores → coloured overlay
 
@@ -719,7 +761,7 @@ reports/
   metrics/runs/*.json|.log       raw per-query results + console logs
   stage1_foundation/             historical stage-1 records (marked as such)
 
-tests/                       176 fast + 15 slow pytest
+tests/                       209 fast + 15 slow pytest
 eval/phrase_queries_v1.json  the 318-query phrase benchmark
 data/                        NOT in the repository — see §13
 ```

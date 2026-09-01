@@ -184,14 +184,36 @@ def test_omitted_top_k_becomes_the_configured_default():
     assert reranker.calls[0]["top_k"] == settings.RERANK_TOP_K
 
 
-def test_top_k_is_clamped_to_the_candidate_pool():
-    """A caller cannot ask stage 2 to order more than stage 1 retrieved."""
+def test_stage_2_cannot_return_more_than_stage_1_retrieved():
+    """The invariant still holds; it is no longer enforced by re-clamping here.
+
+    This used to assert that _rerank_text clamped top_k to
+    settings.RETRIEVAL_TOP_K. That clamp had to go: once the pool became a
+    per-request parameter, re-clamping against the global setting threw away the
+    pool the caller had already resolved, so pool=200 with top_k=80 returned 50
+    results and no error.
+
+    The bound is real, but it belongs to the candidates in hand rather than to a
+    setting. _effective_top_k enforces the request's pool at the entry point, and
+    down here there are simply only so many candidates to order.
+    """
     reranker = StubReranker([f"img{i}" for i in range(50)])
     engine = _engine(reranker)
 
-    engine._rerank_text("a dog", _raw(50), np.zeros(4), top_k=10_000)
+    results = engine._rerank_text("a dog", _raw(50), np.zeros(4), top_k=10_000)
 
-    assert reranker.calls[0]["top_k"] == settings.RETRIEVAL_TOP_K
+    assert len(results) == 50, "cannot order more candidates than exist"
+
+
+def test_a_request_that_widened_its_pool_keeps_the_top_k_it_asked_for():
+    """The regression the removed clamp caused, pinned at this level."""
+    reranker = StubReranker([f"img{i}" for i in range(200)])
+    engine = _engine(reranker)
+
+    results = engine._rerank_text("a dog", _raw(200), np.zeros(4), top_k=80)
+
+    assert len(results) == 80
+    assert reranker.calls[0]["top_k"] == 80
 
 
 # ---------------------------------------------------------------------------

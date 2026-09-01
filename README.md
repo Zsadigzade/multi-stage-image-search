@@ -5,7 +5,8 @@ picked any result and get a heatmap over that image. It also takes a photo or an
 image link as the query instead of text.
 
 CLIP embeddings in ChromaDB do the searching, exact cosine re-scores the
-candidates, and Grad-CAM over the vision transformer draws the explanation. It
+candidates, and a query-conditional saliency map over the vision transformer draws
+the explanation. It
 runs on a laptop with no GPU, and a text query takes about 40 ms.
 
 ![Search results](media/results-page.png)
@@ -87,10 +88,25 @@ search, a three-part strip appears above the results showing what each stage cos
 *Stage 1 retrieval* (CLIP over 50 candidates), *Stage 2 re-scoring*, and the total.
 Stage 2 will read a fraction of a millisecond against tens for stage 1. That gap is
 the honest picture of what stage 2 is — a cheap correctness pass, not a second
-model. The same strip holds the result-count picker (10 / 24 / 50); 50 is the
-ceiling because stage 1 only ever retrieves 50 candidates and stage 2 can only
-reorder them. The API refuses a larger `top_k` with a 422 rather than silently
-truncating.
+model. Below it, a line states what stage 2 actually did to this page — normally
+*"Stage 2 reordered 0 of 10 results"*, which is the claim above, counted rather
+than asserted.
+
+The strip also holds two pickers. **Results** (10 / 24 / 50) is how many to show.
+**Pool** (50 / 100 / 200) is how many candidates stage 1 retrieves, and it is the
+ceiling on everything after it — stage 2 can only reorder what stage 1 fetched.
+Widening is worth doing: measured with exact search, recall@50 is 89.4 % and
+recall@100 96.0 %, so 50 → 100 recovers 6.6 points of reachable ceiling for about
+3 ms. The default stays at 50 because that is what every number in this README was
+measured at. Ask for more results than the pool holds and the API refuses with a
+422 rather than silently truncating.
+
+**2b. Break a compound query apart.** Type something like `a dog on a couch` and a
+*"search each term on its own"* button appears. Pressing it runs `dog` and `couch`
+separately and outlines any image that came back for both. Usually none do, and
+that is the point: P@10 is 86.3 % on single nouns and 15.1 % on pairs, because CLIP
+turns the whole query into one vector and lands between the two concepts instead of
+at their intersection. It runs only when asked, since each term costs a full search.
 
 **3. Heatmap — the part worth your attention.** Click a result. A red-and-blue
 overlay shows which patches of the image drove the match, red where the model
@@ -110,6 +126,22 @@ This matters because the feature was once broken in a way nothing caught: it dre
 a convincing picture while ignoring the query entirely, and a plausible-looking
 overlay was accepted as evidence for months. The first heatmap on an image takes
 around half a second; after that it is cached and returns instantly.
+
+**The map is now scored, not only compared.** A pointing game over 1200 COCO
+objects asks how often the hottest patch lands inside a ground-truth box of the
+queried category, against the chance of a random point doing the same: **17.5% on
+small objects against a 1.5% control, 59.0% against 10.8% on medium, 80.5% against
+50.4% on large.** Both numbers matter — 17.5% is eleven times chance and 80.5% is
+1.6 times chance, so quoting either without its control inverts the ranking. The
+app shows them under every overlay. Method and full result in
+[reports/metrics/heatmap-localisation.md](reports/metrics/heatmap-localisation.md).
+
+That measurement found the real defect. The overlay was **misregistered**: CLIP
+crops a centre square, so the 7x7 grid described that crop while the code stretched
+it over the whole image — 92 px of displacement on a 640x426 photo, and none at all
+on a square one, which is why only some results looked wrong. Fixing the mapping
+alone was worth **+7.8 points, 95% CI [+5.3, +10.5]**. The overlay now covers only
+the crop, and the bands outside it are dimmed because the model never received them.
 
 **4. Image search.** Upload any photo, or paste a link ending in `.jpg`/`.png`.
 Pasting a link switches the app into image mode and says so under the box.
@@ -317,7 +349,7 @@ query -> Stage 1: retrieval        CLIP ViT-B/32 text encoder, ChromaDB (HNSW, c
          top 50 to top 10                                               <1 ms
              |
              v
-         Stage 3: explanation      Grad-CAM on the ViT, only when asked
+         Stage 3: explanation      saliency on the ViT, only when asked
          one image to a heatmap                                 ~335 ms, 9 ms cached
 ```
 
@@ -364,16 +396,24 @@ Two details here are easy to get wrong, and both went wrong in this project firs
   `need_weights` back on. Without that the code quietly falls back to something
   else and still returns a picture that looks convincing, which is exactly what
   happened here until it was tested instead of eyeballed.
-- **Grad-CAM has to read a middle block.** `VisionTransformer.forward` keeps only
-  the CLS token, so in the last block the patch tokens feed nothing and their
+- **The saliency has to read a middle block.** `VisionTransformer.forward` keeps
+  only the CLS token, so in the last block the patch tokens feed nothing and their
   gradient is exactly zero, which gives a blank map. This reads at 75% of the
-  depth, which found the right object on every image I tried. The last two blocks
-  gave empty or inverted maps.
+  depth. The last two blocks gave empty or inverted maps.
+- **It is gradient x activation, and it is named that.** Channel-weighted Grad-CAM
+  proper — the published method — was implemented and measured against it on the
+  same 1200 objects under a rule fixed beforehand. It won nothing: +0.8 points,
+  CI [-3.5, +5.2], spanning zero. So `/api/stats` reports
+  `"method": "gradient x activation"`, because naming a method is a claim about
+  what ran.
 
-**Limits.** ViT-B/32 uses a 7x7 patch grid, so a heatmap is 49 numbers stretched
-over the whole image. That is enough to see roughly where, not enough for object
-outlines. It explains the retrieval model, not stage 2. If the query matches
-nothing in the image the map is noise, which is honest rather than broken.
+**Limits.** ViT-B/32 uses a 7x7 patch grid, so a heatmap is 49 numbers over a
+224x224 crop. One patch already covers 2% of the image, which is why small objects
+score 17.5% and will not improve without a finer grid — ViT-B/16 would give 14x14,
+a different model and a different index. It explains the retrieval model, not
+stage 2. **If the query matches nothing in the image, no overlay is drawn and the
+API says so**: a map with nothing positive in it used to be normalised into a
+confident, inverted picture.
 
 There is also a query-agnostic map through Attention Rollout
 (`get_image_attention`), used when no query is given.
@@ -548,9 +588,9 @@ public demo that is the right trade, but a whole lecture hall shares one budget.
 
 ```powershell
 pytest                  # everything
-pytest -m "not slow"    # 176 tests, a few seconds
+pytest -m "not slow"    # 209 tests, a few seconds
 pytest -m slow          # 15 tests that load the real CLIP weights
-cd frontend; npm run test -- --run    # 54 frontend tests
+cd frontend; npm run test -- --run    # 89 frontend tests
 ```
 
 The `slow` tests are the important ones for explainability. They check that two

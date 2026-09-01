@@ -23,7 +23,7 @@ dev = [
 [tool.pytest.ini_options]
 # Put the project root on sys.path so "import backend.app" works with plain
 # pytest, not only with python -m pytest.
-pythonpath = ["."]
+pythonpath = ["backend"]
 testpaths = ["tests"]
 addopts = "-q"
 markers = [

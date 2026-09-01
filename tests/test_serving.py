@@ -8,15 +8,14 @@ really exist.
 
 import os
 
+import app as appmod
 import pytest
-
-import backend.app as appmod
 
 # Import settings through backend.app. app.py imports plain "config", so
 # backend.config would be a second, different Settings object and patching it
 # would not affect the code being tested.
-from backend.app import _result_to_out, settings
-from backend.search_engine import SearchResult
+from app import _result_to_out, settings
+from search_engine import SearchResult
 
 
 def _result(filename="dummy.jpg"):

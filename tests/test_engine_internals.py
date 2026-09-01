@@ -9,8 +9,7 @@ which is exactly the shape of code that stops working without anyone noticing.
 import os
 
 import pytest
-
-from backend.search_engine import HEATMAP_SWEEP_INTERVAL, METRIC_SAMPLES, SearchEngine
+from search_engine import HEATMAP_SWEEP_INTERVAL, METRIC_SAMPLES, SearchEngine
 
 
 def _engine() -> SearchEngine:
@@ -106,7 +105,7 @@ def test_a_real_constructor_sets_up_the_metrics(monkeypatch):
     created, _record_search swallowed the AttributeError, and /api/metrics
     answered count 0 forever while the whole suite stayed green.
     """
-    from backend import search_engine as se
+    import search_engine as se
 
     monkeypatch.setattr(se, "CLIPEncoder", lambda **kwargs: _FakeEncoder())
     monkeypatch.setattr(se.chromadb, "PersistentClient", lambda path: _FakeChroma())
@@ -137,7 +136,7 @@ def test_a_real_constructor_sets_up_the_metrics(monkeypatch):
 
 @pytest.fixture
 def cache_dir(tmp_path, monkeypatch):
-    from backend import search_engine as se
+    import search_engine as se
 
     monkeypatch.setattr(se.settings, "HEATMAP_CACHE_DIR", str(tmp_path))
     monkeypatch.setattr(se.settings, "HEATMAP_CACHE_MAX_FILES", 5)
@@ -183,7 +182,7 @@ def test_sweep_ignores_files_it_did_not_write(cache_dir):
 
 
 def test_sweep_survives_a_missing_cache_directory(tmp_path, monkeypatch):
-    from backend import search_engine as se
+    import search_engine as se
 
     monkeypatch.setattr(se.settings, "HEATMAP_CACHE_DIR", str(tmp_path / "gone"))
     _engine()._sweep_heatmap_cache()  # must not raise
@@ -210,8 +209,8 @@ def test_the_heatmap_cache_key_changes_when_the_renderer_does(monkeypatch):
     gone on being served with the bug in it, and nothing in the cache said which
     entries were which.
     """
-    from backend import search_engine as se
-    from backend.search_engine import SearchEngine
+    import search_engine as se
+    from search_engine import SearchEngine
 
     monkeypatch.setattr(se, "RENDER_VERSION", 1)
     before = SearchEngine._heatmap_cache_key("img7", "a dog", 1_700_000_000)
@@ -233,7 +232,7 @@ def test_the_heatmap_cache_key_changes_when_the_renderer_does(monkeypatch):
 )
 def test_every_input_the_overlay_depends_on_is_in_the_cache_key(changed):
     """Change any input and the entry has to be a different one."""
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     base = {"image_id": "img7", "query": "a dog", "mtime": 1_700_000_000}
 

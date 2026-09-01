@@ -2,9 +2,8 @@ import io
 
 import numpy as np
 import pytest
+from models.attention_viz import generate_heatmap, generate_heatmap_base64
 from PIL import Image
-
-from backend.models.attention_viz import generate_heatmap, generate_heatmap_base64
 
 
 @pytest.fixture
@@ -97,13 +96,13 @@ def test_alpha_changes_output(image):
 
 
 def test_the_crop_box_is_the_whole_image_when_it_is_square():
-    from backend.models.attention_viz import crop_box
+    from models.attention_viz import crop_box
 
     assert crop_box(500, 500) == (0, 0, 500, 500)
 
 
 def test_the_crop_box_drops_the_sides_of_a_landscape_image():
-    from backend.models.attention_viz import crop_box
+    from models.attention_viz import crop_box
 
     left, top, right, bottom = crop_box(640, 426)
 
@@ -114,7 +113,7 @@ def test_the_crop_box_drops_the_sides_of_a_landscape_image():
 
 
 def test_a_patch_lands_where_the_model_saw_it_not_where_a_stretch_would_put_it():
-    from backend.models.attention_viz import patch_centre
+    from models.attention_viz import patch_centre
 
     # Rightmost column of a 7x7 grid on the most common COCO shape.
     x, _ = patch_centre(3, 6, 7, 7, 640, 426)
@@ -148,9 +147,8 @@ def test_the_hot_patch_is_drawn_where_the_model_saw_it():
     image puts it at x=594.
     """
     import numpy as np
+    from models.attention_viz import generate_heatmap, patch_centre
     from PIL import Image
-
-    from backend.models.attention_viz import generate_heatmap, patch_centre
 
     weights = np.zeros(49)
     weights[3 * 7 + 6] = 1.0  # rightmost column, middle row
@@ -166,9 +164,8 @@ def test_the_hot_patch_is_drawn_where_the_model_saw_it():
 def test_the_overlay_paints_no_colour_outside_the_crop():
     """The side bands were never an input, so they must not look like one."""
     import numpy as np
+    from models.attention_viz import crop_box, generate_heatmap
     from PIL import Image
-
-    from backend.models.attention_viz import crop_box, generate_heatmap
 
     weights = np.zeros(49)
     weights[3 * 7 + 6] = 1.0
@@ -183,8 +180,7 @@ def test_the_overlay_paints_no_colour_outside_the_crop():
 
 def test_a_map_with_nothing_positive_is_not_informative():
     import numpy as np
-
-    from backend.models.attention_viz import is_informative
+    from models.attention_viz import is_informative
 
     # This is the case that used to be min-max normalised into an inverted map:
     # the least negative patch became red and the picture looked confident.
@@ -194,8 +190,7 @@ def test_a_map_with_nothing_positive_is_not_informative():
 
 def test_a_flat_positive_map_is_not_informative_either():
     import numpy as np
-
-    from backend.models.attention_viz import is_informative
+    from models.attention_viz import is_informative
 
     # Evenly spread weight points at nothing. Three patches of 49 hold 6% of the
     # mass, well under the threshold.
@@ -204,8 +199,7 @@ def test_a_flat_positive_map_is_not_informative_either():
 
 def test_a_peaked_map_is_informative():
     import numpy as np
-
-    from backend.models.attention_viz import is_informative
+    from models.attention_viz import is_informative
 
     weights = np.full(49, 0.01)
     weights[24] = 1.0

@@ -11,10 +11,9 @@ normal case.
 
 import io
 
+import app as appmod
 import pytest
-
-import backend.app as appmod
-from backend.app import MAX_TOP_K, settings
+from app import MAX_TOP_K, settings
 
 
 def test_the_schema_ceiling_equals_the_behavioural_ceiling():
@@ -27,7 +26,7 @@ def test_the_schema_ceiling_equals_the_behavioural_ceiling():
     warning. That is the original top_k defect in a second place: a parameter the
     schema accepts and the behaviour quietly ignores.
     """
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     assert MAX_TOP_K == settings.RETRIEVAL_TOP_K
     assert SearchEngine._effective_top_k(MAX_TOP_K) == MAX_TOP_K
@@ -71,7 +70,7 @@ def counting_engine(engine):
     Records the top_k each search mode was called with, and returns that many
     results, so a test can distinguish "asked for N" from "received N".
     """
-    from backend.search_engine import SearchResponse, SearchResult
+    from search_engine import SearchResponse, SearchResult
 
     calls = []
 
@@ -243,7 +242,7 @@ def test_retrieval_order_truncates_to_the_requested_count():
     The stage-2-disabled path. It used to slice to the global RERANK_TOP_K, so
     with reranking off the picker would have had no effect at all.
     """
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     engine = SearchEngine.__new__(SearchEngine)  # no models, no ChromaDB
     results = engine._retrieval_order(_fake_raw(50), top_k=24)
@@ -254,7 +253,7 @@ def test_retrieval_order_truncates_to_the_requested_count():
 
 def test_retrieval_order_cannot_exceed_the_candidates_it_was_given():
     """Asking for more than stage 1 retrieved yields what exists, not an error."""
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     engine = SearchEngine.__new__(SearchEngine)
     results = engine._retrieval_order(_fake_raw(12), top_k=50)
@@ -263,7 +262,7 @@ def test_retrieval_order_cannot_exceed_the_candidates_it_was_given():
 
 
 def test_retrieval_order_defaults_to_the_configured_top_k():
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     engine = SearchEngine.__new__(SearchEngine)
     results = engine._retrieval_order(_fake_raw(50))
@@ -288,7 +287,7 @@ def test_the_default_pool_is_the_configured_one():
     If the default moved, every accuracy table in reports/ would silently start
     describing a different pipeline than the one running.
     """
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     assert SearchEngine._effective_pool(None) == settings.RETRIEVAL_TOP_K
 
@@ -296,7 +295,7 @@ def test_the_default_pool_is_the_configured_one():
 def test_the_pool_is_capped_at_the_point_the_ceiling_stops_moving():
     """Past 200 a wider pool costs latency and buys almost nothing: @200 98.7%,
     @500 99.7%. Offering more would be offering a worse trade."""
-    from backend.search_engine import MAX_POOL, SearchEngine
+    from search_engine import MAX_POOL, SearchEngine
 
     assert MAX_POOL == 200
     assert SearchEngine._effective_pool(10_000) == MAX_POOL
@@ -309,7 +308,7 @@ def test_a_wider_pool_raises_the_top_k_ceiling_with_it():
     Otherwise asking for pool=200 and top_k=100 would be refused for exceeding a
     50-candidate pool that this request is not using.
     """
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     assert SearchEngine._effective_top_k(100, pool=200) == 100
     assert SearchEngine._effective_top_k(100, pool=None) == settings.RETRIEVAL_TOP_K
@@ -345,7 +344,7 @@ def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_e
     caller had asked for. Caught over real HTTP, not by the suite -- the test
     doubles never reach those helpers.
     """
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     assert SearchEngine._default_top_k(80) == 80, "the inner helpers must not re-clamp"
     assert SearchEngine._default_top_k(None) == settings.RERANK_TOP_K
@@ -358,7 +357,7 @@ def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_e
 
 def test_the_inner_helpers_never_return_more_than_the_candidates_they_hold():
     """The real bound downstream is what is in hand, and the slice enforces it."""
-    from backend.search_engine import SearchEngine
+    from search_engine import SearchEngine
 
     engine = SearchEngine.__new__(SearchEngine)
 

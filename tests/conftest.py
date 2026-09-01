@@ -1,12 +1,11 @@
 import base64
 import io
 
+import app as appmod
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
-
-import backend.app as appmod
-from backend.search_engine import SearchResponse, SearchResult
+from search_engine import SearchResponse, SearchResult
 
 
 class DummyEngine:
@@ -66,7 +65,7 @@ class DummyEngine:
         return self._response()
 
     def get_heatmap(self, image_id, query):
-        from backend.search_engine import HeatmapResult
+        from search_engine import HeatmapResult
 
         img = Image.new("RGB", (1, 1), color=(255, 0, 0))
         buf = io.BytesIO()

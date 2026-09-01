@@ -14,8 +14,7 @@ import importlib.util
 import os
 
 import pytest
-
-from backend.models.clip_encoder import (
+from models.clip_encoder import (
     PROMPT_TEMPLATES,
     TEMPLATE_MODES,
     prompt_variants,
@@ -59,7 +58,7 @@ def test_unknown_mode_is_rejected_rather_than_ignored():
 
 def test_config_rejects_an_unknown_mode():
     """A typo in .env must fail at startup, not silently disable templating."""
-    from backend.config import Settings
+    from config import Settings
 
     with pytest.raises(ValueError):
         Settings(PROMPT_TEMPLATE_MODE="ensamble")
@@ -67,7 +66,7 @@ def test_config_rejects_an_unknown_mode():
 
 def test_config_default_is_off():
     """Templating stays off, see reports/metrics/prompt-template.md."""
-    from backend.config import Settings
+    from config import Settings
 
     assert Settings().PROMPT_TEMPLATE_MODE == "off"
     assert set(TEMPLATE_MODES) == {"off", "single", "ensemble"}

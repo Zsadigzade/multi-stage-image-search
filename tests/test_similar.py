@@ -10,13 +10,13 @@ Two things here are easy to get wrong and hard to notice:
 """
 
 import asyncio
+import sys
 
+import app as appmod
 import numpy as np
 import pytest
-
-import backend.app as appmod
-import backend.ratelimit as ratelimit
-from backend.search_engine import SearchEngine, UnknownImage
+import ratelimit as ratelimit
+from search_engine import SearchEngine, UnknownImage
 
 RETRIEVAL_TOP_K = 50
 
@@ -172,7 +172,7 @@ def test_similar_search_runs_no_clip_inference():
 @pytest.fixture
 def similar_engine(engine):
     """DummyEngine plus a search_similar that records what it was asked for."""
-    from backend.search_engine import SearchResponse, SearchResult
+    from search_engine import SearchResponse, SearchResult
 
     calls = []
 
@@ -269,23 +269,21 @@ def test_similar_is_rate_limited_as_a_search_not_as_heavy_work():
     assert ratelimit.classify_path("/api/similar/abc123") == "search"
 
 
-def test_unknown_image_is_one_class_per_import_path():
+def test_there_is_only_one_search_engine_module():
     """
-    Documents a live hazard rather than asserting a design.
+    app.py inserts backend/ onto sys.path and imports `search_engine`. The tests
+    used to import `backend.search_engine`, which Python treats as a different
+    module: `UnknownImage` became two unrelated classes of the same name, and an
+    `except` on the wrong one missed silently. The suite could only check that
+    the names matched, which is exactly the assertion a real duplicate passes.
 
-    app.py inserts backend/ onto sys.path and imports `search_engine`, while the
-    tests import `backend.search_engine`. Python treats those as different
-    modules, so `UnknownImage` is two classes and an `except` on the wrong one
-    silently misses. The same footgun is already called out for ratelimit at the
-    top of app.py.
-
-    In production this is consistent, because the engine app.py catches for is the
-    engine it built itself. But anything that raises this exception from a
-    backend.-prefixed import has to use appmod's class.
+    Both now resolve through backend/, so this asserts identity rather than
+    likeness, and fails the moment a second import path reappears.
     """
-    assert appmod.UnknownImage.__name__ == UnknownImage.__name__
-    assert issubclass(appmod.UnknownImage, LookupError)
+    assert appmod.UnknownImage is UnknownImage
     assert issubclass(UnknownImage, LookupError)
+    assert "backend.search_engine" not in sys.modules
+    assert "backend.app" not in sys.modules
 
 
 def test_similar_route_is_registered_before_the_spa_mount():

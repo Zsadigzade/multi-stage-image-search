@@ -1,10 +1,9 @@
 import io
 
 import pytest
+from app import _assert_fetchable_url
 from fastapi import HTTPException
 from PIL import Image
-
-from backend.app import _assert_fetchable_url
 
 
 def test_health(client):
@@ -66,7 +65,7 @@ def test_stats_reports_how_heatmaps_are_made(client):
     """
     body = client.get("/api/stats").json()
 
-    from backend.models.clip_encoder import GRADCAM_DEPTH
+    from models.clip_encoder import GRADCAM_DEPTH
 
     assert body["heatmap"]["method"] == "gradient x activation"
     assert body["heatmap"]["depth_fraction"] == GRADCAM_DEPTH
@@ -81,7 +80,7 @@ def test_stats_reports_localisation_with_its_control(client):
     times chance. Reported apart, the first reads as failure and the second as
     success, and the ordering is backwards.
     """
-    import backend.app as appmod
+    import app as appmod
 
     body = client.get("/api/stats").json()
     localisation = body["heatmap"]["localisation"]
@@ -172,7 +171,7 @@ def test_upload_rejects_empty(client):
 
 
 def test_upload_rejects_oversized(client, monkeypatch):
-    import backend.app as appmod
+    import app as appmod
 
     monkeypatch.setattr(appmod.settings, "MAX_IMAGE_UPLOAD_MB", 0)
     img = Image.new("RGB", (64, 64))
@@ -205,7 +204,7 @@ def test_heatmap_says_whether_it_localised_anything(client):
 
 
 def test_a_map_that_localises_nothing_returns_the_plain_image_and_says_so(client, engine):
-    from backend.search_engine import NOT_LOCALISED, HeatmapResult
+    from search_engine import NOT_LOCALISED, HeatmapResult
 
     engine.get_heatmap = lambda image_id, query: HeatmapResult(
         image_base64="abc", localised=False, reason=NOT_LOCALISED
@@ -224,7 +223,7 @@ def test_heatmap_requires_query(client):
 
 
 def test_endpoints_503_without_engine(client):
-    import backend.app as appmod
+    import app as appmod
 
     appmod.engine = None
     resp = client.post("/api/search/text", json={"query": "x"})

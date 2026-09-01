@@ -13,8 +13,7 @@ of to a plausible-looking wrong one.
 import json
 
 import pytest
-
-from backend.score_scale import load_anchors, to_strength
+from score_scale import load_anchors, to_strength
 
 GOOD = {
     "anchors": {
@@ -95,7 +94,7 @@ def test_the_two_modes_do_not_share_a_scale():
 
 def test_stats_reports_the_anchors_it_loaded(client):
     """Whatever the API says the scale is, that is what the UI will draw."""
-    import backend.app as appmod
+    import app as appmod
 
     body = client.get("/api/stats").json()
 

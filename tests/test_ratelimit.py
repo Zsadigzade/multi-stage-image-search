@@ -12,8 +12,8 @@ import pytest
 # Imported through backend.app on purpose: app.py loads the limiter as a bare
 # `ratelimit` module, and `from backend import ratelimit` would build a second
 # copy with its own singleton, so configuring one would not affect the other.
-from backend.app import ratelimit
-from backend.ratelimit import TokenBucketLimiter
+from app import ratelimit
+from ratelimit import TokenBucketLimiter
 
 
 class FakeClock:
@@ -47,7 +47,7 @@ def test_the_default_budgets_match_the_deployment_settings():
     being changed without the other, which would make the limiter behave one way
     under the tests and another way in the container.
     """
-    from backend.config import Settings
+    from config import Settings
 
     defaults = Settings.model_fields
     assert ratelimit.DEFAULT_SEARCH_PER_MIN == defaults["RATE_LIMIT_SEARCH_PER_MIN"].default

@@ -1,6 +1,5 @@
 import numpy as np
-
-from backend.models.cross_encoder import CrossEncoderReranker
+from models.cross_encoder import CrossEncoderReranker
 
 
 class FakeEncoder:

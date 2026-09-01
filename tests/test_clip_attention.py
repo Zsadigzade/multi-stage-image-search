@@ -15,9 +15,8 @@ only way to catch that class of bug is to assert the output actually varies.
 
 import numpy as np
 import pytest
+from models.clip_encoder import CLIPEncoder, _fallback_image_attention
 from PIL import Image
-
-from backend.models.clip_encoder import CLIPEncoder, _fallback_image_attention
 
 pytestmark = pytest.mark.slow
 
@@ -75,7 +74,7 @@ def test_gradcam_reads_an_intermediate_block(encoder):
     At the final block the patch tokens feed nothing downstream, so their
     gradient is zero and the map would be blank. Guards GRADCAM_DEPTH.
     """
-    from backend.models.clip_encoder import GRADCAM_DEPTH
+    from models.clip_encoder import GRADCAM_DEPTH
 
     n_blocks = len(encoder.model.visual.transformer.resblocks)
     layer = int(n_blocks * GRADCAM_DEPTH)

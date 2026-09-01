@@ -15,9 +15,8 @@ behaviour that already worked.
 
 import numpy as np
 import pytest
-
-from backend.config import settings
-from backend.search_engine import SearchEngine
+from config import settings
+from search_engine import SearchEngine
 
 
 class StubReranker:

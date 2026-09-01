@@ -17,17 +17,21 @@ function ScoreBar({ value, stage1, strength }) {
       }
     >
       {strength !== null && (
-        <span className="relative block h-1 w-8 rounded-full bg-gray-800 overflow-hidden">
+        <span
+          className="relative block h-1.5 w-10 rounded-full bg-gray-700 overflow-hidden"
+          role="img"
+          aria-label={`${Math.round(strength * 100)} per cent of the measured range for this query type`}
+        >
           <span
-            className="absolute inset-y-0 left-0 rounded-full bg-primary-500"
-            style={{ width: `${Math.round(strength * 100)}%` }}
+            className="absolute inset-y-0 left-0 rounded-full bg-primary-400"
+            style={{ width: `${Math.max(4, Math.round(strength * 100))}%` }}
           />
         </span>
       )}
       <span
         className={clsx(
-          'score-badge font-mono',
-          same ? 'bg-gray-800 text-gray-400' : 'bg-primary-900/60 text-primary-300'
+          'score-badge font-mono tabular-nums',
+          same ? 'bg-gray-800 text-gray-300' : 'bg-primary-900/60 text-primary-200'
         )}
       >
         {value.toFixed(3)}
@@ -38,6 +42,7 @@ function ScoreBar({ value, stage1, strength }) {
 
 export default function ImageCard({
   result,
+  rank,
   query,
   scoreScale,
   onOpenPreview,
@@ -91,13 +96,24 @@ export default function ImageCard({
           aria-label={`Preview ${result.filename}`}
         />
 
-        {isTopResult && (
-          <div
-            data-testid="strong-match"
-            className="absolute top-2 left-2 z-20 bg-primary-600/90 rounded-full p-0.5"
+        {rank !== undefined && (
+          <span
+            className="absolute top-2 left-2 z-20 rounded-md bg-black/70 px-1.5 py-0.5
+                       font-mono text-[11px] tabular-nums text-gray-200 backdrop-blur-sm"
+            aria-label={`Result ${rank}`}
           >
-            <Star size={10} className="text-white fill-white" />
-          </div>
+            {rank}
+          </span>
+        )}
+
+        {isTopResult && (
+          <span
+            data-testid="strong-match"
+            title="In the top quarter of the measured range for this query type"
+            className="absolute top-2 right-2 z-20 rounded-full bg-black/70 p-1 backdrop-blur-sm"
+          >
+            <Star size={10} className="text-primary-300 fill-primary-300" />
+          </span>
         )}
 
         <div className="absolute inset-0 z-20 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-end justify-center pb-3 gap-2 opacity-0 group-hover:opacity-100 pointer-events-none [&>button]:pointer-events-auto">
@@ -123,7 +139,7 @@ export default function ImageCard({
       </div>
 
       <div className="px-2.5 py-2 flex items-center justify-between gap-1">
-        <span className="text-xs text-gray-500 truncate flex-1 mr-1" title={result.filename}>
+        <span className="text-xs text-gray-400 truncate flex-1 mr-1" title={result.filename}>
           {result.filename}
         </span>
         <ScoreBar

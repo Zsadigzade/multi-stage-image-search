@@ -142,7 +142,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
               })
             }
             className={clsx(
-              'max-w-full max-h-[70vh] object-contain transition-opacity duration-300',
+              'w-full h-full max-h-[70vh] object-contain p-4 sm:p-8 transition-opacity duration-300',
               isLoading && canFetchHeatmap ? 'opacity-30' : 'opacity-100'
             )}
           />

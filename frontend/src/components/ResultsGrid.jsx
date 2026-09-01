@@ -18,6 +18,7 @@ export default function ResultsGrid({
         >
           <ImageCard
             result={result}
+            rank={i + 1}
             query={query}
             scoreScale={scoreScale}
             onOpenPreview={(r) => onOpenPreview(r, i)}

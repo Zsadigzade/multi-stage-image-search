@@ -27,6 +27,14 @@ const POOL_SIZES = [
   { value: 200, label: '200' },
 ]
 
+const EXAMPLE_QUERIES = [
+  { query: 'a red double decker bus', note: 'a single subject, which is what it handles best' },
+  { query: 'giraffe', note: 'one noun, 86% of the top 10 are usually right' },
+  { query: 'pizza on a wooden table', note: 'a scene, harder than one noun' },
+  { query: 'a dog and a couch', note: 'two things at once, where it drops to about 15%' },
+  { query: 'someone skiing downhill', note: 'an action rather than an object' },
+]
+
 const MODE_LABELS = {
   [MODES.TEXT]: { label: 'text query', Icon: Type },
   [MODES.UPLOAD]: { label: 'uploaded image', Icon: Upload },
@@ -283,14 +291,50 @@ export default function App() {
         )}
 
         {!triggered && (
-          <div className="text-center py-20 text-gray-600">
-            <p className="text-2xl font-semibold text-gray-400 mb-2">
-              Search your image gallery
+          <div className="mx-auto max-w-2xl py-16 text-center">
+            <p className="mb-2 text-2xl font-semibold text-gray-200">
+              Search 5,000 photos by describing them
             </p>
-            <p className="text-sm">
-              Type a description, paste an image URL, or upload a photo.
+            <p className="text-sm text-gray-400">
+              Type a description, paste an image URL, or upload a photo. Nothing you
+              search with is added to the index.
+            </p>
+
+            <p className="mt-10 mb-3 text-xs uppercase tracking-wide text-gray-400">
+              Try one
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {EXAMPLE_QUERIES.map(({ query, note }) => (
+                <button
+                  key={query}
+                  type="button"
+                  onClick={() => handleTextSearch(query)}
+                  title={note}
+                  className="rounded-full border border-gray-700 bg-gray-900 px-3.5 py-1.5
+                             text-sm text-gray-300 transition-colors
+                             hover:border-primary-500 hover:text-white
+                             focus-visible:outline-none focus-visible:ring-2
+                             focus-visible:ring-primary-400"
+                >
+                  {query}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-8 text-xs leading-relaxed text-gray-400">
+              Single nouns are what it does best: 86% of the top 10 are correct. Two
+              things at once drops to 15%, and the last two examples show that.
             </p>
           </div>
+        )}
+
+        {hasResults && !isLoading && (
+          <p className="mb-3 text-xs leading-relaxed text-gray-400">
+            The number on each card is a cosine similarity, not a percentage. Text
+            matches span roughly 0.24 to 0.35 whatever the query, so the bar beside it
+            shows where the score falls inside that measured range rather than how
+            confident the model is.
+          </p>
         )}
 
         {hasResults && !isLoading && (

@@ -1,0 +1,165 @@
+<mxfile host="app.diagrams.net" type="device">
+  <diagram name="Architecture" id="isp-arch">
+    <mxGraphModel dx="1560" dy="1120" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="1120" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="title" value="Multi-Stage Image Search — architecture" style="text;html=1;fontFamily=Architects Daughter;fontSize=27;fontStyle=1;fontColor=#2F2B28;align=left;" vertex="1" parent="1">
+          <mxGeometry x="46" y="26" width="700" height="34" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="text or image in, 5 000 MS-COCO photos ranked, and a saliency map for any one of them" style="text;html=1;fontFamily=Architects Daughter;fontSize=14;fontColor=#8A8178;align=left;" vertex="1" parent="1">
+          <mxGeometry x="46" y="62" width="720" height="22" as="geometry" />
+        </mxCell>
+
+        <mxCell id="browser" value="Browser&#xa;React 18 + Vite + Tailwind + TanStack Query" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="46" y="116" width="940" height="104" as="geometry" />
+        </mxCell>
+        <mxCell id="b1" value="SearchBar&#xa;text / upload / URL" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+          <mxGeometry x="68" y="152" width="168" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="b2" value="ResultsGrid&#xa;ImageCard" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+          <mxGeometry x="250" y="152" width="168" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="b3" value="PreviewModal&#xa;heatmap on demand" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+          <mxGeometry x="432" y="152" width="168" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="b4" value="PipelineStats&#xa;per-stage ms" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+          <mxGeometry x="614" y="152" width="168" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="b5" value="QueryBreakdown&#xa;per-term scores" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+          <mxGeometry x="796" y="152" width="168" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="proxy" value="Vite dev proxy&#xa;/api  /media  →  :8000" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=12;fontColor=#8A8178;strokeColor=#8A8178;fillColor=none;dashed=1;" vertex="1" parent="1">
+          <mxGeometry x="142" y="268" width="300" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="spa" value="FastAPI serves frontend/dist at /" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=12;fontColor=#8A8178;strokeColor=#8A8178;fillColor=none;" vertex="1" parent="1">
+          <mxGeometry x="606" y="268" width="340" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" value="dev :5173" style="edgeStyle=none;sketch=1;jiggle=2;html=1;dashed=1;strokeColor=#8A8178;fontFamily=Architects Daughter;fontSize=11;fontColor=#8A8178;" edge="1" parent="1" source="browser" target="proxy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="prod: same origin :8000" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#8A8178;fontFamily=Architects Daughter;fontSize=11;fontColor=#8A8178;" edge="1" parent="1" source="browser" target="spa">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="api" value="FastAPI  :8000&#xa;backend/app.py" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#48865C;strokeColor=#48865C;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="46" y="344" width="940" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="rl" value="rate limiter&#xa;30 / min / IP" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#B4553F;strokeColor=#B4553F;fillColor=#FBF3F1;" vertex="1" parent="1">
+          <mxGeometry x="68" y="380" width="150" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r1" value="/api/search/text&#xa;query, top_k, pool" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="242" y="380" width="172" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r2" value="/api/search/image&#xa;upload, never indexed" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="428" y="380" width="172" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r3" value="/api/similar/{id}&#xa;stored embedding" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="614" y="380" width="172" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r4" value="/api/images/{id}/heatmap — query-conditional" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="68" y="436" width="292" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r5" value="/api/stats — what is LOADED, not configured" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="374" y="436" width="292" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="r6" value="/media/thumbnails — StaticFiles" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+          <mxGeometry x="680" y="436" width="292" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="engine" value="SearchEngine — three stages&#xa;backend/search_engine.py" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#C07A2B;strokeColor=#C07A2B;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="46" y="556" width="940" height="236" as="geometry" />
+        </mxCell>
+        <mxCell id="s1" value="Stage 1  retrieval&#xa;&#xa;CLIP ViT-B/32 encodes the text&#xa;ChromaDB HNSW, cosine&#xa;pool 50 by default, up to 200&#xa;&#xa;R@1 30.4 %  ·  R@10 65.9 %" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#3D6EA8;fillColor=#F2F6FB;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="68" y="594" width="288" height="176" as="geometry" />
+        </mxCell>
+        <mxCell id="s2" value="Stage 2  re-scoring&#xa;&#xa;exact cosine over the candidates&#xa;SAME ViT-B/32 space&#xa;correctness pass, not a reranker&#xa;&#xa;0 reorders in 318 phrase queries" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#C07A2B;fillColor=#FBF5EE;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="370" y="594" width="288" height="176" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" value="Stage 3  explanation&#xa;&#xa;gradient × activation, ViT @75 %&#xa;7×7 grid mapped through the&#xa;CENTRE CROP, not the whole image&#xa;&#xa;on demand, cached per render version" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#48865C;fillColor=#F3F8F4;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+          <mxGeometry x="672" y="594" width="288" height="176" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#2F2B28;" edge="1" parent="1" source="api" target="engine">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#2F2B28;" edge="1" parent="1" source="s1" target="s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#2F2B28;" edge="1" parent="1" source="s2" target="s3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="data" value="Data on disk&#xa;data/ — 105 MB, gitignored, baked into the image" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="46" y="840" width="940" height="122" as="geometry" />
+        </mxCell>
+        <mxCell id="d1" value="ChromaDB&#xa;5 000 × 512-D, cosine" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+          <mxGeometry x="68" y="878" width="214" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d2" value="thumbnails&#xa;5 000 × 256 px" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+          <mxGeometry x="296" y="878" width="214" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d3" value="heatmap cache&#xa;keyed by RENDER_VERSION" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+          <mxGeometry x="524" y="878" width="214" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="d4" value="images&#xa;empty by design" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+          <mxGeometry x="752" y="878" width="214" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#6D5B93;" edge="1" parent="1" source="s1" target="d1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#6D5B93;" edge="1" parent="1" source="s3" target="d3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="index" value="Offline — indexing&#xa;Colab T4, once" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#8A8178;strokeColor=#8A8178;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1026" y="116" width="488" height="380" as="geometry" />
+        </mxCell>
+        <mxCell id="i1" value="MS-COCO val2017&#xa;5 000 images + annotations" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="156" width="428" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="i2" value="01_colab_index_coco.ipynb&#xa;CLIP image embeddings" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="240" width="428" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="i3" value="chroma_db_val.zip&#xa;via Google Drive" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="324" width="428" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="i4" value="data/chroma_db&#xa;extracted locally" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=13;fontColor=#2F2B28;strokeColor=#8A8178;fillColor=#F7F6F3;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="408" width="428" height="54" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#8A8178;" edge="1" parent="1" source="i1" target="i2"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e9" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#8A8178;" edge="1" parent="1" source="i2" target="i3"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e10" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#8A8178;" edge="1" parent="1" source="i3" target="i4"><mxGeometry relative="1" as="geometry" /></mxCell>
+        <mxCell id="e11" value="unzipped once, by hand" style="edgeStyle=none;sketch=1;jiggle=2;html=1;dashed=1;strokeColor=#6D5B93;fontFamily=Consolas;fontSize=11;fontColor=#6D5B93;" edge="1" parent="1" source="i4" target="data"><mxGeometry relative="1" as="geometry" /></mxCell>
+
+        <mxCell id="evalb" value="Offline — evaluation&#xa;measured outside the app" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#B4553F;strokeColor=#B4553F;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1026" y="556" width="488" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="590" width="428" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="evnote" value="50 queries re-run through the real SearchEngine:&#xa;the benchmark is not the product" style="text;html=1;align=center;fontFamily=Architects Daughter;fontSize=11;fontColor=#B4553F;" vertex="1" parent="1">
+          <mxGeometry x="1056" y="756" width="428" height="40" as="geometry" />
+        </mxCell>
+
+        <mxCell id="deploy" value="Deployment&#xa;Dockerfile, three stages" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+          <mxGeometry x="1026" y="840" width="488" height="122" as="geometry" />
+        </mxCell>
+        <mxCell id="p1" value="node:build&#xa;npm run build → dist" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
+          <mxGeometry x="1052" y="878" width="138" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="p2" value="python:deps&#xa;venv + CLIP weights" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
+          <mxGeometry x="1202" y="878" width="138" height="44" as="geometry" />
+        </mxCell>
+        <mxCell id="p3" value="runtime&#xa;uvicorn, index baked in" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
+          <mxGeometry x="1352" y="878" width="138" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="notes" value="·  Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.&#xa;·  /api/stats reports the model that was LOADED and the saliency that actually runs. A config value is a plan; a loaded model is a fact.&#xa;·  The heatmap grid describes CLIP's centre crop. Stretching it over the whole image displaced it by 92 px on a 640×426 photo." style="text;html=1;align=left;fontFamily=Architects Daughter;fontSize=12;fontColor=#8A8178;" vertex="1" parent="1">
+          <mxGeometry x="46" y="1010" width="1468" height="80" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

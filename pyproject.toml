@@ -36,7 +36,7 @@ line-length = 100
 # reports/ is excluded because ruff also formats Python inside markdown code
 # blocks, and the reports quote Colab cells as examples. Reformatting those would
 # be editing the report, not the code.
-extend-exclude = ["notebooks", "ImageSearch-20260510T085641Z-3-001", "reports"]
+extend-exclude = ["notebooks", "reports"]
 
 [tool.ruff.lint]
 # These rules are about bugs, not about style.

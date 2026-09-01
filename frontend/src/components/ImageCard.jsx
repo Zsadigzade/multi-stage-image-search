@@ -20,21 +20,36 @@ const STRONG_MATCH = 0.75
 // good as this index gets". The cosine itself is printed beside it, because the
 // bar is a reading aid and the number is the measurement. With no anchors
 // shipped, the number is shown alone rather than against a scale nobody measured.
-function ScoreBar({ label, value, strength, tone }) {
+function ScoreBar({ value, stage1, strength }) {
+  // One score, not two. Stage 2 re-scores in the same embedding space as stage 1,
+  // so on this index the two numbers are identical on almost every card -- printing
+  // both spent half the footer restating one value and squeezed the filename down
+  // to an ellipsis. The stage 1 score is in the tooltip, and the preview shows both
+  // side by side for the one result in five thousand where they differ.
+  const same = Math.abs(value - stage1) < 5e-4
   return (
     <span
-      className="flex items-center gap-1"
-      title={`${label ? label + ' ' : ''}cosine similarity ${value.toFixed(4)}`}
+      className="flex items-center gap-1.5 flex-shrink-0"
+      title={
+        same
+          ? `cosine similarity ${value.toFixed(4)} — stage 2 left it unchanged`
+          : `stage 1 ${stage1.toFixed(4)} → stage 2 ${value.toFixed(4)}`
+      }
     >
       {strength !== null && (
         <span className="relative block h-1 w-8 rounded-full bg-gray-800 overflow-hidden">
           <span
-            className={clsx('absolute inset-y-0 left-0 rounded-full', tone)}
+            className="absolute inset-y-0 left-0 rounded-full bg-primary-500"
             style={{ width: `${Math.round(strength * 100)}%` }}
           />
         </span>
       )}
-      <span className="score-badge bg-gray-800 text-gray-400 font-mono">
+      <span
+        className={clsx(
+          'score-badge font-mono',
+          same ? 'bg-gray-800 text-gray-400' : 'bg-primary-900/60 text-primary-300'
+        )}
+      >
         {value.toFixed(3)}
       </span>
     </span>
@@ -57,11 +72,6 @@ export default function ImageCard({
   // cosine measured anywhere on this index is 0.34, so the star and the ring were
   // dead code for every text query and only ever fired on image-to-image.
   const strength = scoreStrength(result.rerank_score, scoreScale?.anchors, scoreScale?.mode)
-  const retrievalStrength = scoreStrength(
-    result.retrieval_score,
-    scoreScale?.anchors,
-    scoreScale?.mode
-  )
   const isTopResult = strength !== null && strength >= STRONG_MATCH
 
   return (
@@ -148,20 +158,11 @@ export default function ImageCard({
         <span className="text-xs text-gray-500 truncate flex-1 mr-1" title={result.filename}>
           {result.filename}
         </span>
-        <div className="flex gap-2 flex-shrink-0 items-center">
-          <ScoreBar
-            label="stage 1"
-            value={result.retrieval_score}
-            strength={retrievalStrength}
-            tone="bg-gray-600"
-          />
-          <ScoreBar
-            label="stage 2"
-            value={result.rerank_score}
-            strength={strength}
-            tone="bg-primary-500"
-          />
-        </div>
+        <ScoreBar
+          value={result.rerank_score}
+          stage1={result.retrieval_score}
+          strength={strength}
+        />
       </div>
     </div>
   )

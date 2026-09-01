@@ -1,7 +1,7 @@
 [project]
 name = "multi-stage-image-search"
 version = "1.0.0"
-description = "Multi-stage CLIP image search: retrieval, re-scoring, Grad-CAM explainability."
+description = "Multi-stage CLIP image search: retrieval, re-scoring, saliency explainability."
 requires-python = ">=3.10"
 # The real dependencies are in backend/requirements.txt, which is what Docker and
 # CI install. This section is only for the dev tools. Nothing installs this
@@ -13,6 +13,11 @@ dev = [
     # Pinned to an exact version. A new ruff release can add rules and turn CI red
     # on a day when nobody changed any code. CI installs this same version.
     "ruff==0.16.0",
+    # Only for scripts/capture_screenshots.py, which re-takes the README images
+    # against a running server. Needs `playwright install chromium` as well. Not in
+    # backend/requirements.txt on purpose: the container never screenshots itself,
+    # and CI has no reason to download a browser.
+    "playwright>=1.40",
 ]
 
 [tool.pytest.ini_options]

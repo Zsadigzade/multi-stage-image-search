@@ -76,8 +76,39 @@ describe('ImageCard reports the score honestly', () => {
   it('shows the raw cosine rather than a percentage', () => {
     renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
 
-    expect(screen.getAllByText('0.310').length).toBe(2)
+    expect(screen.getByText('0.310')).toBeTruthy()
     expect(screen.queryByText(/31%/)).toBeNull()
+  })
+
+  it('prints one score, not the same number twice', () => {
+    // Stage 2 re-scores in the same embedding space, so on this index the two
+    // numbers are identical on almost every card. Showing both spent half the
+    // footer restating one value and truncated the filename to an ellipsis.
+    renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
+
+    expect(screen.getAllByText('0.310')).toHaveLength(1)
+    expect(screen.getByText('000000391895.jpg')).toBeTruthy()
+  })
+
+  it('says in the tooltip when stage 2 changed nothing', () => {
+    renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
+
+    expect(screen.getByTitle(/stage 2 left it unchanged/i)).toBeTruthy()
+  })
+
+  it('shows both stages once stage 2 actually moves a score', () => {
+    render(
+      <ImageCard
+        result={{ ...RESULT, retrieval_score: 0.29, rerank_score: 0.31 }}
+        query="a dog"
+        scoreScale={{ anchors: ANCHORS, mode: 'text' }}
+        onOpenPreview={vi.fn()}
+        onOpenHeatmap={vi.fn()}
+        onSimilarSearch={vi.fn()}
+      />
+    )
+
+    expect(screen.getByTitle(/stage 1 0\.2900 → stage 2 0\.3100/)).toBeTruthy()
   })
 
   it('draws no bar at all when no anchors were shipped', () => {
@@ -95,7 +126,7 @@ describe('ImageCard reports the score honestly', () => {
     )
 
     expect(container.querySelectorAll('span.rounded-full.bg-gray-800').length).toBe(0)
-    expect(screen.getAllByText('0.310').length).toBe(2)
+    expect(screen.getByText('0.310')).toBeTruthy()
   })
 
   it('marks a strong text match, which the old 0.9 threshold never could', () => {

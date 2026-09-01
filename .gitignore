@@ -82,3 +82,8 @@ desktop.ini
 .idea/
 *.swp
 *.swo
+
+# Saliency maps cached while running scripts/evaluate_heatmap.py. Derived from the
+# committed sample and the CLIP weights, so it is reproducible rather than a
+# result; the per-item hit/miss in heatmap-arm*.json is the artifact that matters.
+reports/metrics/runs/heatmap-saliency-cache.npz

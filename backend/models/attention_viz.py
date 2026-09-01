@@ -22,6 +22,56 @@ PATCH_GRID = {
 }
 
 
+# CLIP's preprocessing is Resize(short side -> 224) then CenterCrop(224).
+CLIP_INPUT = 224
+
+
+def crop_box(width: int, height: int, input_size: int = CLIP_INPUT) -> tuple[int, int, int, int]:
+    """Which part of an image the model actually receives, in image pixels.
+
+    Returns (left, top, right, bottom). CLIP resizes the short side to 224 and
+    then centre-crops 224x224, so on a landscape image the left and right thirds
+    never reach the model at all. A 640x426 image loses 33.4% of its width.
+
+    The map produced from those 224x224 pixels describes this box and nothing
+    outside it. Stretching a 7x7 grid over the full image instead -- which is what
+    this module used to do -- displaces the rightmost patch of a 640x426 image by
+    92 px, and paints colour over regions the model never saw.
+    """
+    scale = input_size / min(width, height)
+    # Size of the whole image once the short side is 224.
+    resized_w, resized_h = width * scale, height * scale
+    # The crop takes the middle input_size pixels of the long side.
+    left = (resized_w - input_size) / 2 / scale
+    top = (resized_h - input_size) / 2 / scale
+    return (
+        int(round(left)),
+        int(round(top)),
+        int(round(left + input_size / scale)),
+        int(round(top + input_size / scale)),
+    )
+
+
+def patch_centre(
+    row: int,
+    col: int,
+    grid_h: int,
+    grid_w: int,
+    width: int,
+    height: int,
+    input_size: int = CLIP_INPUT,
+) -> tuple[float, float]:
+    """Where the centre of one patch lands in image pixels, through the crop.
+
+    Used by scripts/evaluate_heatmap.py to score which patch the map picked
+    against the ground-truth boxes, which are in image coordinates.
+    """
+    left, top, right, bottom = crop_box(width, height, input_size)
+    x = left + (col + 0.5) / grid_w * (right - left)
+    y = top + (row + 0.5) / grid_h * (bottom - top)
+    return x, y
+
+
 def generate_heatmap(
     image: Image.Image,
     attention_weights: np.ndarray,

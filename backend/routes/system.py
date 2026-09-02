@@ -1,0 +1,78 @@
+import math
+
+import engine_state
+import torch
+from config import settings
+from fastapi import APIRouter
+from heatmap_quality import load_localisation
+from metrics import METRIC_SAMPLES
+from models.attention_viz import PATCH_GRID
+from models.clip_encoder import GRADCAM_DEPTH
+from score_scale import load_anchors
+
+router = APIRouter(prefix="/api")
+
+SCORE_ANCHORS = load_anchors()
+HEATMAP_LOCALISATION = load_localisation()
+
+
+@router.get("/health")
+async def health():
+    engine = engine_state.engine
+    return {"status": "ok", "indexed_images": engine.get_index_size() if engine else 0}
+
+
+@router.get("/stats")
+async def get_stats():
+    engine = engine_state.engine
+    grid = PATCH_GRID.get(settings.CLIP_RETRIEVAL_MODEL, (7, 7))
+
+    return {
+        "indexed_images": engine.get_index_size() if engine else 0,
+        "gpu_available": torch.cuda.is_available(),
+        "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
+        "rerank_model": engine.active_rerank_model_name() if engine else None,
+        "rerank_mode": engine.rerank_mode() if engine else None,
+        "image_query_model": engine.active_image_model_name() if engine else None,
+        "image_query_space": engine.image_space() if engine else None,
+        "image_query_reason": engine.image_space_reason if engine else None,
+        "heatmap": {
+            "method": "gradient x activation",
+            "depth_fraction": GRADCAM_DEPTH,
+            "patch_grid": list(grid),
+            "conditioned_on": "text query",
+            "localisation": HEATMAP_LOCALISATION,
+        },
+        "score_anchors": SCORE_ANCHORS,
+    }
+
+
+def _nearest_rank(samples: list[float], percentile: float) -> float:
+    ordered = sorted(samples)
+    rank = math.ceil(percentile * len(ordered))
+    return round(ordered[min(len(ordered) - 1, max(0, rank - 1))], 1)
+
+
+def _bucket(samples: list[float]) -> dict:
+    if not samples:
+        return {"count": 0, "p50_ms": None, "p95_ms": None}
+    return {
+        "count": len(samples),
+        "p50_ms": _nearest_rank(samples, 0.50),
+        "p95_ms": _nearest_rank(samples, 0.95),
+    }
+
+
+@router.get("/metrics")
+async def get_metrics():
+    engine = engine_state.require_engine()
+    metrics = engine.metrics
+
+    return {
+        "retrieval": _bucket(metrics.samples("retrieval_ms")),
+        "rerank": _bucket(metrics.samples("rerank_ms")),
+        "total": _bucket(metrics.samples("total_ms")),
+        "heatmap": _bucket(metrics.samples("heatmap_ms")),
+        "modes": dict(metrics.modes),
+        "window": metrics.window or METRIC_SAMPLES,
+    }

@@ -43,10 +43,6 @@ class DinoEncoder:
             out.append(tokens[:, 0].cpu().numpy())
         return _l2(np.concatenate(out).astype(np.float32))
 
-    def encode_image_path(self, path) -> np.ndarray:
-        with Image.open(path) as handle:
-            return self.encode_image(handle.convert("RGB"))
-
     def compute_similarity(self, a: np.ndarray, b: np.ndarray) -> float:
         return float(
             np.dot(_l2(np.asarray(a, dtype=np.float32)), _l2(np.asarray(b, dtype=np.float32)))

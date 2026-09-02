@@ -7,7 +7,6 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     DATA_DIR: str = os.path.join(os.path.dirname(__file__), "..", "data")
     IMAGES_DIR: str = ""
-    EMBEDDINGS_DIR: str = ""
     DB_PATH: str = ""
     THUMBNAILS_DIR: str = ""
 
@@ -18,7 +17,6 @@ class Settings(BaseSettings):
 
     RETRIEVAL_TOP_K: int = 50
     RERANK_TOP_K: int = 24
-    RERANK_BATCH_SIZE: int = 8
 
     RERANK_COLLECTION_NAME: str = "images_vitl14"
 
@@ -67,14 +65,6 @@ class Settings(BaseSettings):
         data_dir = info.data.get("DATA_DIR", "data")
         return os.path.join(data_dir, "images")
 
-    @field_validator("EMBEDDINGS_DIR", mode="before")
-    @classmethod
-    def set_embeddings_dir(cls, v, info):
-        if v:
-            return v
-        data_dir = info.data.get("DATA_DIR", "data")
-        return os.path.join(data_dir, "embeddings")
-
     @field_validator("DB_PATH", mode="before")
     @classmethod
     def set_db_path(cls, v, info):
@@ -111,7 +101,6 @@ settings = Settings()
 
 for d in [
     settings.IMAGES_DIR,
-    settings.EMBEDDINGS_DIR,
     settings.DB_PATH,
     settings.THUMBNAILS_DIR,
     settings.HEATMAP_CACHE_DIR,

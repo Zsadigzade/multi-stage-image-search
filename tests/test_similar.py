@@ -2,10 +2,13 @@ import asyncio
 import sys
 
 import app as appmod
+import image_index
 import numpy as np
 import pytest
 import ratelimit as ratelimit
-from search_engine import SearchEngine, UnknownImage
+from metrics import SearchMetrics
+from search_engine import SearchEngine
+from search_types import UnknownImage
 
 RETRIEVAL_TOP_K = 50
 
@@ -20,13 +23,13 @@ def _raw(n: int) -> dict:
 
 
 def test_drop_candidate_removes_only_the_named_id():
-    out = SearchEngine._drop_candidate(_raw(5), "img2")
+    out = image_index.drop_candidate(_raw(5), "img2")
 
     assert out["ids"][0] == ["img0", "img1", "img3", "img4"]
 
 
 def test_drop_candidate_keeps_the_parallel_lists_aligned():
-    out = SearchEngine._drop_candidate(_raw(5), "img2")
+    out = image_index.drop_candidate(_raw(5), "img2")
 
     assert out["metadatas"][0] == [
         {"filename": "img0.jpg", "filepath": ""},
@@ -39,7 +42,7 @@ def test_drop_candidate_keeps_the_parallel_lists_aligned():
 
 
 def test_drop_candidate_is_a_no_op_when_the_id_is_absent():
-    out = SearchEngine._drop_candidate(_raw(5), "not-a-candidate")
+    out = image_index.drop_candidate(_raw(5), "not-a-candidate")
 
     assert out["ids"][0] == [f"img{i}" for i in range(5)]
 
@@ -71,14 +74,19 @@ class PassthroughReranker:
         return [{"id": i, "rerank_score": 0.5} for i in candidate_ids[:top_k]]
 
 
+class FakeDino:
+    model_name = "facebook/dinov2-base"
+
+
 def _engine(collection):
     engine = SearchEngine.__new__(SearchEngine)
     engine.collection = collection
-    engine.dino_encoder = None
-    engine.dino_collection = None
+    engine.dino_encoder = FakeDino()
+    engine.dino_collection = collection
+    engine.image_space_reason = None
     engine.reranker = PassthroughReranker()
     engine.skip_rerank = False
-    engine.metrics = SearchEngine._new_metrics()
+    engine.metrics = SearchMetrics()
     return engine
 
 
@@ -112,8 +120,8 @@ def test_similar_search_records_its_own_mode():
 
     asyncio.run(engine.search_similar("query-image", top_k=5))
 
-    assert engine.metrics["modes"]["similar"] == 1
-    assert len(engine.metrics["total_ms"]) == 1
+    assert engine.metrics.modes["similar"] == 1
+    assert len(engine.metrics.total_ms) == 1
 
 
 def test_similar_search_runs_no_clip_inference():
@@ -127,14 +135,14 @@ def test_similar_search_runs_no_clip_inference():
 
 @pytest.fixture
 def similar_engine(engine):
-    from search_engine import SearchResponse, SearchResult
+    from search_types import SearchResponse, SearchResult
 
     calls = []
 
     async def search_similar(image_id, top_k=None, pool=None):
         calls.append((image_id, top_k))
         if image_id == "missing":
-            raise appmod.UnknownImage(image_id)
+            raise UnknownImage(image_id)
         n = top_k if top_k is not None else 24
         return SearchResponse(
             results=[
@@ -208,7 +216,9 @@ def test_similar_is_rate_limited_as_a_search_not_as_heavy_work():
 
 
 def test_there_is_only_one_search_engine_module():
-    assert appmod.UnknownImage is UnknownImage
+    import search_types
+
+    assert search_types.UnknownImage is UnknownImage
     assert issubclass(UnknownImage, LookupError)
     assert "backend.search_engine" not in sys.modules
     assert "backend.app" not in sys.modules
@@ -223,21 +233,20 @@ def test_similar_route_is_registered_before_the_spa_mount():
 def test_similar_engine_embedding_is_read_from_the_index(monkeypatch):
     """
     The stored vector is used as the query, never a fresh encode of the image.
-    Spied on _image_query rather than _chroma_query because the image paths now
-    resolve their own collection: with DINOv2 loaded they read the second space,
-    and a spy on the CLIP-only helper would silently observe nothing.
+    The spy sits on image_index.query, the one call every image path goes
+    through, so it cannot be bypassed by resolving a different collection.
     """
     collection = FakeCollection()
     engine = _engine(collection)
     seen = {}
 
-    original = SearchEngine._image_query
+    original = image_index.query
 
-    def spy(self, embedding, n):
+    def spy(target, embedding, n):
         seen["embedding"] = np.asarray(embedding).tolist()
-        return original(self, embedding, n)
+        return original(target, embedding, n)
 
-    monkeypatch.setattr(SearchEngine, "_image_query", spy)
+    monkeypatch.setattr(image_index, "query", spy)
 
     asyncio.run(engine.search_similar("query-image", top_k=3))
 

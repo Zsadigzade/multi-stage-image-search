@@ -1,34 +1,18 @@
-import io
-import ipaddress
 import logging
-import math
 import os
-import socket
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
 from contextlib import asynccontextmanager
-from typing import Annotated
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
 
 sys.path.insert(0, os.path.dirname(__file__))
+import engine_state
 import ratelimit
 from config import settings
-from heatmap_quality import load_localisation
-from score_scale import load_anchors
-from search_engine import (
-    MAX_POOL,
-    METRIC_SAMPLES,
-    SearchEngine,
-    SearchResponse,
-    SearchResult,
-    UnknownImage,
-)
+from routes import images_router, search_router, system_router
+from search_engine import SearchEngine
 
 logging.basicConfig(
     level=logging.INFO,
@@ -47,14 +31,11 @@ except OSError as exc:
     logger.warning(f"File logging disabled ({exc}); logging to stdout only.")
 
 
-engine: SearchEngine | None = None
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global engine
-    logger.info("Loading search engine …")
+    logger.info("Loading search engine ...")
     engine = SearchEngine()
+    engine_state.set_engine(engine)
     logger.info(f"Server ready. Index contains {engine.get_index_size()} images.")
     yield
     logger.info("Shutting down.")
@@ -87,326 +68,13 @@ def _mount_media(url_path: str, directory: str, name: str) -> None:
 _mount_media("/media/images", settings.IMAGES_DIR, "images")
 _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 
-
-MAX_TOP_K = settings.RETRIEVAL_TOP_K
-
-TopK = Field(
-    default=None,
-    ge=1,
-    le=MAX_POOL,
-    description=(
-        f"How many results to return. The real ceiling is this request's candidate "
-        f"pool, {MAX_TOP_K} by default and up to {MAX_POOL} if pool is raised. Omit "
-        "for the server default."
-    ),
-)
-
-
-Pool = Field(
-    default=None,
-    ge=1,
-    le=MAX_POOL,
-    description=(
-        f"How many candidates stage 1 retrieves (1-{MAX_POOL}). Omit for the server "
-        "default. Widening raises the ceiling on what any ranking can reach."
-    ),
-)
-
-
-def _check_top_k(top_k: int | None, pool: int | None = None) -> None:
-    ceiling = SearchEngine._effective_pool(pool)
-    if top_k is not None and top_k > ceiling:
-        raise HTTPException(
-            422,
-            f"top_k={top_k} exceeds the {ceiling} candidates stage 1 retrieves. "
-            f"Ask for {ceiling} or fewer, or raise pool.",
-        )
-
-
-class TextQuery(BaseModel):
-    query: str
-    top_k: int | None = TopK
-    pool: int | None = Pool
-
-
-class SearchResultOut(BaseModel):
-    image_id: str
-    filename: str
-    retrieval_score: float
-    rerank_score: float
-    thumbnail_url: str
-    full_url: str
-
-
-class SearchResponseOut(BaseModel):
-    results: list[SearchResultOut]
-    total_candidates: int
-    retrieval_ms: float
-    rerank_ms: float
-    total_ms: float
-    query: str
-
-
-def _result_to_out(r: SearchResult) -> SearchResultOut:
-    has_thumb = os.path.isfile(os.path.join(settings.THUMBNAILS_DIR, r.filename))
-    has_full = os.path.isfile(os.path.join(settings.IMAGES_DIR, r.filename))
-
-    thumb_url = f"/media/thumbnails/{r.filename}"
-    full_url = f"/media/images/{r.filename}"
-
-    return SearchResultOut(
-        image_id=r.image_id,
-        filename=r.filename,
-        retrieval_score=r.retrieval_score,
-        rerank_score=r.rerank_score,
-        thumbnail_url=thumb_url if has_thumb else full_url,
-        full_url=full_url if has_full else thumb_url,
-    )
-
-
-def _response_to_out(resp: SearchResponse, query: str) -> SearchResponseOut:
-    return SearchResponseOut(
-        results=[_result_to_out(r) for r in resp.results],
-        total_candidates=resp.total_candidates,
-        retrieval_ms=resp.retrieval_ms,
-        rerank_ms=resp.rerank_ms,
-        total_ms=resp.total_ms,
-        query=query,
-    )
-
-
-def _require_engine() -> SearchEngine:
-    if engine is None:
-        raise HTTPException(status_code=503, detail="Search engine not ready yet.")
-    if engine.get_index_size() == 0:
-        raise HTTPException(
-            status_code=503,
-            detail=("No images indexed yet. Run the Colab notebook or `python pipeline.py` first."),
-        )
-    return engine
-
-
-@app.get("/api/health")
-async def health():
-    size = engine.get_index_size() if engine else 0
-    return {"status": "ok", "indexed_images": size}
-
-
-@app.post("/api/search/text", response_model=SearchResponseOut)
-async def search_text(body: TextQuery):
-    _check_top_k(body.top_k, body.pool)
-    eng = _require_engine()
-    resp = await eng.search_text(body.query, top_k=body.top_k, pool=body.pool)
-    return _response_to_out(resp, body.query)
-
-
-class ImageURLQuery(BaseModel):
-    url: str
-    top_k: int | None = TopK
-    pool: int | None = Pool
-
-
-def _load_and_prepare_image_from_bytes(data: bytes):
-    from PIL import Image as PILImage
-
-    if not data:
-        raise HTTPException(400, "Empty image payload.")
-
-    if len(data) > settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024:
-        raise HTTPException(413, "Image too large.")
-
-    try:
-        img = PILImage.open(io.BytesIO(data)).convert("RGB")
-    except Exception:
-        raise HTTPException(400, "Invalid image file.") from None
-
-    max_dim = settings.MAX_IMAGE_DIMENSION
-    if max_dim and (img.width > max_dim or img.height > max_dim):
-        img.thumbnail((max_dim, max_dim))
-
-    return img
-
-
-@app.post("/api/search/image", response_model=SearchResponseOut)
-async def search_image(
-    file: Annotated[UploadFile, File()],
-    top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
-    pool: Annotated[int | None, Query(ge=1, le=MAX_POOL)] = None,
-):
-    _check_top_k(top_k, pool)
-    eng = _require_engine()
-
-    data = await file.read()
-    image = _load_and_prepare_image_from_bytes(data)
-
-    resp = await eng.search_image(image, top_k=top_k)
-    return _response_to_out(resp, "image-query")
-
-
-def _assert_fetchable_url(url: str) -> None:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        raise HTTPException(400, "Only http and https URLs are supported.")
-    if not parsed.hostname:
-        raise HTTPException(400, "URL has no host.")
-
-    try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or 0, proto=socket.IPPROTO_TCP)
-    except socket.gaierror:
-        raise HTTPException(400, "Could not resolve host.") from None
-
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        if (
-            address.is_private
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_reserved
-            or address.is_multicast
-            or address.is_unspecified
-        ):
-            raise HTTPException(400, "Refusing to fetch from a non-public address.")
-
-
-@app.post("/api/search/image_url", response_model=SearchResponseOut)
-async def search_image_url(body: ImageURLQuery):
-    _check_top_k(body.top_k, body.pool)
-    eng = _require_engine()
-
-    _assert_fetchable_url(body.url)
-    max_bytes = settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024
-
-    try:
-        with urllib.request.urlopen(body.url, timeout=10) as remote:
-            declared = remote.headers.get("Content-Length")
-            if declared and int(declared) > max_bytes:
-                raise HTTPException(413, "Image too large.")
-            data = remote.read(max_bytes + 1)
-    except HTTPException:
-        raise
-    except urllib.error.HTTPError as e:
-        raise HTTPException(status_code=e.code, detail=f"Could not fetch image: {e}") from e
-    except Exception as e:
-        raise HTTPException(400, f"Could not fetch image: {e}") from e
-
-    if len(data) > max_bytes:
-        raise HTTPException(413, "Image too large.")
-
-    image = _load_and_prepare_image_from_bytes(data)
-    resp = await eng.search_image(image, top_k=body.top_k, pool=body.pool)
-    return _response_to_out(resp, body.url)
-
-
-@app.get("/api/similar/{image_id}", response_model=SearchResponseOut)
-async def search_similar(
-    image_id: str,
-    top_k: Annotated[int | None, Query(ge=1, le=MAX_TOP_K)] = None,
-    pool: Annotated[int | None, Query(ge=1, le=MAX_POOL)] = None,
-):
-    _check_top_k(top_k, pool)
-    eng = _require_engine()
-    try:
-        resp = await eng.search_similar(image_id, top_k=top_k, pool=pool)
-    except UnknownImage:
-        raise HTTPException(404, f"Image {image_id} is not in the index.") from None
-
-    return _response_to_out(resp, f"similar:{image_id}")
-
-
-@app.get("/api/images/{image_id}/heatmap")
-async def get_heatmap(
-    image_id: str,
-    query: Annotated[str, Query(description="Text query used to generate the heatmap")],
-):
-    eng = _require_engine()
-    try:
-        heatmap = eng.get_heatmap(image_id, query)
-    except FileNotFoundError:
-        raise HTTPException(404, f"Image {image_id} not found on disk.") from None
-    except Exception as exc:
-        logger.error(f"Heatmap error: {exc}")
-        raise HTTPException(500, "Could not generate heatmap.") from exc
-
-    return {
-        "heatmap_base64": heatmap.image_base64,
-        "image_id": image_id,
-        "localised": heatmap.localised,
-        "reason": heatmap.reason,
-    }
-
-
-SCORE_ANCHORS = load_anchors()
-
-HEATMAP_LOCALISATION = load_localisation()
-
-
-@app.get("/api/stats")
-async def get_stats():
-    size = engine.get_index_size() if engine else 0
-
-    import torch
-    from models.attention_viz import PATCH_GRID
-    from models.clip_encoder import GRADCAM_DEPTH
-
-    grid = PATCH_GRID.get(settings.CLIP_RETRIEVAL_MODEL, (7, 7))
-
-    return {
-        "indexed_images": size,
-        "gpu_available": torch.cuda.is_available(),
-        "retrieval_model": settings.CLIP_RETRIEVAL_MODEL,
-        "rerank_model": engine.active_rerank_model_name() if engine else None,
-        "rerank_mode": engine.rerank_mode() if engine else None,
-        "image_query_model": engine.active_image_model_name() if engine else None,
-        "image_query_space": engine.image_space() if engine else None,
-        "heatmap": {
-            "method": "gradient x activation",
-            "depth_fraction": GRADCAM_DEPTH,
-            "patch_grid": list(grid),
-            "conditioned_on": "text query",
-            "localisation": HEATMAP_LOCALISATION,
-        },
-        "score_anchors": SCORE_ANCHORS,
-    }
-
-
-def _nearest_rank(samples: list[float], percentile: float) -> float:
-    ordered = sorted(samples)
-    rank = math.ceil(percentile * len(ordered))
-    return round(ordered[min(len(ordered) - 1, max(0, rank - 1))], 1)
-
-
-@app.get("/api/metrics")
-async def get_metrics():
-    eng = _require_engine()
-    metrics = eng.metrics or {}
-
-    def _bucket(name: str) -> dict:
-        samples = list(metrics.get(name, []))
-        if not samples:
-            return {"count": 0, "p50_ms": None, "p95_ms": None}
-        return {
-            "count": len(samples),
-            "p50_ms": _nearest_rank(samples, 0.50),
-            "p95_ms": _nearest_rank(samples, 0.95),
-        }
-
-    return {
-        "retrieval": _bucket("retrieval_ms"),
-        "rerank": _bucket("rerank_ms"),
-        "total": _bucket("total_ms"),
-        "heatmap": _bucket("heatmap_ms"),
-        "modes": dict(metrics.get("modes", {})),
-        "window": METRIC_SAMPLES,
-    }
-
+app.include_router(search_router)
+app.include_router(images_router)
+app.include_router(system_router)
 
 _spa_index = os.path.join(settings.FRONTEND_DIST, "index.html")
 if os.path.isfile(_spa_index):
-    app.mount(
-        "/",
-        StaticFiles(directory=settings.FRONTEND_DIST, html=True),
-        name="spa",
-    )
+    app.mount("/", StaticFiles(directory=settings.FRONTEND_DIST, html=True), name="spa")
     logger.info(f"Serving the built frontend from {settings.FRONTEND_DIST}")
 else:
     logger.info(

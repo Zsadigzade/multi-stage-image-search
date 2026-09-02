@@ -1,0 +1,81 @@
+from typing import Annotated
+
+import engine_state
+import image_intake
+from api_schemas import (
+    ImageURLQuery,
+    SearchResponseOut,
+    TextQuery,
+    check_top_k,
+    response_to_out,
+)
+from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from search_engine import MAX_POOL
+from search_types import ImageSpaceUnavailable, UnknownImage
+
+router = APIRouter(prefix="/api")
+
+TopKQuery = Annotated[int | None, Query(ge=1, le=MAX_POOL)]
+PoolQuery = Annotated[int | None, Query(ge=1, le=MAX_POOL)]
+
+
+def _image_space_error(exc: ImageSpaceUnavailable) -> HTTPException:
+    return HTTPException(503, f"Image queries are unavailable. {exc.reason}")
+
+
+@router.post("/search/text", response_model=SearchResponseOut)
+async def search_text(body: TextQuery):
+    check_top_k(body.top_k, body.pool)
+    engine = engine_state.require_engine()
+    response = await engine.search_text(body.query, top_k=body.top_k, pool=body.pool)
+    return response_to_out(response, body.query)
+
+
+@router.post("/search/image", response_model=SearchResponseOut)
+async def search_image(
+    file: Annotated[UploadFile, File()],
+    top_k: TopKQuery = None,
+    pool: PoolQuery = None,
+):
+    check_top_k(top_k, pool)
+    engine = engine_state.require_engine()
+
+    image = image_intake.load_image_from_bytes(await file.read())
+    try:
+        response = await engine.search_image(image, top_k=top_k, pool=pool)
+    except ImageSpaceUnavailable as exc:
+        raise _image_space_error(exc) from exc
+
+    return response_to_out(response, "image-query")
+
+
+@router.post("/search/image_url", response_model=SearchResponseOut)
+async def search_image_url(body: ImageURLQuery):
+    check_top_k(body.top_k, body.pool)
+    engine = engine_state.require_engine()
+
+    image = image_intake.load_image_from_bytes(image_intake.fetch_image_bytes(body.url))
+    try:
+        response = await engine.search_image(image, top_k=body.top_k, pool=body.pool)
+    except ImageSpaceUnavailable as exc:
+        raise _image_space_error(exc) from exc
+
+    return response_to_out(response, body.url)
+
+
+@router.get("/similar/{image_id}", response_model=SearchResponseOut)
+async def search_similar(
+    image_id: str,
+    top_k: TopKQuery = None,
+    pool: PoolQuery = None,
+):
+    check_top_k(top_k, pool)
+    engine = engine_state.require_engine()
+    try:
+        response = await engine.search_similar(image_id, top_k=top_k, pool=pool)
+    except UnknownImage:
+        raise HTTPException(404, f"Image {image_id} is not in the index.") from None
+    except ImageSpaceUnavailable as exc:
+        raise _image_space_error(exc) from exc
+
+    return response_to_out(response, f"similar:{image_id}")

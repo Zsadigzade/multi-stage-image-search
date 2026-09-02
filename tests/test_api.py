@@ -1,8 +1,8 @@
 import io
 
 import pytest
-from app import _assert_fetchable_url
 from fastapi import HTTPException
+from image_intake import assert_fetchable_url
 from PIL import Image
 
 
@@ -52,12 +52,12 @@ def test_stats_reports_how_heatmaps_are_made(client):
 
 
 def test_stats_reports_localisation_with_its_control(client):
-    import app as appmod
+    import routes.system
 
     body = client.get("/api/stats").json()
     localisation = body["heatmap"]["localisation"]
 
-    assert localisation == appmod.HEATMAP_LOCALISATION
+    assert localisation == routes.system.HEATMAP_LOCALISATION
     if localisation is not None:
         for stratum, row in localisation["strata"].items():
             assert "control" in row, f"{stratum} reports a hit rate with no control"
@@ -154,7 +154,8 @@ def test_heatmap_says_whether_it_localised_anything(client):
 
 
 def test_a_map_that_localises_nothing_returns_the_plain_image_and_says_so(client, engine):
-    from search_engine import NOT_LOCALISED, HeatmapResult
+    from heatmap_service import NOT_LOCALISED
+    from search_types import HeatmapResult
 
     engine.get_heatmap = lambda image_id, query: HeatmapResult(
         image_base64="abc", localised=False, reason=NOT_LOCALISED
@@ -173,9 +174,9 @@ def test_heatmap_requires_query(client):
 
 
 def test_endpoints_503_without_engine(client):
-    import app as appmod
+    import engine_state
 
-    appmod.engine = None
+    engine_state.set_engine(None)
     resp = client.post("/api/search/text", json={"query": "x"})
     assert resp.status_code == 503
 
@@ -192,12 +193,51 @@ def test_endpoints_503_without_engine(client):
 )
 def test_url_fetch_blocks_internal_addresses(url):
     with pytest.raises(HTTPException) as excinfo:
-        _assert_fetchable_url(url)
+        assert_fetchable_url(url)
     assert excinfo.value.status_code == 400
 
 
 @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://example.com/a.jpg", "notaurl"])
 def test_url_fetch_blocks_non_http_schemes(url):
     with pytest.raises(HTTPException) as excinfo:
-        _assert_fetchable_url(url)
+        assert_fetchable_url(url)
     assert excinfo.value.status_code == 400
+
+
+def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_bytes):
+    """
+    Checked over real HTTP on purpose. The engine raising is one thing; the route
+    turning that into a 503 that names the reason is a separate wire that a test
+    double calling the engine directly would never touch.
+    """
+    from search_types import ImageSpaceUnavailable
+
+    reason = "'images_dinov2_b14' is not in the index"
+
+    async def refuse(*args, **kwargs):
+        raise ImageSpaceUnavailable(reason)
+
+    engine.search_image = refuse
+    engine.search_similar = refuse
+
+    upload = client.post(
+        "/api/search/image",
+        files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")},
+    )
+    similar = client.get("/api/similar/img0")
+
+    assert upload.status_code == 503
+    assert similar.status_code == 503
+    assert reason in upload.json()["detail"]
+    assert reason in similar.json()["detail"]
+
+
+def test_text_search_still_works_when_the_image_space_is_gone(client, engine):
+    async def refuse(*args, **kwargs):
+        from search_types import ImageSpaceUnavailable
+
+        raise ImageSpaceUnavailable("no image space")
+
+    engine.search_image = refuse
+
+    assert client.post("/api/search/text", json={"query": "a dog"}).status_code == 200

@@ -1,8 +1,11 @@
 import asyncio
 
+import image_index
 import numpy as np
 import pytest
-from search_engine import SearchEngine, UnknownImage
+from metrics import SearchMetrics
+from search_engine import SearchEngine
+from search_types import ImageSpaceUnavailable, UnknownImage
 
 CLIP_DIM, DINO_DIM = 2, 3
 
@@ -54,21 +57,38 @@ def _engine(with_dino):
     engine.collection = FakeCollection(CLIP_DIM, tag="clip")
     engine.dino_collection = FakeCollection(DINO_DIM, tag="dino") if with_dino else None
     engine.dino_encoder = FakeDino() if with_dino else None
+    engine.image_space_reason = None if with_dino else image_index.NO_DINO_COLLECTION
     engine.retrieval_encoder = FakeDino()
     engine.reranker = PassthroughReranker()
     engine.skip_rerank = False
-    engine.metrics = SearchEngine._new_metrics()
+    engine.metrics = SearchMetrics()
     return engine
 
 
-def test_without_dinov2_the_image_paths_stay_on_clip():
+def test_without_dinov2_the_image_paths_refuse_rather_than_answer_from_clip():
+    """
+    CLIP no longer answers image queries. Falling back to it would return a
+    ranking measured at P@10 72.2 % while /api/stats still named DINOv2, so the
+    only honest outcome is a refusal that says why.
+    """
     engine = _engine(with_dino=False)
 
-    asyncio.run(engine.search_similar("img0", top_k=3))
+    with pytest.raises(ImageSpaceUnavailable) as excinfo:
+        asyncio.run(engine.search_similar("img0", top_k=3))
 
-    assert engine.image_space() == "clip"
+    assert engine.image_space() is None
     assert engine.active_image_model_name() is None
-    assert engine.collection.queried_with is not None
+    assert engine.collection.queried_with is None, "the CLIP space answered an image query"
+    assert "images_dinov2_b14" in excinfo.value.reason
+
+
+def test_an_uploaded_image_is_refused_too_when_there_is_no_image_space():
+    engine = _engine(with_dino=False)
+
+    with pytest.raises(ImageSpaceUnavailable):
+        asyncio.run(engine.search_image(object(), top_k=3))
+
+    assert engine.retrieval_encoder.encoded == 0
 
 
 def test_with_dinov2_loaded_the_image_paths_query_the_second_space():
@@ -123,8 +143,6 @@ def test_a_partial_second_space_is_refused_rather_than_half_used():
     some image queries and silently miss others, and every accuracy number was
     measured over the whole corpus. Refusing it is the only honest option.
     """
-    engine = SearchEngine.__new__(SearchEngine)
-    engine.collection = FakeCollection(CLIP_DIM, n=5000)
     partial = FakeCollection(DINO_DIM, n=4999)
 
     class Client:
@@ -134,6 +152,7 @@ def test_a_partial_second_space_is_refused_rather_than_half_used():
         def get_collection(self, name):
             return partial
 
-    engine.chroma_client = Client()
+    collection, reason = image_index.open_dino_collection(Client(), expected_count=5000)
 
-    assert engine._get_dino_collection() is None
+    assert collection is None
+    assert "4999" in reason and "5000" in reason

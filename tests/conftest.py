@@ -2,25 +2,31 @@ import base64
 import io
 
 import app as appmod
+import engine_state
 import pytest
 from fastapi.testclient import TestClient
+from metrics import SearchMetrics
 from PIL import Image
-from search_engine import SearchResponse, SearchResult
+from search_types import HeatmapResult, SearchResponse, SearchResult
+
+
+def _seeded_metrics() -> SearchMetrics:
+    metrics = SearchMetrics()
+    metrics.retrieval_ms.extend([40.0, 12.0, 38.0, 41.0])
+    metrics.rerank_ms.extend([0.2, 0.1, 0.3, 0.2])
+    metrics.total_ms.extend([41.0, 12.5, 38.5, 41.5])
+    metrics.modes.update({"text": 3, "image": 1, "similar": 0})
+    return metrics
 
 
 class DummyEngine:
     def __init__(self):
-        self.metrics = {
-            "retrieval_ms": [40.0, 12.0, 38.0, 41.0],
-            "rerank_ms": [0.2, 0.1, 0.3, 0.2],
-            "total_ms": [41.0, 12.5, 38.5, 41.5],
-            "heatmap_ms": [],
-            "modes": {"text": 3, "image": 1, "similar": 0},
-        }
+        self.metrics = _seeded_metrics()
         self.added_images = []
         self.active_rerank_model = None
         self.mode = "exact-cosine"
-        self.active_image_model = None
+        self.active_image_model = "facebook/dinov2-base"
+        self.image_space_reason = None
 
     def get_index_size(self):
         return 1
@@ -35,7 +41,7 @@ class DummyEngine:
         return self.active_image_model
 
     def image_space(self):
-        return "dinov2" if self.active_image_model else "clip"
+        return "dinov2" if self.active_image_model else None
 
     def add_image(self, path):
         self.added_images.append(path)
@@ -65,8 +71,6 @@ class DummyEngine:
         return self._response()
 
     def get_heatmap(self, image_id, query):
-        from search_engine import HeatmapResult
-
         img = Image.new("RGB", (1, 1), color=(255, 0, 0))
         buf = io.BytesIO()
         img.save(buf, format="JPEG")
@@ -86,9 +90,9 @@ def fresh_rate_limiter():
 @pytest.fixture
 def engine():
     dummy = DummyEngine()
-    appmod.engine = dummy
+    engine_state.set_engine(dummy)
     yield dummy
-    appmod.engine = None
+    engine_state.set_engine(None)
 
 
 @pytest.fixture

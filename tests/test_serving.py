@@ -2,7 +2,8 @@ import os
 
 import app as appmod
 import pytest
-from app import _result_to_out, settings
+from api_schemas import result_to_out
+from config import settings
 from search_engine import SearchResult
 
 
@@ -27,7 +28,7 @@ def test_full_url_points_at_thumbnails_when_no_full_image_exists(tmp_path, monke
     monkeypatch.setattr(settings, "IMAGES_DIR", str(images))
     monkeypatch.setattr(settings, "THUMBNAILS_DIR", str(thumbs))
 
-    out = _result_to_out(_result())
+    out = result_to_out(_result())
 
     assert out.thumbnail_url == "/media/thumbnails/dummy.jpg"
     assert out.full_url == "/media/thumbnails/dummy.jpg"
@@ -44,7 +45,7 @@ def test_full_url_prefers_full_image_when_one_exists(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "IMAGES_DIR", str(images))
     monkeypatch.setattr(settings, "THUMBNAILS_DIR", str(thumbs))
 
-    out = _result_to_out(_result())
+    out = result_to_out(_result())
 
     assert out.thumbnail_url == "/media/thumbnails/dummy.jpg"
     assert out.full_url == "/media/images/dummy.jpg"
@@ -60,7 +61,7 @@ def test_thumbnail_url_falls_back_to_full_image(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "IMAGES_DIR", str(images))
     monkeypatch.setattr(settings, "THUMBNAILS_DIR", str(thumbs))
 
-    out = _result_to_out(_result())
+    out = result_to_out(_result())
 
     assert out.thumbnail_url == "/media/images/dummy.jpg"
     assert out.full_url == "/media/images/dummy.jpg"

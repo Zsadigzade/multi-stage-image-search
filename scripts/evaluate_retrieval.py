@@ -29,7 +29,6 @@ CAPTIONS_PATH = os.path.join(
 )
 CANDIDATE_POOL = 50
 BASE_TOP_K_LIST = [1, 5, 10, 50]
-TOP_K_LIST = BASE_TOP_K_LIST
 PRECISION_K_LIST = [5, 10]
 
 
@@ -110,7 +109,7 @@ def encode_queries(model, device, texts, template, batch_size=256):
 
 def score_single_truth(ranked: list[str], relevant: set[str], ks: list[int] | None = None) -> dict:
     truth = next(iter(relevant))
-    result = {f"recall@{k}": float(truth in ranked[:k]) for k in (ks or TOP_K_LIST)}
+    result = {f"recall@{k}": float(truth in ranked[:k]) for k in (ks or BASE_TOP_K_LIST)}
     result["mrr"] = 1.0 / (ranked.index(truth) + 1) if truth in ranked else 0.0
     return result
 
@@ -236,7 +235,7 @@ def rescore(raw, embedding=None):
     return [ids[j] for j in np.argsort(-exact)]
 
 
-def main() -> int:
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         description="Measure text search accuracy on the local index: captions or phrases."
     )
@@ -258,30 +257,27 @@ def main() -> int:
         choices=["none", "vit-l14"],
         help="stage 2 to measure; vit-l14 needs the images_vitl14 collection",
     )
-    args = parser.parse_args()
+    return parser.parse_args(argv)
 
-    client = chromadb.PersistentClient(path=settings.DB_PATH)
-    collection = client.get_collection("images")
-    indexed_ids = sorted(collection.get(include=[])["ids"])
-    index_hash = hashlib.sha256("\n".join(indexed_ids).encode()).hexdigest()
-    print(f"index: {len(indexed_ids)} images, sha256 {index_hash[:16]}")
 
+def build_query_set(args, indexed_ids: list[str], index_hash: str):
     if args.queries:
         queries = load_phrase_queries(args.queries, index_hash)
-        scorer, metric_keys = score_set_truth, [f"p@{k}" for k in PRECISION_K_LIST] + ["hit@1"]
+        metric_keys = [f"p@{k}" for k in PRECISION_K_LIST] + ["hit@1"]
         print(f"phrase mode: {len(queries)} queries from {args.queries}")
-    else:
-        if not os.path.isfile(CAPTIONS_PATH):
-            print(f"missing {CAPTIONS_PATH}", file=sys.stderr)
-            return 1
-        queries = load_caption_pairs(set(indexed_ids), args.n, args.seed)
-        ks = recall_ks(args.pool)
-        scorer = partial(score_single_truth, ks=ks)
-        metric_keys = [f"recall@{k}" for k in ks] + ["mrr"]
-        print(f"caption mode: {len(queries)} caption-image pairs (seed {args.seed})")
+        return queries, score_set_truth, metric_keys
 
-    print(f"template: {args.template}\n")
+    if not os.path.isfile(CAPTIONS_PATH):
+        raise SystemExit(f"missing {CAPTIONS_PATH}")
 
+    queries = load_caption_pairs(set(indexed_ids), args.n, args.seed)
+    ks = recall_ks(args.pool)
+    metric_keys = [f"recall@{k}" for k in ks] + ["mrr"]
+    print(f"caption mode: {len(queries)} caption-image pairs (seed {args.seed})")
+    return queries, partial(score_single_truth, ks=ks), metric_keys
+
+
+def encode_query_side(args, queries):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, _ = clip.load(settings.CLIP_RETRIEVAL_MODEL, device=device)
     model.eval()
@@ -291,21 +287,20 @@ def main() -> int:
     embeddings = encode_queries(model, device, [q["text"] for q in queries], args.template)
     encode_s = time.time() - t0
     print(f"encoded {len(queries)} queries in {encode_s:.1f}s\n")
+    return device, embeddings, encode_s
 
-    rerank = None
-    if args.rerank == "vit-l14":
-        rerank = load_rerank_space(client, device, [q["text"] for q in queries], args.template)
 
+def run_queries(collection, queries, embeddings, scorer, pool, rerank):
     stage1_rows, stage2_rows = [], []
     per_query = {}
     rows_by_stratum = defaultdict(list)
     relevant_sizes = defaultdict(list)
     reordered = 0
-    t0 = time.time()
-
     rerank_ms = []
+
+    t0 = time.time()
     for i, query in enumerate(queries):
-        raw = query_pool(collection, embeddings[i], args.pool)
+        raw = query_pool(collection, embeddings[i], pool)
         ids = raw["ids"][0]
         if rerank is None:
             rescored = rescore(raw, embeddings[i])
@@ -314,9 +309,8 @@ def main() -> int:
             rescored = rescore_vitl14(rerank, ids, i)
             rerank_ms.append((time.time() - t_rerank) * 1000)
 
-        s1 = scorer(ids, query["relevant"])
+        stage1_rows.append(scorer(ids, query["relevant"]))
         s2 = scorer(rescored, query["relevant"])
-        stage1_rows.append(s1)
         stage2_rows.append(s2)
         rows_by_stratum[query["stratum"]].append(s2)
         relevant_sizes[query["stratum"]].append(len(query["relevant"]))
@@ -330,14 +324,31 @@ def main() -> int:
     elapsed = time.time() - t0
     print(f"\nqueried in {elapsed:.1f}s ({elapsed / len(queries) * 1000:.1f} ms/query)\n")
 
-    stage1, stage2 = summarise(stage1_rows), summarise(stage2_rows)
-    label = "+ vit-l14" if rerank else "+ stage 2"
-    print_table(metric_keys, stage1, stage2, label=label)
+    return {
+        "stage1": summarise(stage1_rows),
+        "stage2": summarise(stage2_rows),
+        "per_query": per_query,
+        "rows_by_stratum": rows_by_stratum,
+        "relevant_sizes": relevant_sizes,
+        "reordered": reordered,
+        "rerank_ms": rerank_ms,
+        "query_seconds": elapsed,
+    }
+
+
+def report(args, queries, metric_keys, run, rerank) -> None:
+    print_table(
+        metric_keys,
+        run["stage1"],
+        run["stage2"],
+        label="+ vit-l14" if rerank else "+ stage 2",
+    )
 
     if args.queries:
         print()
-        print_by_stratum(rows_by_stratum, metric_keys, relevant_sizes)
+        print_by_stratum(run["rows_by_stratum"], metric_keys, run["relevant_sizes"])
 
+    reordered = run["reordered"]
     print(
         f"\nstage 2 changed the top 10 for {reordered}/{len(queries)} queries "
         f"({reordered / len(queries) * 100:.1f}%)"
@@ -349,8 +360,8 @@ def main() -> int:
             "can exceed it."
         )
 
+    rerank_ms = sorted(run["rerank_ms"])
     if rerank_ms:
-        rerank_ms.sort()
         print(
             f"vit-l14 rerank cost: {statistics.mean(rerank_ms):.1f} ms/query mean, "
             f"{rerank_ms[len(rerank_ms) // 2]:.1f} ms median, "
@@ -358,33 +369,59 @@ def main() -> int:
             "(excludes the one-off query encode)"
         )
 
+
+def save_scores(path, args, queries, indexed_ids, index_hash, device, encode_s, run) -> None:
+    payload = {
+        "mode": "phrase" if args.queries else "caption",
+        "template": args.template,
+        "rerank": args.rerank,
+        "seed": args.seed,
+        "pool": args.pool,
+        "queries_file": args.queries,
+        "n": len(queries),
+        "index_size": len(indexed_ids),
+        "index_sha256": index_hash,
+        "clip_model": settings.CLIP_RETRIEVAL_MODEL,
+        "device": device,
+        "torch": torch.__version__,
+        "python": platform.python_version(),
+        "encode_seconds": round(encode_s, 1),
+        "query_seconds": round(run["query_seconds"], 1),
+        "stage1_mean": run["stage1"],
+        "stage2_mean": run["stage2"],
+        "stage2_reordered_top10": run["reordered"],
+        "per_query": run["per_query"],
+    }
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=1)
+        f.write("\n")
+    print(f"\nper-query scores written to {path}")
+
+
+def main() -> int:
+    args = parse_args()
+
+    client = chromadb.PersistentClient(path=settings.DB_PATH)
+    collection = client.get_collection("images")
+    indexed_ids = sorted(collection.get(include=[])["ids"])
+    index_hash = hashlib.sha256("\n".join(indexed_ids).encode()).hexdigest()
+    print(f"index: {len(indexed_ids)} images, sha256 {index_hash[:16]}")
+
+    queries, scorer, metric_keys = build_query_set(args, indexed_ids, index_hash)
+    print(f"template: {args.template}\n")
+
+    device, embeddings, encode_s = encode_query_side(args, queries)
+
+    rerank = None
+    if args.rerank == "vit-l14":
+        rerank = load_rerank_space(client, device, [q["text"] for q in queries], args.template)
+
+    run = run_queries(collection, queries, embeddings, scorer, args.pool, rerank)
+    report(args, queries, metric_keys, run, rerank)
+
     if args.save_scores:
-        payload = {
-            "mode": "phrase" if args.queries else "caption",
-            "template": args.template,
-            "rerank": args.rerank,
-            "seed": args.seed,
-            "pool": args.pool,
-            "queries_file": args.queries,
-            "n": len(queries),
-            "index_size": len(indexed_ids),
-            "index_sha256": index_hash,
-            "clip_model": settings.CLIP_RETRIEVAL_MODEL,
-            "device": device,
-            "torch": torch.__version__,
-            "python": platform.python_version(),
-            "encode_seconds": round(encode_s, 1),
-            "query_seconds": round(elapsed, 1),
-            "stage1_mean": stage1,
-            "stage2_mean": stage2,
-            "stage2_reordered_top10": reordered,
-            "per_query": per_query,
-        }
-        os.makedirs(os.path.dirname(os.path.abspath(args.save_scores)), exist_ok=True)
-        with open(args.save_scores, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=1)
-            f.write("\n")
-        print(f"\nper-query scores written to {args.save_scores}")
+        save_scores(args.save_scores, args, queries, indexed_ids, index_hash, device, encode_s, run)
 
     if args.parity:
         return run_parity(queries, embeddings, args.pool, args.parity, args.template)

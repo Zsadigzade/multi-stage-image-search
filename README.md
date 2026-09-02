@@ -156,6 +156,13 @@ control). The rule that decided it was written down before the first DINOv2
 vector existed. DINOv2 has no text encoder, so text search and the heatmap are
 untouched by it. `/api/stats` names both models.
 
+**There is no CLIP fallback on this path.** If the DINOv2 collection is missing,
+or holds a different number of vectors than there are images, the image endpoints
+answer **503** and say which of the two it was; text search and heatmaps go on
+working. Falling back to CLIP would serve a ranking measured at 72.2% while
+`/api/stats` still named DINOv2, so the refusal is the honest option. The reason
+is reported as `image_query_reason`, and `image_query_space` is `null`.
+
 The score on an image result is therefore not the same quantity as the score on
 a text result, and the results page says which space it came from. Two unrelated
 COCO photos score 0.467 against each other in CLIP's image space and 0.013 in
@@ -180,12 +187,13 @@ Suggested reading order, shortest path to understanding the system:
 
 | # | File | Lines | What to look for |
 |---|---|---|---|
-| 1 | `backend/search_engine.py` | 599 | The three stages end to end. Start at `search_text()` — retrieve 50, re-score, return. This is the spine of the project. |
-| 2 | `backend/models/clip_encoder.py` | 384 | The ML. `get_query_conditional_attention()` is the Grad-CAM that makes heatmaps query-dependent; `get_image_attention()` is Attention Rollout (Abnar & Zuidema, 2020) used when there is no query. |
-| 3 | `backend/models/cross_encoder.py` | 127 | Stage 2, and the honest account of what it is. |
-| 4 | `backend/app.py` | 464 | The HTTP surface: routes, upload limits, and the SSRF guard on the fetch-by-URL endpoint. |
-| 5 | `backend/models/attention_viz.py` | 114 | How patch scores become the coloured overlay. |
-| 6 | `frontend/src/App.jsx` + `lib/search.js` | 433 | The UI, and the search-mode logic deliberately kept out of the component so it can be tested. |
+| 1 | `backend/search_engine.py` | 316 | The three stages end to end. Start at `search_text()` — retrieve 50, re-score, return. This is the spine of the project. |
+| 2 | `backend/models/clip_encoder.py` | 248 | The ML. `get_query_conditional_attention()` is the Grad-CAM that makes heatmaps query-dependent; `get_image_attention()` is Attention Rollout (Abnar & Zuidema, 2020) used when there is no query. |
+| 3 | `backend/models/cross_encoder.py` | 88 | Stage 2, and the honest account of what it is. |
+| 4 | `backend/routes/` + `backend/app.py` | 273 | The HTTP surface: three routers, upload limits, and the SSRF guard on the fetch-by-URL endpoint. `app.py` itself only wires them together. |
+| 5 | `backend/image_index.py` | 114 | Every ChromaDB call in one place, including the guard that refuses a half-built DINOv2 collection. |
+| 6 | `backend/models/attention_viz.py` | 158 | How patch scores become the coloured overlay. |
+| 7 | `frontend/src/hooks/useImageSearch.js` + `lib/search.js` | 289 | The UI's search-mode state machine and query helpers, deliberately kept out of the components so they can be tested. |
 
 `scripts/` holds the evaluation and verification tooling; there is a table of every
 script under [Scripts](#scripts). `reports/SUPERVISOR_REPORT_STAGE2.md` is the
@@ -561,14 +569,17 @@ images are already indexed, so no GPU and no Colab session is needed.
 | `GET /api/stats` | index size, device, and which models are actually loaded |
 | `GET /api/metrics` | recent search and heatmap latencies |
 | `POST /api/search/text` | `{"query": "a dog", "top_k": 24}` |
-| `POST /api/search/image` | multipart upload, `?top_k=` goes in the URL |
+| `POST /api/search/image` | multipart upload, `?top_k=` and `?pool=` go in the URL |
 | `POST /api/search/image_url` | `{"url": "https://...", "top_k": 24}` |
 | `GET /api/similar/{id}` | images like one already indexed |
 | `GET /api/images/{id}/heatmap?query=...` | the overlay, as a base64 JPEG |
 
 `/api/stats` reports the model that is loaded, not the one in the config, so
 `rerank_model` is `null` and `rerank_mode` is `"exact-cosine"` unless a ViT-L/14
-collection exists.
+collection exists. The same rule covers the image space: `image_query_space` is
+`"dinov2"` only when that collection was opened and matched the corpus, and
+otherwise `null` with `image_query_reason` saying which check failed. The three
+image endpoints answer 503 in that state; text search and heatmaps do not.
 
 Uploaded and fetched images are **only used as queries** and never written into
 the index. An older version added every upload to ChromaDB, which meant searching
@@ -721,22 +732,36 @@ which would otherwise give a green build serving an empty index.
 
 ```
 backend/
-  app.py                  FastAPI routes, upload checks, SSRF guard, frontend mount
-  search_engine.py        the three stages, heatmap cache, latency metrics
+  app.py                  app wiring: middleware, media mounts, routers, frontend mount
+  routes/
+    search.py             text, upload, image-URL and find-similar endpoints
+    images.py             the heatmap endpoint
+    system.py             health, stats, metrics
+  api_schemas.py          request and response models, top_k/pool bounds
+  engine_state.py         the one engine instance the routes read
+  search_engine.py        the three stages
+  search_types.py         result dataclasses and the two failure types
+  image_index.py          every ChromaDB call: collections, queries, path resolution
+  heatmap_service.py      heatmap cache, eviction, render
+  metrics.py              rolling latency buckets
+  image_intake.py         upload decoding, size limits, SSRF guard
   config.py               settings, reads backend/.env
   ratelimit.py            per-IP token buckets
   pipeline.py             the indexing code itself
   models/
     clip_encoder.py       CLIP wrapper, attention rollout, Grad-CAM
+    dino_encoder.py       DINOv2 wrapper, the image-query space
     cross_encoder.py      stage 2, and the optional ViT-L/14 mode
     attention_viz.py      draws the heatmap overlay
 frontend/src/
-  App.jsx                 the main app and the search flows
+  App.jsx                 layout only; composes the pieces below
+  hooks/useImageSearch.js the search-mode state machine and the query it runs
+  constants.js            result counts, pool sizes, example queries, mode labels
   components/             search bar, results grid, image card, heatmap popup
   lib/search.js           search mode logic, kept out of the component to be testable
   services/api.js         axios client
 data/
-  chroma_db/              ChromaDB, one collection called images, 5000 embeddings
+  chroma_db/              ChromaDB: images (CLIP, 5000) and images_dinov2_b14 (5000)
   thumbnails/             5000 JPEGs at 256 px, the only image files that exist
   images/                 empty on purpose, see "Get an index first"
   annotations_raw/        COCO annotations, only the evaluation scripts need these

@@ -718,20 +718,34 @@ seed, the index id-hash and the wall-clock time.
 
 ```
 backend/
-  app.py                     FastAPI app, all endpoints, rate limiting, SPA mount
-  search_engine.py           the three stages; latency metrics; heatmap cache
+  app.py                     app wiring: middleware, media mounts, routers, SPA mount
+  routes/search.py           text, upload, image-URL, find-similar
+  routes/images.py           heatmap
+  routes/system.py           health, stats, metrics
+  api_schemas.py             request/response models; top_k and pool bounds
+  engine_state.py            the single engine instance the routes read
+  search_engine.py           the three stages
+  search_types.py            result dataclasses; UnknownImage, ImageSpaceUnavailable
+  image_index.py             every ChromaDB call; the DINOv2 completeness guard
+  heatmap_service.py         heatmap cache key, eviction, render
+  metrics.py                 rolling latency buckets
+  image_intake.py            upload decode, size limits, SSRF guard
   config.py                  pydantic-settings, reads .env
   ratelimit.py               per-IP token bucket
   pipeline.py                local indexer
   models/
     clip_encoder.py          CLIP wrapper; attention capture; saliency
+    dino_encoder.py          DINOv2 wrapper; the image-query space
     cross_encoder.py         stage 2; picks exact-cosine or vit-l14 at startup
     attention_viz.py         patch scores → coloured overlay
 
 frontend/src/
-  App.jsx                    main app
-  components/                SearchBar, ResultsGrid, ImageCard,
-                             HeatmapModal, PipelineStats, SkeletonGrid
+  App.jsx                    layout; composes the pieces below
+  hooks/useImageSearch.js    search-mode state machine
+  constants.js               result counts, pool sizes, examples, mode labels
+  components/                SearchBar, ResultsGrid, ImageCard, ImagePreviewModal,
+                             PipelineStats, QueryBreakdown, ModeChip, ErrorCard,
+                             EmptyState, ScoreNote, SkeletonGrid
   services/api.js            Axios client
   lib/search.js              query helpers (unit-tested)
 

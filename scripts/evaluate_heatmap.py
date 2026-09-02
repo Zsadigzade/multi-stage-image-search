@@ -236,33 +236,40 @@ ARMS = {
 }
 
 
+def _top3_mass(cam: np.ndarray) -> float:
+    positive = cam[cam > 0]
+    total = float(positive.sum())
+    if total <= 0:
+        return 0.0
+    return round(float(np.sort(positive)[-3:].sum()) / total, 4)
+
+
+def _score_item(item: dict, cam: np.ndarray, mapping: str) -> dict:
+    x, y = _argmax_point(cam, item, mapping)
+    return {
+        "image_id": item["image_id"],
+        "category": item["category"],
+        "stratum": item["stratum"],
+        "split": item["split"],
+        "hit": bool(_in_any_box(x, y, item["boxes"])),
+        "x": round(x, 1),
+        "y": round(y, 1),
+        "reachable": _object_reachable(item),
+        "all_negative": bool(cam.max() <= 0),
+        "top3_mass": _top3_mass(cam),
+    }
+
+
 def run_arm(arm: int) -> None:
     variant, mapping, description = ARMS[arm]
     compute_saliency(variant)
 
     sample = load_sample()
     cache = dict(np.load(CACHE_PATH))
-    results = []
-    for item in sample["items"]:
-        cam = cache[f"{variant}|{item['image_id']}|{item['category']}"]
-        x, y = _argmax_point(cam, item, mapping)
-        positive = cam[cam > 0]
-        total = float(positive.sum())
-        top3 = float(np.sort(positive)[-3:].sum()) if positive.size else 0.0
-        results.append(
-            {
-                "image_id": item["image_id"],
-                "category": item["category"],
-                "stratum": item["stratum"],
-                "split": item["split"],
-                "hit": bool(_in_any_box(x, y, item["boxes"])),
-                "x": round(x, 1),
-                "y": round(y, 1),
-                "reachable": _object_reachable(item),
-                "all_negative": bool(cam.max() <= 0),
-                "top3_mass": round(top3 / total, 4) if total > 0 else 0.0,
-            }
-        )
+    results = [
+        _score_item(item, cache[f"{variant}|{item['image_id']}|{item['category']}"], mapping)
+        for item in sample["items"]
+    ]
 
     out = os.path.join(RUNS, f"heatmap-arm{arm}.json")
     with open(out, "w", encoding="utf-8") as f:

@@ -114,28 +114,6 @@ class CLIPEncoder:
 
         return np.concatenate(all_features, axis=0)
 
-    def encode_image_path(self, path: str | Path) -> np.ndarray:
-        img = Image.open(path).convert("RGB")
-        return self.encode_image(img)
-
-    def compute_similarity(self, text_embedding: np.ndarray, image_embedding: np.ndarray) -> float:
-        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)
-        i = torch.from_numpy(image_embedding).unsqueeze(0).to(self.device)
-        logit_scale = self.model.logit_scale.exp()
-        with torch.no_grad():
-            score = (logit_scale * (t @ i.T)).item()
-        return float(score)
-
-    def compute_similarities_batch(
-        self, text_embedding: np.ndarray, image_embeddings: np.ndarray
-    ) -> np.ndarray:
-        t = torch.from_numpy(text_embedding).unsqueeze(0).to(self.device)
-        imgs = torch.from_numpy(image_embeddings).to(self.device)
-        logit_scale = self.model.logit_scale.exp()
-        with torch.no_grad():
-            scores = (logit_scale * (t @ imgs.T)).squeeze(0)
-        return scores.cpu().float().numpy()
-
     def _collect_attention_weights(self, image: Image.Image) -> list[torch.Tensor]:
         tensor = self.preprocess(image).unsqueeze(0).to(self.device)
         blocks = list(self.model.visual.transformer.resblocks)

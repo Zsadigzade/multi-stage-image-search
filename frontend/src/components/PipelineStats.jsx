@@ -21,8 +21,19 @@ export function reorderedCount(results) {
   return rows.reduce((n, row, i) => (byStage1[i].image_id === row.image_id ? n : n + 1), 0)
 }
 
+const MODEL_LABELS = {
+  'ViT-B/32': 'CLIP ViT-B/32',
+  'ViT-L/14': 'CLIP ViT-L/14',
+  'facebook/dinov2-base': 'DINOv2 ViT-B/14',
+}
+
+function modelLabel(name) {
+  return MODEL_LABELS[name] ?? name ?? 'stage 1'
+}
+
 export default function PipelineStats({
   results,
+  retrievalModel = 'ViT-B/32',
   topK,
   counts,
   onTopKChange,
@@ -41,7 +52,7 @@ export default function PipelineStats({
           <Stage
             Icon={Layers}
             name="Stage 1: retrieval"
-            detail={`CLIP ViT-B/32 → ${candidates} candidates`}
+            detail={`${modelLabel(retrievalModel)} → ${candidates} candidates`}
             ms={results.retrieval_ms}
           />
         </div>

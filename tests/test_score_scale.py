@@ -66,9 +66,9 @@ def test_the_two_modes_do_not_share_a_scale():
 
 
 def test_stats_reports_the_anchors_it_loaded(client):
-    import app as appmod
+    import routes.system
 
     body = client.get("/api/stats").json()
 
     assert "score_anchors" in body
-    assert body["score_anchors"] == appmod.SCORE_ANCHORS
+    assert body["score_anchors"] == routes.system.SCORE_ANCHORS

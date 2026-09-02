@@ -1,8 +1,9 @@
 import io
 
-import app as appmod
+import image_intake
 import pytest
-from app import MAX_TOP_K, settings
+from api_schemas import MAX_TOP_K
+from config import settings
 
 
 def test_the_schema_ceiling_equals_the_behavioural_ceiling():
@@ -39,9 +40,10 @@ def test_a_top_k_above_the_pool_is_refused_not_truncated(
 
 @pytest.fixture
 def counting_engine(engine):
-    from search_engine import SearchResponse, SearchResult
+    from search_types import SearchResponse, SearchResult
 
     calls = []
+    pools = []
 
     def _response(n):
         results = [
@@ -65,15 +67,18 @@ def counting_engine(engine):
 
     async def search_text(query, top_k=None, pool=None):
         calls.append(("text", top_k))
+        pools.append(("text", pool))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
     async def search_image(image, top_k=None, pool=None):
         calls.append(("image", top_k))
+        pools.append(("image", pool))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
     engine.search_text = search_text
     engine.search_image = search_image
     engine.calls = calls
+    engine.pools = pools
     return engine
 
 
@@ -108,7 +113,7 @@ def test_image_upload_search_honours_top_k(client, counting_engine, jpeg_upload)
 
 
 def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jpeg_bytes):
-    monkeypatch.setattr(appmod, "_assert_fetchable_url", lambda url: None)
+    monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
 
     class FakeResponse:
         headers = {"Content-Length": str(len(jpeg_bytes))}
@@ -122,7 +127,7 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
         def __exit__(self, *a):
             return False
 
-    monkeypatch.setattr(appmod.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+    monkeypatch.setattr(image_intake.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
 
     resp = client.post(
         "/api/search/image_url",
@@ -188,11 +193,11 @@ def test_retrieval_order_cannot_exceed_the_candidates_it_was_given():
     assert len(results) == 12
 
 
-def test_retrieval_order_defaults_to_the_configured_top_k():
+def test_retrieval_order_takes_the_top_k_its_caller_resolved():
     from search_engine import SearchEngine
 
     engine = SearchEngine.__new__(SearchEngine)
-    results = engine._retrieval_order(_fake_raw(50))
+    results = engine._retrieval_order(_fake_raw(50), SearchEngine._effective_top_k(None))
 
     assert len(results) == settings.RERANK_TOP_K
 
@@ -241,8 +246,8 @@ def test_the_pool_has_its_own_upper_bound_in_the_schema(client, counting_engine)
 def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_engine):
     from search_engine import SearchEngine
 
-    assert SearchEngine._default_top_k(80) == 80, "the inner helpers must not re-clamp"
-    assert SearchEngine._default_top_k(None) == settings.RERANK_TOP_K
+    assert SearchEngine._effective_top_k(80, pool=200) == 80, "the entry point must not clamp"
+    assert SearchEngine._effective_top_k(None) == settings.RERANK_TOP_K
 
     resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
 
@@ -256,3 +261,37 @@ def test_the_inner_helpers_never_return_more_than_the_candidates_they_hold():
     engine = SearchEngine.__new__(SearchEngine)
 
     assert len(engine._retrieval_order(_fake_raw(12), top_k=80)) == 12
+
+
+def test_every_image_entry_point_forwards_the_pool_it_was_given(
+    client, counting_engine, jpeg_upload, monkeypatch, jpeg_bytes
+):
+    """
+    The upload endpoint accepted `pool`, documented it, and dropped it on the
+    floor: it called the engine with top_k only. Three earlier bugs in this
+    project had exactly that shape, so every image entry point is checked here
+    rather than only the one that was broken.
+    """
+
+    class FakeResponse:
+        headers = {"Content-Length": str(len(jpeg_bytes))}
+
+        def read(self, n):
+            return jpeg_bytes
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
+    monkeypatch.setattr(image_intake.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+
+    client.post("/api/search/image", files=jpeg_upload, params={"top_k": 80, "pool": 200})
+    client.post(
+        "/api/search/image_url",
+        json={"url": "https://example.com/x.jpg", "top_k": 80, "pool": 200},
+    )
+
+    assert counting_engine.pools == [("image", 200), ("image", 200)]

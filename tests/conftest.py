@@ -43,6 +43,12 @@ class DummyEngine:
     def image_space(self):
         return "dinov2" if self.active_image_model else None
 
+    def assert_image_space(self):
+        if self.image_space() is None:
+            from search_types import ImageSpaceUnavailable
+
+            raise ImageSpaceUnavailable(self.image_space_reason or "no image space")
+
     def add_image(self, path):
         self.added_images.append(path)
         return "added"

@@ -23,6 +23,13 @@ def _image_space_error(exc: ImageSpaceUnavailable) -> HTTPException:
     return HTTPException(503, f"Image queries are unavailable. {exc.reason}")
 
 
+def _require_image_space(engine) -> None:
+    try:
+        engine.assert_image_space()
+    except ImageSpaceUnavailable as exc:
+        raise _image_space_error(exc) from exc
+
+
 @router.post("/search/text", response_model=SearchResponseOut)
 async def search_text(body: TextQuery):
     check_top_k(body.top_k, body.pool)
@@ -39,12 +46,10 @@ async def search_image(
 ):
     check_top_k(top_k, pool)
     engine = engine_state.require_engine()
+    _require_image_space(engine)
 
     image = image_intake.load_image_from_bytes(await file.read())
-    try:
-        response = await engine.search_image(image, top_k=top_k, pool=pool)
-    except ImageSpaceUnavailable as exc:
-        raise _image_space_error(exc) from exc
+    response = await engine.search_image(image, top_k=top_k, pool=pool)
 
     return response_to_out(response, "image-query")
 
@@ -53,12 +58,10 @@ async def search_image(
 async def search_image_url(body: ImageURLQuery):
     check_top_k(body.top_k, body.pool)
     engine = engine_state.require_engine()
+    _require_image_space(engine)
 
     image = image_intake.load_image_from_bytes(image_intake.fetch_image_bytes(body.url))
-    try:
-        response = await engine.search_image(image, top_k=body.top_k, pool=body.pool)
-    except ImageSpaceUnavailable as exc:
-        raise _image_space_error(exc) from exc
+    response = await engine.search_image(image, top_k=body.top_k, pool=body.pool)
 
     return response_to_out(response, body.url)
 

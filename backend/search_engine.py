@@ -234,6 +234,9 @@ class SearchEngine:
             raise FileNotFoundError(f"Image not found locally: {image_id}")
         return self.heatmaps.render(image_id, filepath, query)
 
+    def assert_image_space(self) -> None:
+        self._image_collection()
+
     def _image_collection(self):
         if self.dino_encoder is None or self.dino_collection is None:
             raise ImageSpaceUnavailable(self.image_space_reason or image_index.NO_DINO_COLLECTION)

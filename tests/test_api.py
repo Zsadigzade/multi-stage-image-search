@@ -213,6 +213,8 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
     from search_types import ImageSpaceUnavailable
 
     reason = "'images_dinov2_b14' is not in the index"
+    engine.active_image_model = None
+    engine.image_space_reason = reason
 
     async def refuse(*args, **kwargs):
         raise ImageSpaceUnavailable(reason)
@@ -224,6 +226,7 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
         "/api/search/image",
         files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")},
     )
+
     similar = client.get("/api/similar/img0")
 
     assert upload.status_code == 503
@@ -233,11 +236,34 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
 
 
 def test_text_search_still_works_when_the_image_space_is_gone(client, engine):
-    async def refuse(*args, **kwargs):
-        from search_types import ImageSpaceUnavailable
-
-        raise ImageSpaceUnavailable("no image space")
-
-    engine.search_image = refuse
+    engine.active_image_model = None
+    engine.image_space_reason = "no image space"
 
     assert client.post("/api/search/text", json={"query": "a dog"}).status_code == 200
+
+
+def test_no_image_is_decoded_and_no_url_is_fetched_once_the_space_is_gone(
+    client, engine, monkeypatch, jpeg_bytes
+):
+    """
+    The 503 has to come before intake. Decoding a 10 MB upload, or worse making
+    an outbound request for an image URL, to answer a question that cannot
+    succeed is work an unauthenticated caller can ask for for free.
+    """
+    import image_intake
+
+    engine.active_image_model = None
+    engine.image_space_reason = "no DINOv2 collection"
+
+    touched = []
+    monkeypatch.setattr(
+        image_intake, "load_image_from_bytes", lambda data: touched.append("decode")
+    )
+    monkeypatch.setattr(image_intake, "fetch_image_bytes", lambda url: touched.append("fetch"))
+
+    upload = client.post("/api/search/image", files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")})
+    by_url = client.post("/api/search/image_url", json={"url": "https://example.com/x.jpg"})
+
+    assert upload.status_code == 503
+    assert by_url.status_code == 503
+    assert touched == [], "intake ran for a request that could never be answered"

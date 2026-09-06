@@ -351,3 +351,56 @@ def test_a_map_only_slightly_above_flat_is_not_localised():
     weights[:3] = 0.13
 
     assert is_informative(weights) is False, "a nearly flat map drew a confident overlay"
+
+
+def test_a_cold_region_shows_the_photograph_not_a_blue_wash():
+    """
+    JET maps zero to solid blue, so a fixed alpha tinted every pixel of the crop
+    regardless of salience -- the background of a diffuse map came out as a blue
+    wash with mid-value blobs. Opacity has to follow the value.
+    """
+    from models.attention_viz import generate_heatmap
+
+    weights = np.zeros(49)
+    weights[24] = 1.0
+    photo = Image.new("RGB", (224, 224), (200, 120, 60))
+
+    out = np.array(Image.open(io.BytesIO(generate_heatmap(photo, weights))).convert("RGB"))
+    corner = out[:20, :20].astype(int)
+
+    assert abs(corner[..., 0].mean() - 200) < 12, "a cold corner was repainted"
+    assert abs(corner[..., 2].mean() - 60) < 12, "a cold corner picked up blue"
+
+
+def test_the_hot_region_is_still_painted():
+    from models.attention_viz import generate_heatmap
+
+    weights = np.zeros(49)
+    weights[24] = 1.0
+    photo = Image.new("RGB", (224, 224), (200, 120, 60))
+
+    out = np.array(Image.open(io.BytesIO(generate_heatmap(photo, weights))).convert("RGB"))
+    centre = out[100:124, 100:124].astype(int)
+
+    assert centre[..., 0].mean() > corner_free_threshold(out), "the peak was not painted"
+
+
+def corner_free_threshold(out):
+    return out[:20, :20, 0].astype(float).mean() + 10
+
+
+def test_opacity_rises_with_the_value():
+    from models.attention_viz import generate_heatmap
+
+    photo = Image.new("RGB", (224, 224), (200, 120, 60))
+    faint = np.full(49, 0.02)
+    faint[24] = 1.0
+    strong = np.zeros(49)
+    strong[24] = 1.0
+
+    a = np.array(Image.open(io.BytesIO(generate_heatmap(photo, faint))).convert("RGB"))
+    b = np.array(Image.open(io.BytesIO(generate_heatmap(photo, strong))).convert("RGB"))
+
+    assert np.abs(a.astype(int) - b.astype(int)).mean() < 6, (
+        "a near-flat floor changed the picture as much as a real signal would"
+    )

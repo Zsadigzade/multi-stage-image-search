@@ -31,8 +31,9 @@ CLIP = GEOMETRIES["ViT-B/32"]
 DINO = GEOMETRIES["dinov2"]
 
 ARMS = {
-    "a": ("clip-unconditional", CLIP, "ships today: CLIP attention, no query, 7x7"),
-    "b": ("dinov2-patch-similarity", DINO, "candidate: DINOv2 against the query image, 16x16"),
+    "a": ("clip-unconditional", CLIP, "CLIP attention, no query, 7x7"),
+    "b": ("dinov2-patch-similarity", DINO, "DINOv2 patches against the query's CLS summary"),
+    "c": ("dinov2-patch-correspondence", DINO, "DINOv2 patches against the query's patches"),
 }
 
 
@@ -147,18 +148,17 @@ def compute_arm(arm: str) -> None:
             if chosen is None:
                 continue
             exemplar_id, box = chosen
-            cache_key = f"{item['category']}|{exemplar_id}"
+            cache_key = f"{arm}|{item['category']}|{exemplar_id}"
             if cache_key not in exemplar_cache:
                 crop = _scaled_crop(exemplar_id, box, sizes[exemplar_id])
-                exemplar_cache[cache_key] = encoder.encode_image(crop)
+                exemplar_cache[cache_key] = (
+                    encoder.patch_tokens(crop) if arm == "c" else encoder.encode_image(crop)
+                )
 
             image = Image.open(thumb_path(item["image_id"])).convert("RGB")
             key = f"{variant}|{item['image_id']}|{item['category']}"
             cache[key] = np.asarray(
                 encoder.patch_similarity(image, exemplar_cache[cache_key]), dtype=np.float32
-            )
-            cache[f"exemplar|{item['image_id']}|{item['category']}"] = np.array(
-                [int(exemplar_id)], dtype=np.int64
             )
             _tick(n, len(todo), started, variant)
 
@@ -213,6 +213,15 @@ def _top3_mass(cam: np.ndarray) -> float:
     return round(float(np.sort(positive)[-3:].sum()) / total, 4)
 
 
+def _concentration(cam: np.ndarray) -> float:
+    positive = cam[cam > 0]
+    if positive.size == 0 or positive.sum() <= 0:
+        return 0.0
+    top = min(3, positive.size)
+    share = float(np.sort(positive)[-top:].sum() / positive.sum())
+    return round(share / (top / positive.size), 4)
+
+
 def score_arm(arm: str) -> dict:
     variant, geometry, description = ARMS[arm]
     compute_arm(arm)
@@ -240,6 +249,7 @@ def score_arm(arm: str) -> dict:
                 "reachable_b": _reachable(item, DINO),
                 "all_negative": bool(cam.max() <= 0),
                 "top3_mass": _top3_mass(cam),
+                "concentration": _concentration(cam),
             }
         )
 
@@ -373,18 +383,77 @@ def compare() -> None:
     print(f"wrote {out}")
 
 
+def compare_bc() -> None:
+    """The addendum rule: arm C must not lose the pointing game, and must be markedly
+    more concentrated. The second condition exists because the first is blind to it."""
+    with open(os.path.join(RUNS, "dino-saliency-armb.json"), encoding="utf-8") as f:
+        arm_b = json.load(f)
+    with open(os.path.join(RUNS, "dino-saliency-armc.json"), encoding="utf-8") as f:
+        arm_c = json.load(f)
+
+    hits_b, hits_c, rows = _paired(arm_b, arm_c)
+    n = len(hits_b)
+    b, c = np.array(hits_b, dtype=float), np.array(hits_c, dtype=float)
+    diff = c - b
+
+    rng = np.random.default_rng(SEED)
+    means = diff[rng.integers(0, n, size=(RESAMPLES, n))].mean(axis=1)
+    low, high = np.percentile(means, [2.5, 97.5])
+
+    conc_b = np.median([r["concentration"] for r in arm_b["items"]])
+    conc_c = np.median([r["concentration"] for r in arm_c["items"]])
+
+    print(f"\nreporting half, paired on {n} objects")
+    print(f"  arm B  hit {100 * b.mean():5.1f}%   concentration median {conc_b:5.2f}x")
+    print(f"  arm C  hit {100 * c.mean():5.1f}%   concentration median {conc_c:5.2f}x")
+    print(
+        f"  paired hit difference {100 * diff.mean():+5.1f} pp, "
+        f"95% CI [{100 * low:+.1f}, {100 * high:+.1f}]"
+    )
+    print(f"  concentration ratio   {conc_c / max(conc_b, 1e-9):.2f}x")
+
+    not_worse = (100 * diff.mean() >= -2.0) and (low > -2.0)
+    sharper = conc_c >= 2.0 * conc_b
+
+    print("\nthe rule registered in the DINO_SALIENCY_PROTOCOL addendum:")
+    print(f"  1. does not lose the pointing game by more than 2 pp : {not_worse}")
+    print(f"  2. at least 2x the concentration of arm B            : {sharper}")
+    print(f"  => arm C {'SHIPS' if (not_worse and sharper) else 'DOES NOT SHIP'}")
+
+    verdict = {
+        "n": n,
+        "arm_b_pct": round(100 * float(b.mean()), 1),
+        "arm_c_pct": round(100 * float(c.mean()), 1),
+        "difference_pp": round(100 * float(diff.mean()), 1),
+        "ci_pp": [round(100 * float(low), 1), round(100 * float(high), 1)],
+        "concentration_b": round(float(conc_b), 3),
+        "concentration_c": round(float(conc_c), 3),
+        "concentration_ratio": round(float(conc_c / max(conc_b, 1e-9)), 3),
+        "does_not_lose_localisation": bool(not_worse),
+        "at_least_twice_as_concentrated": bool(sharper),
+        "ships": bool(not_worse and sharper),
+    }
+    out = os.path.join(RUNS, "dino-saliency-verdict-bc.json")
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(verdict, f, indent=1)
+    print(f"wrote {out}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--arm", choices=sorted(ARMS))
     parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--compare-bc", action="store_true")
     args = parser.parse_args()
 
     if args.arm:
         score_arm(args.arm)
     if args.compare:
         compare()
-    if not args.arm and not args.compare:
-        parser.error("pass --arm a, --arm b, or --compare")
+    if args.compare_bc:
+        compare_bc()
+    if not (args.arm or args.compare or args.compare_bc):
+        parser.error("pass --arm a|b|c, --compare, or --compare-bc")
 
 
 if __name__ == "__main__":

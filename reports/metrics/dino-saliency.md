@@ -145,3 +145,69 @@ python scripts/evaluate_dino_saliency.py --compare
 Both arms cache their maps in `runs/dino-saliency-cache.npz` and rewrite
 `runs/dino-saliency-arm{a,b}.json` and `runs/dino-saliency-verdict.json`. A re-run
 must leave `git diff` empty.
+
+---
+
+# Addendum, 2026-09-06 — arm C lost, and the defect was in the renderer
+
+Arm B ships and its maps looked wrong: a rainbow wash across the whole photograph
+with a regular lattice of blobs. Both facts were true at once, which is the
+finding.
+
+## Arm C, registered then measured, does not ship
+
+The diagnosis was that scoring each patch of a result against the query image's
+**CLS token** — a global summary — makes a diffuse map. Arm C replaced it with a
+dense patch-to-patch correspondence, `max_j cosine(result_patch_i, query_patch_j)`.
+
+| | arm B (ships) | arm C |
+|---|---|---|
+| hit rate, reporting half | **51.8 %** | 16.8 % |
+| concentration, median | 3.03× | **6.17×** |
+
+**Paired difference −35.0 pp, 95 % CI [−39.2, −30.7].** Arm C falls *below its own
+control* on two strata: 0.5 % against 1.5 % on small objects, 2.0 % against 10.8 %
+on medium.
+
+**The diagnosis was half right, and the registered rule is what caught it.** Arm C
+is genuinely 2.04× more concentrated — condition 2 passed — and it points at the
+wrong thing. The mechanism: `max` over the query's patches includes the exemplar
+crop's own **background**, and background matches background almost perfectly, so
+the peak lands on sky. Measured: arm C's hottest patch falls in the top third of
+the image **51.0 %** of the time against arm B's 24.3 %, and in the outer border
+34.4 % against 20.6 %.
+
+Had only the pointing game been checked, arm C would have been rejected without
+anyone learning why. Had only concentration been checked, a map that is worse than
+chance on small objects would have shipped because it looked tidier. **Neither
+metric alone was sufficient, and the second one existed only because the first had
+been caught being blind.**
+
+## Where the defect actually was
+
+Not in the scores. In the renderer.
+
+`generate_heatmap` blended a fixed `alpha = 0.45` across the entire crop, and the
+JET colormap maps **zero to solid blue**. So every pixel of the crop was repainted
+whatever its salience: a diffuse map became a blue wash, and its mid-range values
+became the lattice of green and yellow blobs.
+
+**Opacity now follows the value** — `alpha × value` — so a cold region shows the
+photograph and only a genuinely high patch is painted. `RENDER_VERSION` 4 → 5.
+
+This is a monotone transform applied after scoring, so it cannot move a measured
+number, and that was checked rather than asserted: `evaluate_heatmap.py --arm 2`,
+`evaluate_dino_saliency.py --arm b --compare` and `evaluate_image_search.py
+--space dinov2` all rewrite their artifacts byte-for-byte afterwards. The
+pointing game reads the argmax of the scores and never sees a rendered pixel.
+
+`media/dino-saliency-before-after.png` is the same map under both renderers.
+
+## A caveat on the byte-for-byte claim
+
+During this work one run of `evaluate_image_search.py --space dinov2` produced a
+different result for **1 of 500 queries** (P@10 0.0 → 0.1, mean 0.8088 → 0.8090).
+Three subsequent runs reproduced the committed artifact exactly, and the evaluator
+imports nothing that changed. Cause not established. The reproducibility property
+holds in every other observation, and is now recorded as *observed to fail once*
+rather than absolute.

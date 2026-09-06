@@ -1,0 +1,16 @@
+{
+ "n": 600,
+ "arm_b_pct": 51.8,
+ "arm_c_pct": 16.8,
+ "difference_pp": -35.0,
+ "ci_pp": [
+  -39.2,
+  -30.7
+ ],
+ "concentration_b": 3.027,
+ "concentration_c": 6.166,
+ "concentration_ratio": 2.037,
+ "does_not_lose_localisation": false,
+ "at_least_twice_as_concentrated": true,
+ "ships": false
+}

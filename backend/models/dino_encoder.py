@@ -48,12 +48,18 @@ class DinoEncoder:
             np.dot(_l2(np.asarray(a, dtype=np.float32)), _l2(np.asarray(b, dtype=np.float32)))
         )
 
+    def patch_tokens(self, image: Image.Image) -> np.ndarray:
+        return _l2(self._forward([image])[0][1:].cpu().numpy().astype(np.float32))
+
     def patch_similarity(self, image: Image.Image, reference: np.ndarray) -> np.ndarray:
-        tokens = self._forward([image])[0]
-        patches = _l2(tokens[1:].cpu().numpy().astype(np.float32))
-        reference = _l2(np.asarray(reference, dtype=np.float32).reshape(-1))
-        scores = patches @ reference
+        reference = np.asarray(reference, dtype=np.float32)
+        if reference.ndim == 1:
+            reference = reference.reshape(1, -1)
+        scores = (self.patch_tokens(image) @ _l2(reference).T).max(axis=1)
         return scores - float(scores.mean())
+
+    def patch_correspondence(self, image: Image.Image, other: Image.Image) -> np.ndarray:
+        return self.patch_similarity(image, self.patch_tokens(other))
 
     def explain_pair(self, image: Image.Image, other: Image.Image) -> np.ndarray:
         return self.patch_similarity(image, self.encode_image(other))

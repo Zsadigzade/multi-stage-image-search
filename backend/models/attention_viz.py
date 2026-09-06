@@ -26,7 +26,7 @@ GEOMETRIES = {
 
 DEFAULT_GEOMETRY = GEOMETRIES["ViT-B/32"]
 
-RENDER_VERSION = 4
+RENDER_VERSION = 5
 
 OUTSIDE_CROP_DIM = 0.45
 
@@ -142,12 +142,18 @@ def generate_heatmap(
         (right - left, bottom - top),
         interpolation=cv2.INTER_CUBIC,
     )
-    colored = cv2.applyColorMap((np.clip(heatmap_crop, 0.0, 1.0) * 255).astype(np.uint8), colormap)
+    heatmap_crop = np.clip(heatmap_crop, 0.0, 1.0)
+    colored = cv2.applyColorMap((heatmap_crop * 255).astype(np.uint8), colormap)
     colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)
+
+    # Opacity follows the value. A fixed alpha paints every pixel of the crop, and
+    # JET maps zero to solid blue, so a diffuse map came out as a blue wash with
+    # mid-value blobs over the whole photograph rather than a mark on one region.
+    opacity = (alpha * heatmap_crop)[..., None]
 
     blended = orig_np.astype(np.float32) * OUTSIDE_CROP_DIM
     window = orig_np[top:bottom, left:right].astype(np.float32)
-    blended[top:bottom, left:right] = alpha * colored_rgb + (1.0 - alpha) * window
+    blended[top:bottom, left:right] = opacity * colored_rgb + (1.0 - opacity) * window
 
     result_image = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
     if output_size is not None:

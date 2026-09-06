@@ -7,7 +7,7 @@ import time
 import numpy as np
 from config import settings
 from models.attention_viz import (
-    RENDER_VERSION,
+    RENDER_FINGERPRINT,
     generate_heatmap_base64,
     geometry_for,
     image_to_base64,
@@ -32,7 +32,7 @@ NOT_LOCALISED = (
 
 
 def cache_key(image_id: str, query: str, mtime: float, source: str = "clip") -> str:
-    key = f"{image_id}|{query or ''}|{source}|{int(mtime)}|v{RENDER_VERSION}"
+    key = f"{image_id}|{query or ''}|{source}|{int(mtime)}|r{RENDER_FINGERPRINT}"
     return hashlib.sha256(key.encode()).hexdigest()
 
 

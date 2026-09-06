@@ -1,0 +1,39 @@
+{
+  "chance_family": "clip unconditional attention rollout",
+  "families": [
+    {
+      "family": "clip unconditional (chance)",
+      "n": 400,
+      "quantiles": {
+        "p05": 1.141,
+        "p50": 1.256,
+        "p95": 1.451
+      },
+      "refused_at_threshold": 0.9725
+    },
+    {
+      "family": "clip query-conditional (accept)",
+      "n": 400,
+      "quantiles": {
+        "p05": 4.648,
+        "p50": 9.162,
+        "p95": 15.663
+      },
+      "refused_at_threshold": 0.0025
+    },
+    {
+      "family": "dinov2 against an unrelated query image (context)",
+      "n": 400,
+      "quantiles": {
+        "p05": 4.716,
+        "p50": 6.078,
+        "p95": 8.447
+      },
+      "refused_at_threshold": 0.0
+    }
+  ],
+  "rule": "the smallest 0.5 step refusing at least 95% of the family independently measured at chance",
+  "seed": 42,
+  "statistic": "top-3 share of the map's positive mass, over the share a flat map of the same grid would give them",
+  "threshold": 1.5
+}

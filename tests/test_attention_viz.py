@@ -442,17 +442,169 @@ def test_a_peak_on_a_noisy_floor_paints_only_the_peak():
 
 
 def test_the_display_floor_is_relative_to_the_map_not_to_zero():
-    from models.attention_viz import MIN_DISPLAY_SIGMA, display_scale
+    from models.attention_viz import DISPLAY_SHARE, display_scale
 
     weights = np.concatenate([np.full(48, 0.10), [0.40]])
     scaled = display_scale(weights)
 
     assert scaled.max() == pytest.approx(1.0)
     assert scaled[:48].max() == 0.0, "a flat floor above zero still got colour"
-    assert MIN_DISPLAY_SIGMA > 0
+    assert 0.0 < DISPLAY_SHARE < 1.0
 
 
 def test_a_map_with_no_outlier_paints_nothing():
     from models.attention_viz import display_scale
 
     assert display_scale(np.full(49, 0.3)).max() == 0.0
+
+
+def test_the_painted_share_does_not_depend_on_the_map_s_shape():
+    """
+    The floor used to be 1.5 sigma, which is a statement about a map's shape rather
+    than about how much of it gets drawn. CLIP's maps reach about 5 sigma and
+    DINOv2's often only 1.5, so the same rule left DINOv2 almost no dynamic range
+    above the floor and 1.7% of its maps painted under 2% of the crop while the gate
+    had already called them informative.
+    """
+    from models.attention_viz import DISPLAY_SHARE, display_scale
+
+    rng = np.random.default_rng(3)
+    spiky = np.concatenate([rng.normal(0, 0.01, 240), rng.normal(0, 0.01, 16) + 0.5])
+    shallow = rng.normal(0, 0.1, 256)
+    shallow[np.argsort(shallow)[-16:]] += 0.02
+
+    for name, weights in (("spiky", spiky), ("shallow", shallow)):
+        painted = float((display_scale(weights) > 0).mean())
+        assert abs(painted - DISPLAY_SHARE) < 0.02, (
+            f"the {name} map painted {100 * painted:.1f}% of the grid, "
+            f"not the {100 * DISPLAY_SHARE:.1f}% the floor is set to"
+        )
+
+
+def test_the_display_scale_stays_monotone():
+    """No transform here may reorder patches: the localisation figures score the
+    argmax of the map, so a reordering renderer would silently move a published
+    number."""
+    from models.attention_viz import display_scale
+
+    rng = np.random.default_rng(5)
+    weights = rng.normal(0, 1, 256)
+    order = np.argsort(weights)
+    scaled = display_scale(weights)[order]
+
+    assert np.all(np.diff(scaled) >= 0)
+    assert int(np.argmax(display_scale(weights))) == int(np.argmax(weights))
+
+
+def test_the_sharpest_map_there_is_is_not_refused():
+    """
+    A map with one positive patch is the most concentrated map a grid can hold, and
+    the gate scored it 1.00 -- the same number a completely flat map gets -- because
+    it measured the top-3 share against the count of *positive* patches rather than
+    the size of the grid. With three or fewer positives that ratio is 1.00 by
+    construction, so a peak could never clear a threshold above 1.
+    """
+    from models.attention_viz import concentration, is_informative
+
+    for hot in (1, 2, 3, 4):
+        weights = np.zeros(49)
+        weights[:hot] = 1.0
+        assert concentration(weights) > concentration(np.full(49, 0.02)), (
+            f"{hot} hot patches scored no higher than a flat map"
+        )
+        assert is_informative(weights) is True, f"a map of {hot} hot patches was refused"
+
+
+def test_the_gate_reads_the_whole_grid_not_only_its_positive_part():
+    from models.attention_viz import concentration
+
+    peak = np.concatenate([[1.0], np.full(48, 0.01)])
+    same_peak_with_negatives = np.concatenate([[1.0], np.full(24, 0.01), np.full(24, -0.01)])
+
+    assert concentration(same_peak_with_negatives) > concentration(peak), (
+        "clipping half the grid to zero made the map look less concentrated, not more"
+    )
+
+
+def test_the_chance_family_is_still_refused_after_the_denominator_changed():
+    """
+    CLIP's unconditional attention rollout is the family measured at chance: 51.0%
+    against a 50.4% control on large objects. Its weights are all positive, so the
+    denominator change cannot move it, and it must still be refused.
+    """
+    from models.attention_viz import is_informative
+
+    rng = np.random.default_rng(11)
+    refused = sum(not is_informative(1.0 + rng.normal(0, 0.05, size=49)) for _ in range(200))
+    assert refused >= 190, f"only {refused}/200 chance-shaped maps were refused"
+
+
+def test_the_colormap_runs_in_one_direction():
+    """
+    A saliency map encodes a magnitude, so the colours have to be ordered. JET is a
+    rainbow: its luminance climbs to cyan and falls again to red, so a mid value can
+    look brighter than the peak and every blob wears a blue-green ring that is a
+    property of the palette, not of the model.
+    """
+    import cv2
+    from models.attention_viz import COLORMAP
+
+    ramp = np.arange(256, dtype=np.uint8).reshape(1, 256)
+    bgr = cv2.applyColorMap(ramp, COLORMAP)[0].astype(float)
+    luminance = 0.114 * bgr[:, 0] + 0.587 * bgr[:, 1] + 0.299 * bgr[:, 2]
+
+    assert np.min(np.diff(luminance)) > -1.0, "the colormap gets darker as the value rises"
+    assert luminance[-1] - luminance[0] > 100, "the peak is not clearly brighter than the floor"
+
+    jet = cv2.applyColorMap(ramp, cv2.COLORMAP_JET)[0].astype(float)
+    jet_luminance = 0.114 * jet[:, 0] + 0.587 * jet[:, 1] + 0.299 * jet[:, 2]
+    assert np.min(np.diff(jet_luminance)) < -1.0, (
+        "this test cannot fail unless a rainbow really does reverse"
+    )
+
+
+def test_a_map_the_gate_accepted_leaves_a_visible_mark():
+    """
+    The failure this guards: a DINOv2 map whose peak sits at 1.5 sigma passed
+    is_informative and then rendered as nothing at all, because opacity was linear in
+    a value the colormap was already darkening. Measured across 200 maps of each
+    family, the overlay marked 3.2% of the crop where the map called 7.8% salient.
+    """
+    from models.attention_viz import (
+        DISPLAY_SHARE,
+        crop_box,
+        generate_heatmap,
+        is_informative,
+    )
+
+    rng = np.random.default_rng(19)
+    weights = rng.normal(0.0, 0.12, 256)
+    weights[np.argsort(weights)[-20:]] += 0.12
+    assert is_informative(weights), "the test needs a map the gate accepts"
+
+    photo = np.full((224, 224, 3), (90, 110, 130), dtype=np.uint8)
+    out = np.array(
+        Image.open(
+            io.BytesIO(generate_heatmap(Image.fromarray(photo), weights, GEOMETRIES["dinov2"]))
+        ).convert("RGB")
+    )
+
+    left, top, right, bottom = crop_box(224, 224, 224, 256)
+    inside = out[top:bottom, left:right].astype(int)
+    marked = np.abs(inside - np.array([90, 110, 130])).max(axis=2) >= 16
+
+    assert marked.mean() > 0.5 * DISPLAY_SHARE, (
+        f"the overlay visibly marked {100 * marked.mean():.1f}% of the crop for a map "
+        f"calling {100 * DISPLAY_SHARE:.1f}% of it salient"
+    )
+    assert marked.mean() < 4 * DISPLAY_SHARE, "the overlay marked far more than the map claims"
+
+
+def test_the_fingerprint_covers_the_functions_that_decide_the_picture():
+    import inspect
+
+    from models import attention_viz
+
+    source = inspect.getsource(attention_viz._render_fingerprint)
+    for name in ("concentration", "display_scale", "generate_heatmap"):
+        assert name in source, f"{name} can change without changing the cache key"

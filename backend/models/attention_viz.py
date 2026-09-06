@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import io
 import logging
 from dataclasses import dataclass
@@ -26,7 +27,13 @@ GEOMETRIES = {
 
 DEFAULT_GEOMETRY = GEOMETRIES["ViT-B/32"]
 
-RENDER_VERSION = 6
+RENDER_VERSION = 7
+
+# Saliency is a magnitude, so its colours have to run in one direction. JET is a
+# rainbow: its lightness rises to cyan, falls to red, and it puts a blue-green ring
+# around every peak that reads as an artefact of the drawing rather than as part of
+# the map. INFERNO rises in lightness the whole way, so brighter is always more.
+COLORMAP = cv2.COLORMAP_INFERNO
 
 OUTSIDE_CROP_DIM = 0.45
 
@@ -37,10 +44,18 @@ MIN_CONCENTRATION = 1.5
 # Paint only what stands out from the map's own bulk. A saliency map's zero is not
 # a meaningful floor -- CLIP's is not centred at all and DINOv2's is centred by
 # construction -- so scaling from zero to the maximum paints every patch that is
-# merely above average. Calibrated over 400 maps of each kind: at 1.5 sigma the two
-# families paint the same share of the crop, 6.1% and 7.4%, so one rule serves both
-# without a per-method constant.
-MIN_DISPLAY_SIGMA = 1.5
+# merely above average.
+#
+# The floor is the map's own 92.5th percentile, not a multiple of its standard
+# deviation. Sigma describes a map's shape and the two families have very different
+# shapes: CLIP's gradient x activation reaches about 5 sigma, DINOv2's patch
+# similarity often only 1.5, so one sigma rule left DINOv2 a sliver of dynamic range
+# above the floor and 1.7% of its maps painted under 2% of the crop while the gate had
+# already judged them to localise. A share is the quantity that was wanted all along:
+# the sigma rule painted a mean 6.9% and 7.9% of the crop over the two 1200-map
+# benchmark populations, so 7.5% preserves the ink and removes the collapse.
+# reports/metrics/runs/display-floor.json
+DISPLAY_SHARE = 0.075
 
 
 def geometry_for(model_name: str) -> Geometry:
@@ -52,15 +67,22 @@ def geometry_for(model_name: str) -> Geometry:
 
 
 def concentration(attention_weights: np.ndarray) -> float:
-    weights = np.asarray(attention_weights, dtype=float).flatten()
-    positive = weights[weights > 0]
-    total = positive.sum()
-    if positive.size == 0 or total <= 0:
+    """How many times more of the map's mass the hottest patches hold than a flat map
+    of the same grid would give them.
+
+    The baseline is the whole grid, not the positive part of it. Measuring the share
+    against the count of positive patches makes the statistic 1.00 -- a flat map's
+    score -- whenever three or fewer patches are positive, so the sharpest map a grid
+    can hold was scored identically to one carrying no information at all, and refused.
+    """
+    weights = np.clip(np.asarray(attention_weights, dtype=float).flatten(), 0.0, None)
+    total = weights.sum()
+    if weights.size == 0 or total <= 0:
         return 0.0
 
-    top = min(TOP_PATCHES, positive.size)
-    share = float(np.sort(positive)[-top:].sum() / total)
-    return share / (top / positive.size)
+    top = min(TOP_PATCHES, weights.size)
+    share = float(np.sort(weights)[-top:].sum() / total)
+    return share / (top / weights.size)
 
 
 def is_informative(
@@ -69,14 +91,14 @@ def is_informative(
     return concentration(attention_weights) >= min_concentration
 
 
-def display_scale(weights: np.ndarray, sigma: float = MIN_DISPLAY_SIGMA) -> np.ndarray:
+def display_scale(weights: np.ndarray, share: float = DISPLAY_SHARE) -> np.ndarray:
     """Map a saliency map onto 0..1 for display, from its own bulk rather than zero.
 
     Monotone in the input, so the hottest patch stays the hottest and nothing this
     function does can move a measured localisation figure.
     """
     values = np.asarray(weights, dtype=np.float32)
-    floor = float(values.mean() + sigma * values.std())
+    floor = float(np.quantile(values, 1.0 - share))
     ceiling = float(values.max())
     if ceiling <= floor:
         return np.zeros_like(values)
@@ -145,7 +167,7 @@ def generate_heatmap(
     attention_weights: np.ndarray,
     geometry: Geometry = DEFAULT_GEOMETRY,
     alpha: float = 0.45,
-    colormap: int = cv2.COLORMAP_JET,
+    colormap: int = COLORMAP,
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
     weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
@@ -165,10 +187,18 @@ def generate_heatmap(
     colored = cv2.applyColorMap((heatmap_crop * 255).astype(np.uint8), colormap)
     colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)
 
-    # Opacity follows the value. A fixed alpha paints every pixel of the crop, and
-    # JET maps zero to solid blue, so a diffuse map came out as a blue wash with
-    # mid-value blobs over the whole photograph rather than a mark on one region.
-    opacity = (alpha * heatmap_crop)[..., None]
+    # Opacity follows the value. A fixed alpha paints every pixel of the crop
+    # whatever the map says there, so a diffuse map came out as a wash of the
+    # colormap's cold end over the whole photograph rather than a mark on one region.
+    #
+    # It follows the square root of it, because the colormap already darkens towards
+    # its floor: a linear alpha suppressed the low end twice over and the overlay
+    # visibly marked only 4.7% of the crop where the map called 8.2% salient, and
+    # 3.2% against 7.8% on DINOv2's maps -- a correct map the gate had accepted, drawn
+    # as nothing. Measured over 200 maps of each family against three alternatives;
+    # this is the simplest arm that reaches the salient share on both.
+    # reports/metrics/runs/overlay-visibility.json
+    opacity = (alpha * np.sqrt(heatmap_crop))[..., None]
 
     blended = orig_np.astype(np.float32) * OUTSIDE_CROP_DIM
     window = orig_np[top:bottom, left:right].astype(np.float32)
@@ -181,6 +211,38 @@ def generate_heatmap(
     buf = io.BytesIO()
     result_image.save(buf, format="JPEG", quality=88)
     return buf.getvalue()
+
+
+def _render_fingerprint() -> str:
+    """Identify the code and constants that decide what a cached overlay looks like.
+
+    The cache key held only inputs -- image, query, model, mtime -- so a renderer
+    change shipped while every cached overlay went on serving the old drawing, with
+    nothing to say which entries were which. RENDER_VERSION was added for that and
+    then not bumped on the next two renderer changes, which is what a constant a human
+    has to remember does. This reads the source instead, so forgetting is not possible.
+    """
+    parts = [
+        str(RENDER_VERSION),
+        str(COLORMAP),
+        str(OUTSIDE_CROP_DIM),
+        str(TOP_PATCHES),
+        str(MIN_CONCENTRATION),
+        str(DISPLAY_SHARE),
+    ]
+    try:
+        import inspect
+
+        parts.extend(
+            inspect.getsource(fn) for fn in (concentration, display_scale, generate_heatmap)
+        )
+    except (OSError, TypeError):
+        logger.info("Render source is not readable; the cache key falls back to RENDER_VERSION.")
+
+    return hashlib.sha256("".join(parts).encode()).hexdigest()[:12]
+
+
+RENDER_FINGERPRINT = _render_fingerprint()
 
 
 def image_to_base64(image: Image.Image, quality: int = 88) -> str:

@@ -1,0 +1,24 @@
+{
+  "display_share": 0.075,
+  "families": [
+    {
+      "family": "clip gradient x activation, 7x7",
+      "invisible_rate": 0.0025,
+      "mean_share": 0.069,
+      "n": 1200,
+      "p05_share": 0.0204,
+      "p50_share": 0.0612
+    },
+    {
+      "family": "dinov2 patch similarity, 16x16",
+      "invisible_rate": 0.0167,
+      "mean_share": 0.0786,
+      "n": 1200,
+      "p05_share": 0.0352,
+      "p50_share": 0.0781
+    }
+  ],
+  "invisible_threshold": 0.02,
+  "pooled_mean_share": 0.0738,
+  "rule": "the 0.5-percentage-point step nearest the mean share the 1.5 sigma floor paints, pooled over both shipped families"
+}

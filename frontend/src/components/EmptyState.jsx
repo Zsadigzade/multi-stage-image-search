@@ -11,9 +11,7 @@ export default function EmptyState({ onPickExample }) {
         search with is added to the index.
       </p>
 
-      <p className="mt-10 mb-3 text-xs uppercase tracking-wide text-graphite-400">
-        Try one
-      </p>
+      <div className="mt-10 mb-3 text-xs text-graphite-400">Try one</div>
       <div className="flex flex-wrap justify-center gap-2">
         {EXAMPLE_QUERIES.map(({ query, note }) => (
           <button
@@ -34,7 +32,17 @@ export default function EmptyState({ onPickExample }) {
 
       <p className="mt-8 text-xs leading-relaxed text-graphite-400">
         Single nouns are what it does best: 86% of the top 10 are correct. Two
-        things at once drops to 15%, and the last two examples show that.
+        things at once drops to 15%, and two of the examples show that.
+      </p>
+
+      <p
+        className="mt-3 text-xs leading-relaxed text-graphite-500"
+        data-testid="corpus-scope"
+      >
+        These are 5,000 photos of 80 everyday categories — people, animals, food,
+        vehicles, furniture. Ask for something outside them and you still get
+        results: the nearest photos it has, not a match. The last example is there
+        to show you that.
       </p>
     </div>
   )

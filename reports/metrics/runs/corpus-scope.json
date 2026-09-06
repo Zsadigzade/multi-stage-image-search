@@ -1,0 +1,95 @@
+{
+ "corpus": "MS-COCO val2017",
+ "images": 5000,
+ "captions": 25014,
+ "categories": 80,
+ "distinct_caption_words": 6945,
+ "inside_the_80_categories": {
+  "n": 80,
+  "p10_pct": 0.4,
+  "median_pct": 1.56,
+  "p90_pct": 3.6
+ },
+ "outside_the_80_categories": {
+  "n": 6854,
+  "p10_pct": 0.02,
+  "median_pct": 0.04,
+  "p90_pct": 0.4
+ },
+ "annotated_category_coverage": {
+  "n": 80,
+  "p10_pct": 1.08,
+  "median_pct": 2.56,
+  "p90_pct": 5.84
+ },
+ "words_reaching_a_full_page": {
+  "10": 1157,
+  "24": 590,
+  "50": 305
+ },
+ "outside_words_total": 6854,
+ "widest_categories": [
+  {
+   "term": "person",
+   "images": 2693
+  },
+  {
+   "term": "chair",
+   "images": 580
+  },
+  {
+   "term": "car",
+   "images": 535
+  },
+  {
+   "term": "dining table",
+   "images": 501
+  },
+  {
+   "term": "cup",
+   "images": 390
+  }
+ ],
+ "widest_outside_words": [
+  {
+   "term": "sitting",
+   "images": 1321
+  },
+  {
+   "term": "man",
+   "images": 1077
+  },
+  {
+   "term": "standing",
+   "images": 1059
+  },
+  {
+   "term": "white",
+   "images": 1001
+  },
+  {
+   "term": "large",
+   "images": 806
+  },
+  {
+   "term": "people",
+   "images": 783
+  },
+  {
+   "term": "top",
+   "images": 739
+  },
+  {
+   "term": "holding",
+   "images": 630
+  },
+  {
+   "term": "front",
+   "images": 608
+  },
+  {
+   "term": "small",
+   "images": 608
+  }
+ ]
+}

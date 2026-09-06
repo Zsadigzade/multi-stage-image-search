@@ -106,10 +106,11 @@ Both maps report their own measured localisation, with the control, under the
 image. **Never read a hit rate without its control**: 17.5 % is 11× chance and
 80.5 % is 1.6×, so read apart, the ordering inverts.
 
-**5. Ask it for something it cannot do.** Search `a purple giraffe wearing a hat`.
-You still get ten images, because the ranking is always relative — there is no
-threshold below which it returns nothing. The score band under the results is what
-tells you the top score sits where a weak match sits.
+**5. Ask it for something it cannot do.** Search `a person welding metal`. You still
+get ten images, because the ranking is always relative — there is no threshold below
+which it returns nothing, and no image in the corpus depicts welding. This is the
+corpus's domain showing, not the ranker failing; the score band under the results is
+what tells you the top score sits where a weak match sits.
 
 ### What was measured
 
@@ -121,6 +122,7 @@ Every figure below has a document behind it in `reports/metrics/`.
 | Phrases, single noun | P@10 **86.3 %** |
 | Phrases, two terms | P@10 **15.1 %** — the real workload, and the real limit |
 | Image queries, DINOv2 vs CLIP | P@10 **80.9 %** vs 72.2 %, +8.7 pp CI [+6.6, +10.8] |
+| Corpus scope | the 80 categories are a median **1.56 %** of images each, every other caption word **0.04 %** |
 | Text saliency, pointing game | small 17.5 % / medium 59.0 % / large 80.5 % |
 | | against controls of 1.5 % / 10.8 % / 50.4 % |
 | Image saliency, pointing game | small 25.0 % / medium 49.0 % / large 81.5 % |
@@ -133,6 +135,15 @@ lands far below its baseline, not slightly beside it.
 The two saliency rows are **not comparable to each other** — one points with a
 word, the other with a picture. See
 [reports/metrics/dino-saliency.md](reports/metrics/dino-saliency.md).
+
+**The corpus is closed-domain, and that is a property rather than a defect.** COCO's
+images were collected by searching for its 80 categories, so those categories are
+1–6 % of the corpus each and everything else falls off a cliff — 83 % of the words in
+COCO's own captions describe fewer than 10 of the 5 000 images. Ask for something
+outside that domain, like *a person welding metal*, and you get the ten nearest
+photographs rather than nothing, because the score cannot separate a weak query from
+an out-of-domain one. Scaling does not fix it: train2017 is 24× larger and holds two
+images mentioning welding. [reports/metrics/corpus-scope.md](reports/metrics/corpus-scope.md).
 
 ---
 

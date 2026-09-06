@@ -15,6 +15,10 @@ export const EXAMPLE_QUERIES = [
   { query: 'pizza on a wooden table', note: 'a scene, harder than one noun' },
   { query: 'a dog and a couch', note: 'two things at once, where it drops to about 15%' },
   { query: 'someone skiing downhill', note: 'an action rather than an object' },
+  {
+    query: 'a person welding metal',
+    note: 'outside the 80 categories: no image here shows it, so you get the nearest ten',
+  },
 ]
 
 export const MODE_LABELS = {

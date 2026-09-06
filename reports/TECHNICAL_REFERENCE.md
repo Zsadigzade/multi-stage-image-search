@@ -523,6 +523,7 @@ have named them first.
 |---|---|
 | **No training or fine-tuning** | CLIP is used zero-shot. There is no training loop anywhere in the repository. |
 | **5 000 images** | COCO val2017. The 118 k train split is indexable but breaks the bake-the-index-into-the-container deployment plan. |
+| **The corpus is closed-domain** | Measured: the 80 COCO categories occupy a median **1.56 %** of the images each, every other word in the corpus's own captions a median **0.04 %** — a 39× gap — and **83 % of that vocabulary describes fewer than 10 of the 5 000 images**. Ask for something outside the 80 and the ranking degrades to nearest-neighbour, with no threshold that could say "nothing matches" because the score distributions overlap. This is a property of COCO at any size: train2017 is 24× larger and contains **2** images mentioning welding. [corpus-scope.md](metrics/corpus-scope.md). |
 | **Stage 2 is inert** | It reorders essentially nothing at this scale. See [§5](#5-stage-2--re-scoring-and-why-it-is-not-a-reranker). |
 | **Two-term queries are weak** | P@10 15.1 %. A real limitation, measured rather than hidden. |
 | **`data/` is not in the repository** | 94 MB. A fresh clone starts cleanly and every search returns nothing. `RUN_ME.bat` detects this and refuses to start with instructions, so it fails honestly — but a reviewer cloning the repo cannot see it work without obtaining the index separately. **This is the biggest remaining gap.** |

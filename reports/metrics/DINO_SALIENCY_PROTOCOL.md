@@ -189,3 +189,70 @@ Both arms write `reports/metrics/runs/dino-saliency-arm{a,b}.json`. As with
 `evaluate_heatmap.py` and `evaluate_image_search.py`, a re-run must leave
 `git diff` **empty**; that is what turns "did the refactor move a number?" into a
 diff instead of an argument.
+
+---
+
+# Addendum, 2026-09-06 — arm C, and a metric the first run was blind to
+
+**Written before arm C has been computed.** Same sample, same strata, same control.
+
+## What went wrong with arm B, which shipped
+
+Arm B won the pointing game by +27.5 pp and is visibly wrong. Its maps are a
+rainbow wash over the whole photograph with a regular lattice of blobs, because
+`patch_similarity` scores each patch of the *result* against the **CLS token** of
+the query image — a single global summary. Every patch resembles a global summary
+somewhat, so about half the patches come out positive and nearly uniform; the
+renderer then clips negatives to zero and divides by the max, stretching that flat
+positive half across the entire colour range.
+
+Measured over 24 random image pairs: arm B's maps have a concentration of
+**2.99×** a flat map, against **3.20×** for the CLIP text map — and the visible
+defect is not that number, it is that half the image is warm.
+
+**The pointing game could not see this.** It scores one patch, the hottest, and
+asks whether it lands in a box. It says nothing about the other 255. A map whose
+argmax is correct and whose remainder is noise scores identically to a clean one.
+This is the same failure as a probe that cannot exceed the budget it tests: **the
+metric had no way to return the answer that mattered.**
+
+## Arm C
+
+For each patch of the result, its similarity to the **best-matching patch of the
+query image** — a dense correspondence in one space, rather than a comparison
+against a summary vector in another.
+
+```
+scores[i] = max_j  cosine(result_patch[i], query_patch[j])
+```
+
+Cost: one extra forward pass of the query image, already computed during search.
+
+## The rule, fixed before the run
+
+Two conditions, and arm C must satisfy **both**. The second is the one that exists
+because the first was blind.
+
+1. **It must not lose the pointing game.** Paired against arm B on the reporting
+   half, n = 600, 10 000 resamples, seed 42: arm C's hit rate must not be lower
+   than arm B's by more than **2 pp**, and the CI of the difference must not
+   exclude zero from below. Localisation is what was promised; a prettier map that
+   points somewhere else is not an improvement.
+2. **It must be markedly more concentrated.** Median concentration over the same
+   1 200 maps must be **at least 2× arm B's**. Concentration is the top-3 positive
+   mass divided by what a flat map of the same size would give — the same quantity
+   `is_informative` now thresholds on.
+
+If 1 fails, arm C does not ship and arm B stays with its known appearance problem
+recorded. If 2 fails, the diagnosis above was wrong and gets written up as wrong.
+
+**Not part of the rule:** that the maps look better by eye. That is what prompted
+the work; it is not evidence, which is the whole reason this addendum exists
+before the numbers do.
+
+## Reproducing
+
+```
+python scripts/evaluate_dino_saliency.py --arm c
+python scripts/evaluate_dino_saliency.py --compare-bc
+```

@@ -31,9 +31,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 import chromadb  # noqa: E402
 from config import settings  # noqa: E402
 from evaluate_image_search import (  # noqa: E402
-    K,
     POOL,
     RUNS,
+    K,
     non_head_categories_by_image,
     paired_ci,
     precision,

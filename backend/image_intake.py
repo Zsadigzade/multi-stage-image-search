@@ -1,6 +1,7 @@
 import io
 import ipaddress
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -9,6 +10,13 @@ from config import settings
 from fastapi import HTTPException
 
 FETCH_TIMEOUT_S = 10
+
+# urllib's `timeout` is a per-socket-operation timeout, not a deadline: every recv
+# that returns a byte restarts it. A server dripping one byte every 9 s therefore
+# holds the connection open indefinitely under FETCH_TIMEOUT_S = 10. This is the
+# ceiling on the whole fetch.
+FETCH_DEADLINE_S = 20
+CHUNK = 64 * 1024
 
 
 def load_image_from_bytes(data: bytes):
@@ -74,16 +82,32 @@ def opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(ValidatingRedirectHandler)
 
 
+def _read_within(remote, max_bytes: int, deadline: float) -> bytes:
+    """Read up to max_bytes + 1, giving up at the deadline rather than per recv."""
+    chunks: list[bytes] = []
+    total = 0
+    while total <= max_bytes:
+        if time.monotonic() > deadline:
+            raise HTTPException(504, "The image took too long to fetch.")
+        chunk = remote.read(min(CHUNK, max_bytes + 1 - total))
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
+
+
 def fetch_image_bytes(url: str) -> bytes:
     assert_fetchable_url(url)
     max_bytes = settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024
+    deadline = time.monotonic() + FETCH_DEADLINE_S
 
     try:
         with opener().open(url, timeout=FETCH_TIMEOUT_S) as remote:
             declared = remote.headers.get("Content-Length")
             if declared and int(declared) > max_bytes:
                 raise HTTPException(413, "Image too large.")
-            data = remote.read(max_bytes + 1)
+            data = _read_within(remote, max_bytes, deadline)
     except HTTPException:
         raise
     except urllib.error.HTTPError as exc:

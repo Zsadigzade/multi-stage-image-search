@@ -344,3 +344,59 @@ def test_the_hop_check_is_wired_into_the_fetcher():
         isinstance(handler, image_intake.ValidatingRedirectHandler)
         for handler in image_intake.opener().handlers
     ), "fetch_image_bytes does not re-check the address of a redirect"
+
+
+def test_a_slow_drip_cannot_hold_the_fetch_open_forever(monkeypatch):
+    """
+    urllib's timeout= is per socket operation, not a deadline: any recv that returns
+    a byte restarts it. A host dripping one chunk every 9 s therefore sat under
+    FETCH_TIMEOUT_S = 10 indefinitely, and until this was moved off the event loop it
+    held every other request with it.
+    """
+    import time
+
+    import image_intake
+
+    class Dripping:
+        headers = {}
+
+        def read(self, n):
+            time.sleep(0.05)
+            return b"x" * min(n, 1024)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class FakeOpener:
+        @staticmethod
+        def open(*a, **k):
+            return Dripping()
+
+    monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
+    monkeypatch.setattr(image_intake, "opener", lambda: FakeOpener)
+    monkeypatch.setattr(image_intake, "FETCH_DEADLINE_S", 0.2)
+
+    started = time.monotonic()
+    with pytest.raises(HTTPException) as excinfo:
+        image_intake.fetch_image_bytes("https://example.com/slow.jpg")
+
+    assert excinfo.value.status_code == 504
+    assert time.monotonic() - started < 5, "the deadline did not stop the read"
+
+
+def test_the_url_fetch_does_not_run_on_the_event_loop():
+    """
+    One blocking fetch of an attacker-chosen host froze the whole single-worker
+    server: /api/health went from 4 ms to 7.8 s behind a URL that answered in 8 s.
+    """
+    import inspect
+
+    from routes import search as search_routes
+
+    source = inspect.getsource(search_routes.search_image_url)
+    assert "run_in_threadpool(image_intake.fetch_image_bytes" in source, (
+        "the blocking fetch is back on the event loop"
+    )

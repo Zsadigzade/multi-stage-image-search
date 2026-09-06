@@ -12,6 +12,7 @@ from api_schemas import (
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from search_engine import MAX_POOL
 from search_types import ImageSpaceUnavailable, UnknownImage
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api")
 
@@ -48,7 +49,8 @@ async def search_image(
     engine = engine_state.require_engine()
     _require_image_space(engine)
 
-    image = image_intake.load_image_from_bytes(await file.read())
+    raw = await file.read()
+    image = await run_in_threadpool(image_intake.load_image_from_bytes, raw)
     response = await engine.search_image(image, top_k=top_k, pool=pool)
 
     return response_to_out(response, "image-query")
@@ -60,7 +62,12 @@ async def search_image_url(body: ImageURLQuery):
     engine = engine_state.require_engine()
     _require_image_space(engine)
 
-    image = image_intake.load_image_from_bytes(image_intake.fetch_image_bytes(body.url))
+    # Off the event loop. The fetch is a blocking socket read of an attacker-chosen
+    # host, and both launchers run a single uvicorn worker, so doing it here froze
+    # every other request -- /api/health went from 4 ms to 7.8 s behind one slow URL.
+    # assert_fetchable_url's getaddrinfo blocks too and moves with it.
+    raw = await run_in_threadpool(image_intake.fetch_image_bytes, body.url)
+    image = await run_in_threadpool(image_intake.load_image_from_bytes, raw)
     response = await engine.search_image(image, top_k=body.top_k, pool=body.pool)
 
     return response_to_out(response, body.url)

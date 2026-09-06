@@ -117,8 +117,15 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
 
     class FakeResponse:
         headers = {"Content-Length": str(len(jpeg_bytes))}
+        sent = False
 
         def read(self, n):
+            # A real socket returns b"" at EOF. fetch_image_bytes now reads in
+            # chunks against a total deadline instead of one read(max_bytes + 1),
+            # so a double that never ends the stream is a double that never ends.
+            if self.sent:
+                return b""
+            self.sent = True
             return jpeg_bytes
 
         def __enter__(self):
@@ -280,8 +287,15 @@ def test_every_image_entry_point_forwards_the_pool_it_was_given(
 
     class FakeResponse:
         headers = {"Content-Length": str(len(jpeg_bytes))}
+        sent = False
 
         def read(self, n):
+            # A real socket returns b"" at EOF. fetch_image_bytes now reads in
+            # chunks against a total deadline instead of one read(max_bytes + 1),
+            # so a double that never ends the stream is a double that never ends.
+            if self.sent:
+                return b""
+            self.sent = True
             return jpeg_bytes
 
         def __enter__(self):

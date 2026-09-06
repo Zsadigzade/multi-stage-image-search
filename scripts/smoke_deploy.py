@@ -39,6 +39,10 @@ HEAVY_BURST = 10
 # pass whether the limiter existed or not.
 HEAVY_FLOOD = HEAVY_BURST * 4
 
+# The flood's own timeout. Refusals and 404s both return immediately, so this only
+# has to cover the connection itself.
+HEAVY_FLOOD_TIMEOUT_S = 60
+
 
 class SmokeFailure(Exception):
     pass
@@ -295,16 +299,29 @@ def check_image_query_heatmap(base: str, results: list[dict]) -> None:
 
 
 def check_rate_limit(base: str) -> None:
-    image_id = None
-    body = _json(base, "/api/search/text", "POST", {"query": "a dog", "top_k": 1})
-    if body["results"]:
-        image_id = body["results"][0]["image_id"]
-    if image_id is None:
-        raise SmokeFailure("could not obtain an image id to probe the rate limiter")
+    """Flood the heavy budget on a path that costs the server nothing to refuse.
+
+    The limiter classifies by path shape, before routing, so an image id that is not
+    in the index is 'heavy' exactly as a real one is -- and answers 404 in
+    milliseconds instead of rendering for two seconds.
+
+    That matters, and it is the second time this probe has been wrong. It began
+    sequential against a bucket that refills faster than a sequential client can
+    drain it, so it could not fail. Made concurrent, it passed on the host and then
+    on the container drew NO 429 at all: the API does its CPU-bound work inside the
+    async handlers, so a container serves roughly one heatmap every two seconds, and
+    a flood arriving at that rate is under the 30/min budget it is supposed to
+    exceed. A probe whose result depends on how fast the server renders is not
+    measuring the limiter.
+    """
+    absent = "definitely-not-an-indexed-image"
 
     def probe(n: int) -> int:
         try:
-            status, _, _ = _request(base + f"/api/images/{image_id}/heatmap?query=probe{n}")
+            status, _, _ = _request(
+                base + f"/api/images/{absent}/heatmap?query=probe{n}",
+                timeout=HEAVY_FLOOD_TIMEOUT_S,
+            )
             return status
         except urllib.error.HTTPError as exc:
             return exc.code
@@ -313,17 +330,21 @@ def check_rate_limit(base: str) -> None:
         codes = list(pool.map(probe, range(HEAVY_FLOOD)))
 
     refused = codes.count(429)
-    unexpected = {c for c in codes} - {200, 429}
+    unexpected = {c for c in codes} - {404, 429}
     if unexpected:
-        raise SmokeFailure(f"heatmap flood returned {sorted(unexpected)}")
+        raise SmokeFailure(
+            f"heatmap flood returned {sorted(unexpected)}; expected only 404 (allowed, "
+            "no such image) and 429 (refused)"
+        )
 
     if refused:
-        print(f"  rate limiter refused {refused} of {HEAVY_FLOOD} concurrent heatmap calls")
+        print(f"  rate limiter refused {refused} of {HEAVY_FLOOD} concurrent calls on a heavy path")
     else:
         raise SmokeFailure(
-            f"{HEAVY_FLOOD} concurrent heatmap calls drew no 429. The heavy budget is "
-            f"{HEAVY_PER_MIN}/min with a burst of {HEAVY_BURST}, so a flood this size "
-            "has to trip it: the limiter is off, misconfigured, or not on this path."
+            f"{HEAVY_FLOOD} concurrent calls on a heavy path drew no 429. The heavy "
+            f"budget is {HEAVY_PER_MIN}/min with a burst of {HEAVY_BURST}, so a flood "
+            "this size has to trip it: the limiter is off, misconfigured, or not on "
+            "this path."
         )
 
 

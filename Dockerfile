@@ -89,6 +89,18 @@ WORKDIR $HOME/app
 # start and can outlast the platform's healthcheck grace period.
 RUN python -c "import clip; clip.load('ViT-B/32', device='cpu')"
 
+# And DINOv2 (~330 MB), for exactly the same reason. It answers every image query
+# and draws every image-query saliency map, and there is no CLIP fallback on those
+# paths by design: if the weights are not here, _load_image_space catches the
+# download failure and the container serves 503 to every image query for the rest
+# of its life, having started clean and passed its healthcheck. The argument that
+# baked CLIP applies with more force here, because this failure is silent.
+RUN python - <<'PY'
+from transformers import AutoImageProcessor, AutoModel
+AutoImageProcessor.from_pretrained('facebook/dinov2-base')
+AutoModel.from_pretrained('facebook/dinov2-base')
+PY
+
 COPY --chown=user:user backend/ ./backend/
 
 # The index and the images it points at. data/images/ is intentionally absent:
@@ -100,8 +112,14 @@ COPY --chown=user:user data/thumbnails/ ./data/thumbnails/
 # The measured results the API serves: the score anchors behind every result bar and
 # the heatmap localisation figures shown with their controls. backend/score_scale.py
 # and backend/heatmap_quality.py read these paths, and report null if they are absent.
+#
+# There are TWO localisation files, one per query modality. Shipping only the text
+# one leaves an image query's map quoting no hit rate at all, while the text one
+# quotes its own -- the same feature silently present or absent depending on how you
+# searched.
 COPY --chown=user:user reports/metrics/runs/score-anchors.json ./reports/metrics/runs/
 COPY --chown=user:user reports/metrics/runs/heatmap-localisation.json ./reports/metrics/runs/
+COPY --chown=user:user reports/metrics/runs/dino-saliency-localisation.json ./reports/metrics/runs/
 
 # Fail the build if the index arrived as git-lfs pointer files rather than data.
 #
@@ -138,10 +156,18 @@ COPY --from=frontend --chown=user:user /build/dist ./frontend/dist
 #   thing that distinguishes clients. Compose overrides it to False, where there
 #   is no proxy and the header would be caller-controlled.
 # CORS_ORIGINS is empty because the SPA is served from this same origin.
+# HF_HUB_OFFLINE: the DINOv2 weights are baked in above, but transformers still
+#   revalidates them against huggingface.co on every load. Measured with
+#   `docker run --network none`: startup goes from 14.0 s to 64.5 s, because
+#   huggingface_hub retries the HEAD with backoff before falling back to the cache it
+#   already has. The healthcheck's start-period is 90 s, so a slower core or one more
+#   retry turns a working image into a restart loop. Offline makes the boot
+#   deterministic and, if the cache is ever incomplete, loud instead of slow.
 ENV PORT=7860 \
     TRUST_FORWARDED_FOR=True \
     CORS_ORIGINS=[] \
-    LOAD_RERANK_MODEL=False
+    LOAD_RERANK_MODEL=False \
+    HF_HUB_OFFLINE=1
 
 EXPOSE 7860
 

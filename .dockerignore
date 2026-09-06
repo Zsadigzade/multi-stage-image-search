@@ -42,13 +42,16 @@ reports
 notebooks
 media
 
-# ...except the two measured results the running app serves. /api/stats reports the
-# score anchors and the heatmap localisation figures, and the UI draws its result
-# bars and its "X% against a Y% control" line from them. Without these the container
-# answers null for both -- honestly, but two features quietly disappear from the
-# deployed demo. A few KB of JSON each.
+# ...except the measured results the running app serves. /api/stats reports the score
+# anchors and the heatmap localisation figures, and the UI draws its result bars and
+# its "X% against a Y% control" line from them. Without these the container answers
+# null -- honestly, but the features quietly disappear from the deployed demo. There
+# is one localisation file per query modality and both are needed: shipping only the
+# text one leaves an image query's map quoting no hit rate while a text query's quotes
+# its own. A few KB of JSON each.
 !reports/metrics/runs/score-anchors.json
 !reports/metrics/runs/heatmap-localisation.json
+!reports/metrics/runs/dino-saliency-localisation.json
 
 # Dev-only tooling
 tests

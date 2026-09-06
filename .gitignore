@@ -28,6 +28,12 @@ data/chroma_db/
 data/embeddings/
 data/heatmap_cache/
 data/annotations_raw/
+# The re-downloaded val2017 originals (789 MB). The protocol's confound control
+# requires ViT-L/14 and any rebuilt image index to be encoded from these rather than
+# from the 256 px thumbnails, so they have to exist on disk; they must never be
+# staged. Enumerated like every other data path here rather than a bare `data/`,
+# because a broad rule with negations is how .gitkeep files got lost before.
+data/val2017/
 
 # Local index snapshots kept for rollback — never committed
 data/*_backup_*/

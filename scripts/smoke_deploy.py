@@ -21,6 +21,8 @@ PROBE_QUERIES = [
     "a plate of pizza on a table",
 ]
 
+IMAGE_HEATMAP_METHOD = "dinov2-patch-similarity"
+
 MIN_TOP_SCORE = 0.20
 MAX_SEARCH_MS = 5000
 
@@ -238,6 +240,60 @@ def check_heatmaps_are_query_conditional(base: str, results: list[dict]) -> None
     print(f"  heatmaps differ by query: {digest_a} vs {digest_b} on image {image_id}")
 
 
+def check_image_query_heatmap(base: str, results: list[dict]) -> None:
+    """An image query has to get a map drawn by the model that ranked it.
+
+    The byte-diff above only ever exercised the text path. `heatmapQueryFor` returned
+    null for every other mode for months, so the image path served no map at all and
+    nothing outside the browser noticed. This asks for one over HTTP and reads back
+    which model drew it.
+    """
+    query_image_id = results[0]["top"]["image_id"]
+
+    body = _json(base, f"/api/similar/{urllib.parse.quote(query_image_id)}?top_k=3")
+    ref = body.get("query_ref")
+    if not ref:
+        raise SmokeFailure(
+            "an image search returned no query_ref, so its result cannot be explained "
+            "in the space that ranked it"
+        )
+    hits = body.get("results", [])
+    if not hits:
+        raise SmokeFailure("an image search returned no results to explain")
+
+    target = hits[0]["image_id"]
+    path = f"/api/images/{urllib.parse.quote(target)}/heatmap?query="
+    drawn = _json(base, f"{path}&query_ref={urllib.parse.quote(ref)}")
+
+    if drawn.get("method") != IMAGE_HEATMAP_METHOD:
+        raise SmokeFailure(
+            f"an image query's map was drawn by '{drawn.get('method')}', expected "
+            f"'{IMAGE_HEATMAP_METHOD}'. The result was ranked in one space and "
+            "explained in another."
+        )
+    if not drawn.get("localised"):
+        raise SmokeFailure(
+            f"the image-query map was refused as uninformative ({drawn.get('reason')}), "
+            "so the user is served a plain photograph"
+        )
+    if not drawn.get("heatmap_base64"):
+        raise SmokeFailure("the image-query map had no image payload")
+
+    without_ref = _json(base, f"{path}dog")
+    if without_ref.get("method") == IMAGE_HEATMAP_METHOD:
+        raise SmokeFailure("a text query was answered by the image model")
+    if without_ref.get("heatmap_base64") == drawn.get("heatmap_base64"):
+        raise SmokeFailure(
+            "the map is identical with and without a query image, so the query image "
+            "is not reaching the renderer"
+        )
+
+    print(
+        f"  image query on {target} drawn by {drawn.get('model')} "
+        f"({drawn.get('method')}), and a text query on the same image is not"
+    )
+
+
 def check_rate_limit(base: str) -> None:
     image_id = None
     body = _json(base, "/api/search/text", "POST", {"query": "a dog", "top_k": 1})
@@ -322,6 +378,7 @@ def main() -> int:
             ("similar", lambda: check_similar(base, results)),
             ("media", lambda: check_media(base, results)),
             ("heatmaps", lambda: check_heatmaps_are_query_conditional(base, results)),
+            ("image-query heatmap", lambda: check_image_query_heatmap(base, results)),
         ):
             print(f"[{name}]")
             try:

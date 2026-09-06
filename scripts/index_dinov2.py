@@ -16,6 +16,28 @@ BATCH = 32
 WRITE_EVERY = 256
 
 
+def _metadata(source_meta: dict, image_id: str) -> dict:
+    """Say which file produced the vector, not which file the source collection named.
+
+    The metadata was copied verbatim from the CLIP collection, which was built in Colab
+    from val2017 originals, so every row here claimed `/content/coco_val2017/<id>.jpg`
+    for a vector computed from a 256 px thumbnail on this laptop. `filename` is kept
+    because path resolution needs it; `filepath` now names the file that was actually
+    read, and `encoded_from` says what kind of file that was.
+
+    Measured before this was written, under a rule fixed first: encoding the query from
+    an original instead of a thumbnail moves P@10 by -0.08 pp, CI [-0.96, +0.76], so the
+    thumbnails stay and only the claim about them changes.
+    reports/metrics/query-resolution.md
+    """
+    path = os.path.join(settings.THUMBNAILS_DIR, f"{image_id}.jpg")
+    return {
+        "filename": source_meta.get("filename", f"{image_id}.jpg"),
+        "filepath": os.path.abspath(path),
+        "encoded_from": "thumbnail",
+    }
+
+
 def existing_collection(client, name):
     try:
         return client.get_collection(name)
@@ -82,7 +104,7 @@ def main() -> None:
         vectors = encoder.encode_images_batch(images, batch_size=BATCH)
         pending_ids.extend(kept)
         pending_vecs.extend(v.tolist() for v in vectors)
-        pending_meta.extend(dict(meta[i]) for i in kept)
+        pending_meta.extend(_metadata(meta[i], i) for i in kept)
         done_count += len(kept)
 
         if len(pending_ids) >= WRITE_EVERY or start + BATCH >= len(todo):

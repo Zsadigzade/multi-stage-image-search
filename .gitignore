@@ -34,6 +34,8 @@ data/annotations_raw/
 # staged. Enumerated like every other data path here rather than a bare `data/`,
 # because a broad rule with negations is how .gitkeep files got lost before.
 data/val2017/
+# Intermediate embedding exports (the ViT-L/14 encode writes one here before import).
+data/*.npz
 
 # Local index snapshots kept for rollback — never committed
 data/*_backup_*/

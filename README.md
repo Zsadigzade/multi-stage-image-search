@@ -136,6 +136,15 @@ The two saliency rows are **not comparable to each other** — one points with a
 word, the other with a picture. See
 [reports/metrics/dino-saliency.md](reports/metrics/dino-saliency.md).
 
+**Both figures score one patch of the map, and four separate defects have sat
+between a correct map and the picture a reader sees** — a gate that scored the
+sharpest map a grid can hold at exactly chance, a display floor that collapsed on
+one of the two families, an opacity ramp that drew a correct map as nothing, and a
+rainbow colormap. All four are measured and fixed in
+[reports/metrics/overlay-rendering.md](reports/metrics/overlay-rendering.md); none of
+them can move a number above, because every transform is monotone and the metric
+scores the argmax.
+
 **The corpus is closed-domain, and that is a property rather than a defect.** COCO's
 images were collected by searching for its 80 categories, so those categories are
 1–6 % of the corpus each and everything else falls off a cliff — 83 % of the words in
@@ -284,6 +293,14 @@ python scripts/evaluate_heatmap.py --arm 2
 python scripts/evaluate_dino_saliency.py --arm b
 python scripts/evaluate_image_search.py --space dinov2
 python scripts/measure_corpus_scope.py
+```
+
+The overlay's own constants are measured too, and re-derived rather than asserted:
+
+```powershell
+python scripts/calibrate_informative.py --n 400   # the threshold that refuses a map
+python scripts/calibrate_display_floor.py         # the share of the crop it paints
+python scripts/measure_overlay_visibility.py      # the share a reader can see
 ```
 
 Full command list in

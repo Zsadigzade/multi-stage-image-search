@@ -197,7 +197,9 @@ class _FakeDino:
 
         self.seen.append(reference)
         scores = np.full(256, -0.01, dtype=np.float32)
-        scores[int(abs(float(reference[0])) * 100) % 256] = 1.0
+        peak = int(abs(float(reference[0])) * 100) % 200
+        scores[peak : peak + 40] = 0.01
+        scores[peak : peak + 3] = 0.06
         return scores
 
 

@@ -269,3 +269,85 @@ def test_an_unknown_model_name_still_resolves_to_clips_geometry():
     assert geometry_for("ViT-H/99") == GEOMETRIES["ViT-B/32"]
     assert geometry_for("facebook/dinov2-base") == GEOMETRIES["dinov2"]
     assert geometry_for("ViT-L/14").grid == (16, 16)
+
+
+def test_a_flat_map_is_refused_at_every_grid_size():
+    from models.attention_viz import is_informative
+
+    assert is_informative(np.full(49, 0.02)) is False
+    assert is_informative(np.full(196, 0.02)) is False
+    assert is_informative(np.full(256, 0.02)) is False
+
+
+def test_a_peaked_map_is_accepted_at_every_grid_size():
+    from models.attention_viz import is_informative
+
+    for n in (49, 196, 256):
+        weights = np.full(n, 0.01)
+        weights[n // 2] = 1.0
+        assert is_informative(weights) is True, f"a clear peak was refused on {n} patches"
+
+
+def _measured_dinov2_profile():
+    """
+    The shape a real DINOv2 patch-similarity map has, taken from the 1200-object run
+    in reports/metrics/runs/dino-saliency-armb.json: 256 patches, about 74 positive,
+    and the three hottest holding ~17.6% of the positive mass. That is 4.3x what a
+    flat map of the same size would give them, so it localises - but it sits under
+    an absolute 20% bar that only a 49-patch spiky map can clear.
+    """
+    return np.concatenate([np.full(182, -0.01), np.full(71, 0.01), np.full(3, 0.0506)])
+
+
+def test_a_real_dinov2_map_is_judged_to_localise():
+    from models.attention_viz import is_informative
+
+    weights = _measured_dinov2_profile()
+    positive = weights[weights > 0]
+    top3_mass = np.sort(positive)[-3:].sum() / positive.sum()
+
+    assert top3_mass < 0.20, "this test is pointless unless the old absolute bar refuses it"
+    assert is_informative(weights) is True, (
+        "every DINOv2 map was refused and served as a plain photo"
+    )
+
+
+def test_the_threshold_does_not_get_harder_as_the_grid_grows():
+    from models.attention_viz import is_informative
+
+    def peaked(n, peak=1.0, floor_mass=2.3):
+        return np.concatenate([np.full(3, peak), np.full(n - 3, floor_mass / (n - 3))])
+
+    assert is_informative(peaked(49)) is True
+    assert is_informative(peaked(256)) is True
+
+    def barely_above_flat(n):
+        weights = np.full(n, 0.10)
+        weights[:3] = 0.115
+        return weights
+
+    assert is_informative(barely_above_flat(49)) is False
+    assert is_informative(barely_above_flat(256)) is False
+
+
+def test_an_unconditional_clip_map_is_too_flat_to_draw():
+    """
+    Measured at 51.0% against a 50.4% random-patch control on large objects, so it
+    carries no information about the query and must not be painted over the photo.
+    Its concentration is 1.24x flat where a query-conditional map reaches 3.2x.
+    """
+    from models.attention_viz import is_informative
+
+    rng = np.random.default_rng(7)
+    weights = 1.0 + rng.normal(0, 0.05, size=49)
+
+    assert is_informative(weights) is False
+
+
+def test_a_map_only_slightly_above_flat_is_not_localised():
+    from models.attention_viz import is_informative
+
+    weights = np.full(256, 0.10)
+    weights[:3] = 0.13
+
+    assert is_informative(weights) is False, "a nearly flat map drew a confident overlay"

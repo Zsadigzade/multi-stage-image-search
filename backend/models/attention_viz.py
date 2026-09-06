@@ -26,11 +26,13 @@ GEOMETRIES = {
 
 DEFAULT_GEOMETRY = GEOMETRIES["ViT-B/32"]
 
-RENDER_VERSION = 3
+RENDER_VERSION = 4
 
 OUTSIDE_CROP_DIM = 0.45
 
-MIN_TOP3_MASS = 0.20
+TOP_PATCHES = 3
+
+MIN_CONCENTRATION = 1.5
 
 
 def geometry_for(model_name: str) -> Geometry:
@@ -41,15 +43,22 @@ def geometry_for(model_name: str) -> Geometry:
     return DEFAULT_GEOMETRY
 
 
-def is_informative(attention_weights: np.ndarray, min_top3_mass: float = MIN_TOP3_MASS) -> bool:
+def concentration(attention_weights: np.ndarray) -> float:
     weights = np.asarray(attention_weights, dtype=float).flatten()
     positive = weights[weights > 0]
-    if positive.size == 0:
-        return False
     total = positive.sum()
-    if total <= 0:
-        return False
-    return float(np.sort(positive)[-3:].sum() / total) >= min_top3_mass
+    if positive.size == 0 or total <= 0:
+        return 0.0
+
+    top = min(TOP_PATCHES, positive.size)
+    share = float(np.sort(positive)[-top:].sum() / total)
+    return share / (top / positive.size)
+
+
+def is_informative(
+    attention_weights: np.ndarray, min_concentration: float = MIN_CONCENTRATION
+) -> bool:
+    return concentration(attention_weights) >= min_concentration
 
 
 def crop_box(

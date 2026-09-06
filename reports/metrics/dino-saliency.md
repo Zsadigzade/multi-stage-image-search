@@ -6,12 +6,12 @@ registered in `00b0de6` before either arm was computed. **Arm B ships.**
 ## What was being compared
 
 Not "is the DINOv2 map good". The question was narrower and is the only one the
-arms can answer: **is the map an image query gets now better than the map an
-image query got before.**
+arms can answer: **is the map an image query gets now better than the best the
+shipped code could have produced on that path.**
 
 | arm | what it is | grid | conditioned on |
 |---|---|---|---|
-| A | what shipped: `CLIPEncoder.get_image_attention` | 7×7 | **nothing** |
+| A | the shipped fallback: `CLIPEncoder.get_image_attention` | 7×7 | **nothing** |
 | B | `DinoEncoder.patch_similarity` against the query image | 16×16 | the query image |
 
 Same 1 200 objects from `heatmap-sample.json`, same strata, same seed 42, same
@@ -37,18 +37,67 @@ Tuning half, published and not part of the decision: A pooled 23.2 %, B pooled
 
 ## The finding that matters more than the win
 
-**Read the arm A row for large objects: 51.0 % against a 50.4 % control.** The map
-that an image query has been getting is, for large objects, statistically
-indistinguishable from drawing a box around a randomly chosen patch. It was never
-conditioned on the query — `heatmapQueryFor` returned `null` for every non-text
-mode, so the request carried no query and the service fell through to CLIP's
-unconditional attention. The overlay was a property of the photograph, drawn under
-the impression that it explained a search.
+**Read the arm A row for large objects: 51.0 % against a 50.4 % control.**
+
+Stated exactly: an image query got *no map at all*. `heatmapQueryFor` returned
+`null` for every non-text mode, `canFetchHeatmap` was false, and the modal printed
+"Heatmap not available for image queries" without calling the endpoint. Arm A is
+therefore not what users saw — it is **the best the shipped code could have
+produced on that path had it been asked**, which is CLIP's unconditional
+attention. Measuring it was the only way to know whether the missing feature was
+worth adding or whether the fallback would have been fine.
+
+It would not have been fine, twice over:
+
+1. **It carries almost no information about the query.** 51.0 % against a 50.4 %
+   control on large objects is a random patch. It is a property of the photograph;
+   the same image yields the same map for every search.
+2. **It would never have been drawn anyway** — see below.
 
 Nothing failed while that was true. The `smoke_deploy` heatmap check byte-diffs
-two queries against one image and passed throughout — for a text query. No test
-covered what an *image* query received. This is the same shape as the
-misregistration bug: a check that is necessary and never sufficient.
+two queries against one image and passed throughout — for a *text* query. No test
+covered what an image query received. Same shape as the misregistration bug: a
+check that is necessary and never sufficient.
+
+## A second defect the run exposed: the informativeness bar was absolute
+
+`is_informative` refused to draw an overlay unless the three hottest patches held
+**20 % of the positive mass**. That number was calibrated, implicitly, on one
+saliency method at one grid size, and the run makes it measurable:
+
+| map | patches | median top-3 mass | passes the 20 % bar |
+|---|---|---|---|
+| CLIP query-conditional (text path) | 49 | 0.545 | 99.3 % |
+| CLIP unconditional (arm A) | 49 | 0.076 | **0.0 %** |
+| DINOv2 patch similarity (arm B) | 256 | 0.077 | **0.2 %** |
+
+Three patches out of 256 cannot reach the share three out of 49 can, so **a bar
+stated as an absolute share gets harder as the grid gets finer**. Arm B's maps
+localise — that is the +27.5 pp — and every one of them was being refused and
+served as a plain unmarked photo. Found by an end-to-end HTTP check, not by the
+270 unit tests, which used a test double whose map had a single positive patch.
+
+The bar is now **relative to a flat map of the same size**: the top three patches
+must hold at least **1.5×** the mass they would hold if every positive patch were
+equal. Same question, asked in a way that does not depend on the grid.
+
+| map | median concentration | kept at 1.5× |
+|---|---|---|
+| CLIP query-conditional | 3.20× | 96.2 % |
+| DINOv2 patch similarity | 3.03× | 99.4 % |
+| CLIP unconditional | 1.24× | 2.2 % |
+
+The threshold was chosen from a measurement rather than by eye: **1.5 is the
+smallest round value that refuses at least 95 % of the map family measured at
+chance** (arm A, 97.8 % refused). That the unconditional map is now almost always
+refused is the correct outcome — a map indistinguishable from a random patch
+should not be painted over a photograph.
+
+This makes the text path slightly stricter, 99.3 % of maps drawn to 96.2 %. The
+maps it stops drawing are the flattest ones, which is the case `is_informative`
+was added for. **No published number moves**: the pointing game scores the hottest
+patch whether or not an overlay would have been drawn, and `evaluate_heatmap.py
+--arm 2` still rewrites its artifact byte-for-byte.
 
 ## What this does not say
 

@@ -301,3 +301,46 @@ def test_no_image_is_decoded_and_no_url_is_fetched_once_the_space_is_gone(
     assert upload.status_code == 503
     assert by_url.status_code == 503
     assert touched == [], "intake ran for a request that could never be answered"
+
+
+def test_a_redirect_to_an_internal_address_is_refused():
+    """
+    The address check ran once, on the URL the caller supplied, and then urllib
+    followed every redirect unchecked. A public host answering 302 to
+    169.254.169.254 walked straight past it, which is the whole point of the check.
+    """
+    import urllib.request
+
+    import image_intake
+
+    handler = image_intake.ValidatingRedirectHandler()
+    request = urllib.request.Request("http://example.com/a.jpg")
+
+    with pytest.raises(HTTPException) as excinfo:
+        handler.redirect_request(
+            request, None, 302, "Found", {}, "http://169.254.169.254/latest/meta-data/"
+        )
+    assert excinfo.value.status_code == 400
+    assert "non-public" in excinfo.value.detail.lower()
+
+
+def test_a_redirect_to_a_public_address_is_still_followed(monkeypatch):
+    import urllib.request
+
+    import image_intake
+
+    monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
+    handler = image_intake.ValidatingRedirectHandler()
+    request = urllib.request.Request("http://example.com/a.jpg")
+
+    followed = handler.redirect_request(request, None, 302, "Found", {}, "http://example.org/b.jpg")
+    assert followed is not None
+
+
+def test_the_hop_check_is_wired_into_the_fetcher():
+    import image_intake
+
+    assert any(
+        isinstance(handler, image_intake.ValidatingRedirectHandler)
+        for handler in image_intake.opener().handlers
+    ), "fetch_image_bytes does not re-check the address of a redirect"

@@ -57,12 +57,29 @@ def assert_fetchable_url(url: str) -> None:
             raise HTTPException(400, "Refusing to fetch from a non-public address.")
 
 
+class ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Re-check the address on every hop.
+
+    Checking only the URL the caller supplied leaves the check trivially bypassed:
+    a public host that answers 302 with a Location of 169.254.169.254 is fetched
+    anyway, because urllib follows redirects without asking again.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        assert_fetchable_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def opener() -> urllib.request.OpenerDirector:
+    return urllib.request.build_opener(ValidatingRedirectHandler)
+
+
 def fetch_image_bytes(url: str) -> bytes:
     assert_fetchable_url(url)
     max_bytes = settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024
 
     try:
-        with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_S) as remote:
+        with opener().open(url, timeout=FETCH_TIMEOUT_S) as remote:
             declared = remote.headers.get("Content-Length")
             if declared and int(declared) > max_bytes:
                 raise HTTPException(413, "Image too large.")

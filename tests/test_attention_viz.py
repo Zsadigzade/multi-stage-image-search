@@ -80,9 +80,15 @@ def test_base64_wrapper_decodes(image):
 
 
 def test_alpha_changes_output(image):
-    attention = np.random.rand(49)
+    """A map with a real peak. A map with no outlier now paints nothing at any
+    alpha, which is the point of the display floor, so an unseeded random draw
+    made this test flaky."""
+    attention = np.full(49, 0.01)
+    attention[24] = 1.0
+
     faint = generate_heatmap(image, attention, alpha=0.0)
     strong = generate_heatmap(image, attention, alpha=1.0)
+
     assert faint != strong
 
 
@@ -404,3 +410,47 @@ def test_opacity_rises_with_the_value():
     assert np.abs(a.astype(int) - b.astype(int)).mean() < 6, (
         "a near-flat floor changed the picture as much as a real signal would"
     )
+
+
+def test_a_peak_on_a_noisy_floor_paints_only_the_peak():
+    """
+    The reported failure: a correct peak buried in a busy floor. Dividing by the
+    max maps the floor into the middle of the colormap, so a sky full of patches
+    slightly above average came out as green and yellow blobs while the aeroplane,
+    which held the actual peak, was one small mark among them.
+    """
+    from models.attention_viz import generate_heatmap
+
+    rng = np.random.default_rng(3)
+    weights = np.abs(rng.normal(0, 0.02, 256))
+    weights[8 * 16 + 8] = 0.25
+    photo = Image.new("RGB", (224, 224), (30, 90, 160))
+
+    from models.attention_viz import crop_box
+
+    out = np.array(
+        Image.open(io.BytesIO(generate_heatmap(photo, weights, GEOMETRIES["dinov2"]))).convert("RGB")
+    )
+    left, top, right, bottom = crop_box(224, 224, 224, 256)
+    inside = out[top:bottom, left:right].astype(int)
+    painted = np.abs(inside - np.array([30, 90, 160])).max(axis=2) > 25
+
+    assert painted.mean() < 0.15, f"{100 * painted.mean():.0f}% of the crop was painted over"
+    assert painted[80:120, 80:120].any(), "the peak itself was not painted"
+
+
+def test_the_display_floor_is_relative_to_the_map_not_to_zero():
+    from models.attention_viz import MIN_DISPLAY_SIGMA, display_scale
+
+    weights = np.concatenate([np.full(48, 0.10), [0.40]])
+    scaled = display_scale(weights)
+
+    assert scaled.max() == pytest.approx(1.0)
+    assert scaled[:48].max() == 0.0, "a flat floor above zero still got colour"
+    assert MIN_DISPLAY_SIGMA > 0
+
+
+def test_a_map_with_no_outlier_paints_nothing():
+    from models.attention_viz import display_scale
+
+    assert display_scale(np.full(49, 0.3)).max() == 0.0

@@ -211,3 +211,73 @@ Three subsequent runs reproduced the committed artifact exactly, and the evaluat
 imports nothing that changed. Cause not established. The reproducibility property
 holds in every other observation, and is now recorded as *observed to fail once*
 rather than absolute.
+
+
+---
+
+# Addendum 2, 2026-09-06 — the peak was right, the floor was being painted
+
+The first render fix (opacity following the value) was not enough. Reported again
+on `000000543528`, an aeroplane against sky: warm blobs scattered across the sky
+on a regular lattice, the aeroplane itself barely marked.
+
+## What it was not
+
+Two hypotheses were tested and both are dead.
+
+**Not DINOv2's high-norm artifact tokens.** Measured on that exact image: max
+patch-token norm is **1.03×** the median. There are no outlier tokens to blame.
+(The first test of this used an indoor scene, which has no large uniform region —
+precisely where artifacts would appear. Testing a hypothesis on a sample that
+cannot exhibit it is not a test.)
+
+**Not "the map ignores the query and highlights whatever dominates".** That would
+have explained the shape of arm B's results exactly — strong on large objects,
+weak on small — so it was checked. Over 300 objects, scored with the correct
+exemplar against a deliberately mismatched one:
+
+| exemplar | hit rate |
+|---|---|
+| correct | **34.0 %** |
+| mismatched | 8.7 % |
+
+The query is worth **+25.3 pp**. The map is genuinely conditioned on it.
+
+## What it was
+
+The peak was always in the right place. On `000000543528`, with five different
+aeroplane images as the query, the hottest patch landed **inside the aeroplane's
+box all five times** — peak values +0.11 to +0.20.
+
+The defect was that those peaks sat on a busy floor, and the renderer scaled the
+display from **zero** to the maximum. A saliency map's zero is not a meaningful
+floor: CLIP's map is not centred at all, and DINOv2's is centred by construction,
+so every patch merely above average was mapped into the middle of the colormap.
+A sky full of slightly-above-average patches became green and yellow blobs, and
+the actual peak became one mark among many.
+
+**The display now scales from the map's own bulk**: the floor is
+`mean + 1.5 × std`, so a patch has to stand out from its own map to get any colour
+at all. Calibrated rather than chosen — over 400 maps of each kind, 1.5 σ is where
+the two families paint the same share of the crop, **6.1 %** for CLIP's text map
+and **7.4 %** for DINOv2's, so one rule serves both without a per-method constant.
+
+| painted share of the crop | CLIP text | DINOv2 |
+|---|---|---|
+| scaling from zero (before) | 36.7 % | 46.9 % |
+| from mean + 1.0 σ | 8.2 % | 15.6 % |
+| **from mean + 1.5 σ** | **6.1 %** | **7.4 %** |
+| from mean + 2.0 σ | 4.1 % | 3.1 % |
+
+`display_scale` is monotone, so the hottest patch stays the hottest and no
+localisation figure can move. Verified: `evaluate_heatmap.py --arm 2`,
+`evaluate_dino_saliency.py --arm b` and `--compare` all rewrite their artifacts
+byte-for-byte. `RENDER_VERSION` 5 → 6.
+
+## The lesson this cost twice
+
+Three times now the map has been wrong in a way the pointing game could not see,
+because **the pointing game scores one patch and says nothing about the other
+255**. Arm C was rejected by it correctly; this defect was invisible to it
+entirely. A metric that reads a single pixel of the output cannot be the only
+check on a picture.

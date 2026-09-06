@@ -127,7 +127,12 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
         def __exit__(self, *a):
             return False
 
-    monkeypatch.setattr(image_intake.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+    class FakeOpener:
+        @staticmethod
+        def open(*a, **k):
+            return FakeResponse()
+
+    monkeypatch.setattr(image_intake, "opener", lambda: FakeOpener)
 
     resp = client.post(
         "/api/search/image_url",
@@ -286,7 +291,13 @@ def test_every_image_entry_point_forwards_the_pool_it_was_given(
             return False
 
     monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
-    monkeypatch.setattr(image_intake.urllib.request, "urlopen", lambda *a, **k: FakeResponse())
+
+    class FakeOpener:
+        @staticmethod
+        def open(*a, **k):
+            return FakeResponse()
+
+    monkeypatch.setattr(image_intake, "opener", lambda: FakeOpener)
 
     client.post("/api/search/image", files=jpeg_upload, params={"top_k": 80, "pool": 200})
     client.post(

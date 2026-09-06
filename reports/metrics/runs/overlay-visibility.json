@@ -1,0 +1,29 @@
+{
+  "arm": "C  full ramp, sqrt opacity",
+  "families": [
+    {
+      "arms": {
+        "A  full ramp, linear opacity": 0.0474,
+        "B  ramp from 96, linear opacity": 0.0507,
+        "C  full ramp, sqrt opacity": 0.0959,
+        "D  ramp from 96, sqrt opacity": 0.0955
+      },
+      "family": "clip gradient x activation, 7x7",
+      "n": 200,
+      "salient_share_median": 0.0816
+    },
+    {
+      "arms": {
+        "A  full ramp, linear opacity": 0.0325,
+        "B  ramp from 96, linear opacity": 0.0361,
+        "C  full ramp, sqrt opacity": 0.079,
+        "D  ramp from 96, sqrt opacity": 0.0747
+      },
+      "family": "dinov2 patch similarity, 16x16",
+      "n": 200,
+      "salient_share_median": 0.0781
+    }
+  ],
+  "rule": "the simplest arm whose median visible share reaches the salient share on both families",
+  "visible_delta": 16
+}

@@ -160,15 +160,20 @@ def test_the_sweep_interval_is_what_the_module_says():
 
 
 def test_the_heatmap_cache_key_changes_when_the_renderer_does(monkeypatch):
+    """
+    A hand-bumped version constant was the first fix for this and it failed twice:
+    the renderer changed and nobody remembered. The key now carries a fingerprint of
+    the renderer's own source and constants.
+    """
     import heatmap_service as hs
 
-    monkeypatch.setattr(hs, "RENDER_VERSION", 1)
+    monkeypatch.setattr(hs, "RENDER_FINGERPRINT", "aaaaaaaaaaaa")
     before = cache_key("img7", "a dog", 1_700_000_000)
 
-    monkeypatch.setattr(hs, "RENDER_VERSION", 2)
+    monkeypatch.setattr(hs, "RENDER_FINGERPRINT", "bbbbbbbbbbbb")
     after = cache_key("img7", "a dog", 1_700_000_000)
 
-    assert before != after, "two renderer versions must not share a cache entry"
+    assert before != after, "two renderers must not share a cache entry"
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import ratelimit as ratelimit
 from metrics import SearchMetrics
+from query_refs import QueryRefs
 from search_engine import SearchEngine
 from search_types import UnknownImage
 
@@ -87,6 +88,7 @@ def _engine(collection):
     engine.reranker = PassthroughReranker()
     engine.skip_rerank = False
     engine.metrics = SearchMetrics()
+    engine.query_refs = QueryRefs()
     return engine
 
 

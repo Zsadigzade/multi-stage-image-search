@@ -27,6 +27,7 @@ class DummyEngine:
         self.mode = "exact-cosine"
         self.active_image_model = "facebook/dinov2-base"
         self.image_space_reason = None
+        self.heatmap_calls = []
 
     def get_index_size(self):
         return 1
@@ -53,7 +54,7 @@ class DummyEngine:
         self.added_images.append(path)
         return "added"
 
-    def _response(self):
+    def _response(self, ref=None):
         result = SearchResult(
             image_id="dummy",
             filename="dummy.jpg",
@@ -68,21 +69,26 @@ class DummyEngine:
             retrieval_ms=10,
             rerank_ms=5,
             total_ms=15,
+            query_ref=ref,
         )
 
     async def search_image(self, image, top_k=None, pool=None):
-        return self._response()
+        return self._response(ref="queryref0001")
 
     async def search_text(self, query, top_k=None, pool=None):
         return self._response()
 
-    def get_heatmap(self, image_id, query):
+    def get_heatmap(self, image_id, query, query_ref=None):
+        self.heatmap_calls.append((image_id, query, query_ref))
         img = Image.new("RGB", (1, 1), color=(255, 0, 0))
         buf = io.BytesIO()
         img.save(buf, format="JPEG")
+        drew_with_image = query_ref is not None and self.active_image_model is not None
         return HeatmapResult(
             image_base64=base64.b64encode(buf.getvalue()).decode("utf-8"),
             localised=True,
+            method="dinov2-patch-similarity" if drew_with_image else "clip-query-conditional",
+            model=self.active_image_model if drew_with_image else "ViT-B/32",
         )
 
 

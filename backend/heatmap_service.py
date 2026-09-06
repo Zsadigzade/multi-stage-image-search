@@ -4,10 +4,12 @@ import logging
 import os
 import time
 
+import numpy as np
 from config import settings
 from models.attention_viz import (
     RENDER_VERSION,
     generate_heatmap_base64,
+    geometry_for,
     image_to_base64,
     is_informative,
 )
@@ -18,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 HEATMAP_SWEEP_INTERVAL = 50
 
+CLIP_CONDITIONAL = "clip-query-conditional"
+CLIP_UNCONDITIONAL = "clip-unconditional"
+DINO_PATCH_SIMILARITY = "dinov2-patch-similarity"
+
 NOT_LOCALISED = (
     "This query does not localise in this image: no region of it pushed the "
     "similarity score up. The picture is shown without an overlay rather than "
@@ -25,46 +31,57 @@ NOT_LOCALISED = (
 )
 
 
-def cache_key(image_id: str, query: str, mtime: float) -> str:
-    key = (
-        f"{image_id}|{query or ''}|{settings.CLIP_RETRIEVAL_MODEL}"
-        f"|{int(mtime)}|v{RENDER_VERSION}"
-    )
+def cache_key(image_id: str, query: str, mtime: float, source: str = "clip") -> str:
+    key = f"{image_id}|{query or ''}|{source}|{int(mtime)}|v{RENDER_VERSION}"
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def reference_source(reference: np.ndarray) -> str:
+    digest = hashlib.sha256(np.asarray(reference, dtype=np.float32).tobytes()).hexdigest()
+    return f"dinov2:{digest[:16]}"
+
+
 class HeatmapService:
-    def __init__(self, encoder, metrics=None):
+    def __init__(self, encoder, metrics=None, image_encoder=None):
         self.encoder = encoder
+        self.image_encoder = image_encoder
         self.metrics = metrics
         self.writes = 0
 
-    def render(self, image_id: str, filepath: str, query: str) -> HeatmapResult:
+    def render(
+        self,
+        image_id: str,
+        filepath: str,
+        query: str,
+        reference: np.ndarray | None = None,
+    ) -> HeatmapResult:
         image = Image.open(filepath).convert("RGB")
         try:
             mtime = os.path.getmtime(filepath)
         except OSError:
             mtime = 0
 
-        key_hash = cache_key(image_id, query, mtime)
+        encoder, method, source = self._plan(query, reference)
+        model = encoder.model_name
+        geometry = geometry_for(model)
+
+        key_hash = cache_key(image_id, query, mtime, source)
         paths = {
             True: os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}.jpg"),
             False: os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}-flat.jpg"),
         }
 
-        cached = self._read_cache(paths)
+        cached = self._read_cache(paths, method, model)
         if cached is not None:
             return cached
 
         t0 = time.time()
-        attention = self._attention(image, query)
+        attention = self._attention(image, query, method, reference)
         localised = is_informative(attention)
 
         try:
             if localised:
-                b64 = generate_heatmap_base64(
-                    image, attention, model_name=settings.CLIP_RETRIEVAL_MODEL
-                )
+                b64 = generate_heatmap_base64(image, attention, geometry)
             else:
                 b64 = image_to_base64(image)
         except Exception as exc:
@@ -79,10 +96,19 @@ class HeatmapService:
             except Exception:
                 logger.debug("Could not record the heatmap metric")
 
-        return self._result(b64, localised)
+        return self._result(b64, localised, method, model)
 
-    def _attention(self, image: Image.Image, query: str):
+    def _plan(self, query: str, reference: np.ndarray | None):
+        if reference is not None and self.image_encoder is not None:
+            return self.image_encoder, DINO_PATCH_SIMILARITY, reference_source(reference)
         if query and query.strip():
+            return self.encoder, CLIP_CONDITIONAL, "clip"
+        return self.encoder, CLIP_UNCONDITIONAL, "clip"
+
+    def _attention(self, image: Image.Image, query: str, method: str, reference):
+        if method == DINO_PATCH_SIMILARITY:
+            return self.image_encoder.patch_similarity(image, reference)
+        if method == CLIP_CONDITIONAL:
             try:
                 return self.encoder.get_query_conditional_attention(image, query)
             except Exception as exc:
@@ -90,20 +116,23 @@ class HeatmapService:
         return self.encoder.get_image_attention(image)
 
     @staticmethod
-    def _result(b64: str, localised: bool) -> HeatmapResult:
+    def _result(b64: str, localised: bool, method: str, model: str) -> HeatmapResult:
         return HeatmapResult(
             image_base64=b64,
             localised=localised,
             reason=None if localised else NOT_LOCALISED,
+            method=method,
+            model=model,
         )
 
-    def _read_cache(self, paths: dict[bool, str]) -> HeatmapResult | None:
+    def _read_cache(self, paths: dict[bool, str], method: str, model: str) -> HeatmapResult | None:
         for localised, path in paths.items():
             try:
                 if os.path.isfile(path):
                     with open(path, "rb") as handle:
                         raw = handle.read()
-                    return self._result(base64.b64encode(raw).decode("utf-8"), localised)
+                    b64 = base64.b64encode(raw).decode("utf-8")
+                    return self._result(b64, localised, method, model)
             except Exception:
                 logger.debug("Heatmap cache read failed; regenerating")
         return None

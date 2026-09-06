@@ -45,17 +45,38 @@ def test_stats_reports_how_heatmaps_are_made(client):
 
     from models.clip_encoder import GRADCAM_DEPTH
 
-    assert body["heatmap"]["method"] == "gradient x activation"
-    assert body["heatmap"]["depth_fraction"] == GRADCAM_DEPTH
-    assert body["heatmap"]["patch_grid"] == [7, 7]
-    assert body["heatmap"]["conditioned_on"] == "text query"
+    text = body["heatmap"]["text"]
+
+    assert text["model"] == "ViT-B/32"
+    assert text["method"] == "gradient x activation"
+    assert text["depth_fraction"] == GRADCAM_DEPTH
+    assert text["patch_grid"] == [7, 7]
+    assert text["conditioned_on"] == "text query"
+
+
+def test_stats_reports_the_image_map_separately_from_the_text_one(client):
+    body = client.get("/api/stats").json()
+
+    assert body["heatmap"]["image"] != body["heatmap"]["text"], (
+        "one heatmap entry cannot describe two different maps"
+    )
+
+
+def test_the_image_map_is_never_reported_as_conditioned_on_text(client):
+    image = client.get("/api/stats").json()["heatmap"]["image"]
+
+    assert image["conditioned_on"] in (None, "query image")
+
+
+def test_the_image_map_reports_no_localisation_because_none_was_measured(client):
+    assert client.get("/api/stats").json()["heatmap"]["image"]["localisation"] is None
 
 
 def test_stats_reports_localisation_with_its_control(client):
     import routes.system
 
     body = client.get("/api/stats").json()
-    localisation = body["heatmap"]["localisation"]
+    localisation = body["heatmap"]["text"]["localisation"]
 
     assert localisation == routes.system.HEATMAP_LOCALISATION
     if localisation is not None:
@@ -157,7 +178,7 @@ def test_a_map_that_localises_nothing_returns_the_plain_image_and_says_so(client
     from heatmap_service import NOT_LOCALISED
     from search_types import HeatmapResult
 
-    engine.get_heatmap = lambda image_id, query: HeatmapResult(
+    engine.get_heatmap = lambda image_id, query, query_ref=None: HeatmapResult(
         image_base64="abc", localised=False, reason=NOT_LOCALISED
     )
 

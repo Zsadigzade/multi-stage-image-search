@@ -4,6 +4,7 @@ import image_index
 import numpy as np
 import pytest
 from metrics import SearchMetrics
+from query_refs import QueryRefs
 from search_engine import SearchEngine
 from search_types import ImageSpaceUnavailable, UnknownImage
 
@@ -62,6 +63,7 @@ def _engine(with_dino):
     engine.reranker = PassthroughReranker()
     engine.skip_rerank = False
     engine.metrics = SearchMetrics()
+    engine.query_refs = QueryRefs()
     return engine
 
 

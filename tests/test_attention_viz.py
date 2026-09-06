@@ -2,7 +2,12 @@ import io
 
 import numpy as np
 import pytest
-from models.attention_viz import generate_heatmap, generate_heatmap_base64
+from models.attention_viz import (
+    GEOMETRIES,
+    generate_heatmap,
+    generate_heatmap_base64,
+    geometry_for,
+)
 from PIL import Image
 
 
@@ -12,72 +17,72 @@ def image():
 
 
 def test_generate_heatmap_bytes(image):
-    raw = generate_heatmap(image, np.random.rand(49), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(49))
     assert isinstance(raw, (bytes, bytearray))
     assert raw[:2] == b"\xff\xd8"
 
 
 def test_output_matches_input_size(image):
-    raw = generate_heatmap(image, np.random.rand(49), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(49))
     assert Image.open(__import__("io").BytesIO(raw)).size == image.size
 
 
 def test_explicit_output_size(image):
-    raw = generate_heatmap(image, np.random.rand(49), model_name="ViT-B/32", output_size=(32, 24))
+    raw = generate_heatmap(image, np.random.rand(49), output_size=(32, 24))
     assert Image.open(__import__("io").BytesIO(raw)).size == (32, 24)
 
 
 def test_vit_l14_grid(image):
-    raw = generate_heatmap(image, np.random.rand(256), model_name="ViT-L/14")
+    raw = generate_heatmap(image, np.random.rand(256), GEOMETRIES["ViT-L/14"])
     assert len(raw) > 0
 
 
 def test_square_grid_is_auto_detected(image):
-    raw = generate_heatmap(image, np.random.rand(196), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(196))
     assert len(raw) > 0
 
 
 def test_non_square_mismatch_is_padded(image):
-    raw = generate_heatmap(image, np.random.rand(40), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(40))
     assert len(raw) > 0
 
 
 def test_non_square_mismatch_is_trimmed(image):
-    raw = generate_heatmap(image, np.random.rand(60), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(60))
     assert len(raw) > 0
 
 
 def test_constant_attention_does_not_divide_by_zero(image):
-    raw = generate_heatmap(image, np.full(49, 0.5), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.full(49, 0.5))
     assert len(raw) > 0
 
 
 def test_negative_values_are_normalised(image):
-    raw = generate_heatmap(image, np.linspace(-0.3, 0.4, 49), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.linspace(-0.3, 0.4, 49))
     assert len(raw) > 0
 
 
 def test_two_dimensional_input_is_flattened(image):
-    raw = generate_heatmap(image, np.random.rand(7, 7), model_name="ViT-B/32")
+    raw = generate_heatmap(image, np.random.rand(7, 7))
     assert len(raw) > 0
 
 
-def test_unknown_model_falls_back_to_default_grid(image):
-    raw = generate_heatmap(image, np.random.rand(49), model_name="ViT-H/99")
+def test_an_unknown_geometry_falls_back_to_the_default_grid(image):
+    raw = generate_heatmap(image, np.random.rand(49), geometry_for("ViT-H/99"))
     assert len(raw) > 0
 
 
 def test_base64_wrapper_decodes(image):
     import base64
 
-    b64 = generate_heatmap_base64(image, np.random.rand(49), model_name="ViT-B/32")
+    b64 = generate_heatmap_base64(image, np.random.rand(49))
     assert base64.b64decode(b64)[:2] == b"\xff\xd8"
 
 
 def test_alpha_changes_output(image):
     attention = np.random.rand(49)
-    faint = generate_heatmap(image, attention, model_name="ViT-B/32", alpha=0.0)
-    strong = generate_heatmap(image, attention, model_name="ViT-B/32", alpha=1.0)
+    faint = generate_heatmap(image, attention, alpha=0.0)
+    strong = generate_heatmap(image, attention, alpha=1.0)
     assert faint != strong
 
 
@@ -194,3 +199,73 @@ def test_a_peaked_map_is_informative():
     weights[24] = 1.0
 
     assert is_informative(weights) is True
+
+
+def test_a_geometry_carries_the_resize_not_only_the_grid():
+    from models.attention_viz import GEOMETRIES
+
+    clip = GEOMETRIES["ViT-B/32"]
+    dino = GEOMETRIES["dinov2"]
+
+    assert (clip.grid, clip.input_size, clip.resize_short) == ((7, 7), 224, 224)
+    assert (dino.grid, dino.input_size, dino.resize_short) == ((16, 16), 224, 256)
+
+
+def test_the_default_geometry_renders_exactly_what_the_old_signature_did(image):
+    from models.attention_viz import GEOMETRIES, generate_heatmap
+
+    attention = np.linspace(0.0, 1.0, 49)
+
+    assert generate_heatmap(image, attention) == generate_heatmap(
+        image, attention, GEOMETRIES["ViT-B/32"]
+    )
+
+
+def test_the_dinov2_overlay_is_inset_on_all_four_sides_of_a_square_image():
+    from models.attention_viz import GEOMETRIES, crop_box, generate_heatmap
+
+    weights = np.zeros(256)
+    weights[8 * 16 + 8] = 1.0
+    image = Image.new("RGB", (500, 500), color=(10, 10, 10))
+
+    out = np.array(
+        Image.open(io.BytesIO(generate_heatmap(image, weights, GEOMETRIES["dinov2"]))).convert(
+            "RGB"
+        )
+    )
+    left, top, right, bottom = crop_box(500, 500, 224, 256)
+
+    assert left > 0 and top > 0, "the test is meaningless if the crop is the whole image"
+    assert int(out[:, : left - 1, 0].max()) < 40, "colour was painted left of the crop"
+    assert int(out[:, right + 2 :, 0].max()) < 40, "colour was painted right of the crop"
+    assert int(out[: top - 1, :, 0].max()) < 40, "colour was painted above the crop"
+    assert int(out[bottom + 2 :, :, 0].max()) < 40, "colour was painted below the crop"
+
+
+def test_the_hot_dinov2_patch_lands_where_dinov2_saw_it_not_where_clip_would():
+    from models.attention_viz import GEOMETRIES, generate_heatmap, patch_centre
+
+    row, col = 4, 13
+    weights = np.zeros(256)
+    weights[row * 16 + col] = 1.0
+    image = Image.new("RGB", (640, 426), color=(10, 10, 10))
+
+    out = np.array(
+        Image.open(io.BytesIO(generate_heatmap(image, weights, GEOMETRIES["dinov2"]))).convert(
+            "RGB"
+        )
+    )
+    expected, _ = patch_centre(row, col, 16, 16, 640, 426, 224, 256)
+    clip_would, _ = patch_centre(row, col, 16, 16, 640, 426, 224, 224)
+
+    assert abs(_hot_column(out) - expected) < 12
+    assert abs(expected - clip_would) > 8, "the two geometries have to disagree here"
+    assert abs(_hot_column(out) - clip_would) > 8, "drawn at CLIP's position, not DINOv2's"
+
+
+def test_an_unknown_model_name_still_resolves_to_clips_geometry():
+    from models.attention_viz import GEOMETRIES, geometry_for
+
+    assert geometry_for("ViT-H/99") == GEOMETRIES["ViT-B/32"]
+    assert geometry_for("facebook/dinov2-base") == GEOMETRIES["dinov2"]
+    assert geometry_for("ViT-L/14").grid == (16, 16)

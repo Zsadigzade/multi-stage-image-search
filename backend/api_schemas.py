@@ -68,6 +68,7 @@ class SearchResponseOut(BaseModel):
     rerank_ms: float
     total_ms: float
     query: str
+    query_ref: str | None = None
 
 
 def result_to_out(result: SearchResult) -> SearchResultOut:
@@ -95,4 +96,5 @@ def response_to_out(response: SearchResponse, query: str) -> SearchResponseOut:
         rerank_ms=response.rerank_ms,
         total_ms=response.total_ms,
         query=query,
+        query_ref=response.query_ref,
     )

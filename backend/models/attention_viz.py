@@ -1,6 +1,7 @@
 import base64
 import io
 import logging
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -8,20 +9,36 @@ from PIL import Image
 
 logger = logging.getLogger(__name__)
 
-PATCH_GRID = {
-    "ViT-B/32": (7, 7),
-    "ViT-B/16": (14, 14),
-    "ViT-L/14": (16, 16),
+
+@dataclass(frozen=True)
+class Geometry:
+    grid: tuple[int, int]
+    input_size: int = 224
+    resize_short: int = 224
+
+
+GEOMETRIES = {
+    "ViT-B/32": Geometry((7, 7)),
+    "ViT-B/16": Geometry((14, 14)),
+    "ViT-L/14": Geometry((16, 16)),
+    "dinov2": Geometry((16, 16), 224, 256),
 }
 
+DEFAULT_GEOMETRY = GEOMETRIES["ViT-B/32"]
 
-RENDER_VERSION = 2
-
-CLIP_INPUT = 224
+RENDER_VERSION = 3
 
 OUTSIDE_CROP_DIM = 0.45
 
 MIN_TOP3_MASS = 0.20
+
+
+def geometry_for(model_name: str) -> Geometry:
+    if model_name in GEOMETRIES:
+        return GEOMETRIES[model_name]
+    if "dinov2" in model_name:
+        return GEOMETRIES["dinov2"]
+    return DEFAULT_GEOMETRY
 
 
 def is_informative(attention_weights: np.ndarray, min_top3_mass: float = MIN_TOP3_MASS) -> bool:
@@ -38,7 +55,7 @@ def is_informative(attention_weights: np.ndarray, min_top3_mass: float = MIN_TOP
 def crop_box(
     width: int,
     height: int,
-    input_size: int = CLIP_INPUT,
+    input_size: int = 224,
     resize_short: int | None = None,
 ) -> tuple[int, int, int, int]:
     resize_short = input_size if resize_short is None else resize_short
@@ -61,7 +78,7 @@ def patch_centre(
     grid_w: int,
     width: int,
     height: int,
-    input_size: int = CLIP_INPUT,
+    input_size: int = 224,
     resize_short: int | None = None,
 ) -> tuple[float, float]:
     left, top, right, bottom = crop_box(width, height, input_size, resize_short)
@@ -70,74 +87,66 @@ def patch_centre(
     return x, y
 
 
+def _fit_to_grid(weights: np.ndarray, grid: tuple[int, int]) -> tuple[np.ndarray, tuple[int, int]]:
+    grid_h, grid_w = grid
+    expected = grid_h * grid_w
+    if len(weights) == expected:
+        return weights, grid
+
+    logger.warning(
+        f"Expected {expected} patches ({grid_h}x{grid_w}) but got {len(weights)}, trying to fix it."
+    )
+    side = int(np.sqrt(len(weights)))
+    if side * side == len(weights):
+        logger.info(f"Using a {side}x{side} grid instead")
+        return weights, (side, side)
+
+    if len(weights) < expected:
+        weights = np.pad(weights, (0, expected - len(weights)), mode="edge")
+    else:
+        weights = weights[:expected]
+    logger.info(f"Resized attention to {len(weights)} patches")
+    return weights, grid
+
+
 def generate_heatmap(
     image: Image.Image,
     attention_weights: np.ndarray,
-    model_name: str = "ViT-B/32",
+    geometry: Geometry = DEFAULT_GEOMETRY,
     alpha: float = 0.45,
     colormap: int = cv2.COLORMAP_JET,
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
-    grid_h, grid_w = PATCH_GRID.get(model_name, (7, 7))
-    n_patches = grid_h * grid_w
-
-    weights = attention_weights.flatten()
-
-    if len(weights) != n_patches:
-        logger.warning(
-            f"Expected {n_patches} patches ({grid_h}x{grid_w}) for {model_name} "
-            f"but got {len(weights)}, trying to fix it."
-        )
-        sqrt_patches = int(np.sqrt(len(weights)))
-        if sqrt_patches * sqrt_patches == len(weights):
-            grid_h, grid_w = sqrt_patches, sqrt_patches
-            logger.info(f"Using a {grid_h}x{grid_w} grid instead")
-        else:
-            if len(weights) < n_patches:
-                weights = np.pad(weights, (0, n_patches - len(weights)), mode="edge")
-            else:
-                weights = weights[:n_patches]
-            logger.info(f"Resized attention to {len(weights)} patches")
+    weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
 
     weights = np.clip(weights, 0.0, None)
     w_max = weights.max()
     weights = weights / w_max if w_max > 0 else np.zeros_like(weights)
 
-    heatmap_small = weights.reshape(grid_h, grid_w).astype(np.float32)
-
     orig_w, orig_h = image.size
     orig_np = np.array(image.convert("RGB"))
 
-    left, top, right, bottom = crop_box(orig_w, orig_h)
-    crop_w, crop_h = right - left, bottom - top
+    left, top, right, bottom = crop_box(orig_w, orig_h, geometry.input_size, geometry.resize_short)
 
     heatmap_crop = cv2.resize(
-        heatmap_small,
-        (crop_w, crop_h),
+        weights.reshape(grid_h, grid_w).astype(np.float32),
+        (right - left, bottom - top),
         interpolation=cv2.INTER_CUBIC,
     )
-    heatmap_crop = np.clip(heatmap_crop, 0.0, 1.0)
+    colored = cv2.applyColorMap((np.clip(heatmap_crop, 0.0, 1.0) * 255).astype(np.uint8), colormap)
+    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)
 
-    heatmap_uint8 = (heatmap_crop * 255).astype(np.uint8)
-    colored = cv2.applyColorMap(heatmap_uint8, colormap)
-    colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB)
-
-    blended = (orig_np.astype(np.float32) * OUTSIDE_CROP_DIM).astype(np.float32)
+    blended = orig_np.astype(np.float32) * OUTSIDE_CROP_DIM
     window = orig_np[top:bottom, left:right].astype(np.float32)
-    blended[top:bottom, left:right] = (
-        alpha * colored_rgb.astype(np.float32) + (1.0 - alpha) * window
-    )
-    blended = np.clip(blended, 0, 255).astype(np.uint8)
+    blended[top:bottom, left:right] = alpha * colored_rgb + (1.0 - alpha) * window
 
-    result_image = Image.fromarray(blended)
-
+    result_image = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
     if output_size is not None:
         result_image = result_image.resize(output_size, Image.LANCZOS)
 
     buf = io.BytesIO()
     result_image.save(buf, format="JPEG", quality=88)
-    buf.seek(0)
-    return buf.read()
+    return buf.getvalue()
 
 
 def image_to_base64(image: Image.Image, quality: int = 88) -> str:
@@ -149,10 +158,9 @@ def image_to_base64(image: Image.Image, quality: int = 88) -> str:
 def generate_heatmap_base64(
     image: Image.Image,
     attention_weights: np.ndarray,
-    model_name: str = "ViT-B/32",
+    geometry: Geometry = DEFAULT_GEOMETRY,
     alpha: float = 0.45,
 ) -> str:
-    import base64
-
-    raw = generate_heatmap(image, attention_weights, model_name, alpha)
-    return base64.b64encode(raw).decode("utf-8")
+    return base64.b64encode(generate_heatmap(image, attention_weights, geometry, alpha)).decode(
+        "utf-8"
+    )

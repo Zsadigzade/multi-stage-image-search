@@ -3,12 +3,14 @@ import os
 import pytest
 from heatmap_service import HEATMAP_SWEEP_INTERVAL, HeatmapService, cache_key
 from metrics import METRIC_SAMPLES, SearchMetrics
+from query_refs import QueryRefs
 from search_engine import SearchEngine
 
 
 def _engine() -> SearchEngine:
     engine = SearchEngine.__new__(SearchEngine)
     engine.metrics = SearchMetrics()
+    engine.query_refs = QueryRefs()
     return engine
 
 
@@ -182,3 +184,127 @@ def test_every_input_the_overlay_depends_on_is_in_the_cache_key(changed):
     base = {"image_id": "img7", "query": "a dog", "mtime": 1_700_000_000}
 
     assert cache_key(**base) != cache_key(**{**base, **changed})
+
+
+class _FakeDino:
+    model_name = "facebook/dinov2-base"
+
+    def __init__(self):
+        self.seen = []
+
+    def patch_similarity(self, image, reference):
+        import numpy as np
+
+        self.seen.append(reference)
+        scores = np.full(256, -0.01, dtype=np.float32)
+        scores[int(abs(float(reference[0])) * 100) % 256] = 1.0
+        return scores
+
+
+class _FakeClip:
+    model_name = "ViT-B/32"
+
+    def __init__(self):
+        self.conditional = 0
+        self.unconditional = 0
+
+    def get_query_conditional_attention(self, image, query):
+        import numpy as np
+
+        self.conditional += 1
+        weights = np.full(49, 0.01, dtype=np.float32)
+        weights[10] = 1.0
+        return weights
+
+    def get_image_attention(self, image):
+        import numpy as np
+
+        self.unconditional += 1
+        weights = np.full(49, 0.01, dtype=np.float32)
+        weights[20] = 1.0
+        return weights
+
+
+@pytest.fixture
+def photo(tmp_path):
+    from PIL import Image
+
+    path = tmp_path / "000000000042.jpg"
+    Image.new("RGB", (200, 150), (90, 110, 130)).save(path, "JPEG")
+    return str(path)
+
+
+def _service(tmp_path, monkeypatch, image_encoder=None):
+    import heatmap_service as hs
+
+    monkeypatch.setattr(hs.settings, "HEATMAP_CACHE_DIR", str(tmp_path))
+    return HeatmapService(_FakeClip(), image_encoder=image_encoder)
+
+
+def test_an_image_query_is_explained_by_the_model_that_ranked_it(tmp_path, monkeypatch, photo):
+    import numpy as np
+
+    dino = _FakeDino()
+    service = _service(tmp_path / "cache", monkeypatch, image_encoder=dino)
+    (tmp_path / "cache").mkdir(exist_ok=True)
+
+    result = service.render("000000000042", photo, "", reference=np.array([0.5, 0.1], np.float32))
+
+    assert result.model == "facebook/dinov2-base"
+    assert result.method == "dinov2-patch-similarity"
+    assert service.encoder.unconditional == 0, "CLIP drew a map for a DINOv2 search"
+    assert len(dino.seen) == 1
+
+
+def test_without_a_reference_the_clip_map_still_answers(tmp_path, monkeypatch, photo):
+    service = _service(tmp_path / "cache", monkeypatch)
+    (tmp_path / "cache").mkdir(exist_ok=True)
+
+    result = service.render("000000000042", photo, "a dog on grass")
+
+    assert result.model == "ViT-B/32"
+    assert result.method == "clip-query-conditional"
+    assert service.encoder.conditional == 1
+
+
+def test_an_unconditional_clip_map_says_so(tmp_path, monkeypatch, photo):
+    service = _service(tmp_path / "cache", monkeypatch)
+    (tmp_path / "cache").mkdir(exist_ok=True)
+
+    result = service.render("000000000042", photo, "")
+
+    assert result.method == "clip-unconditional"
+    assert service.encoder.unconditional == 1
+
+
+def test_two_query_images_do_not_share_one_cached_overlay(tmp_path, monkeypatch, photo):
+    import numpy as np
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    service = _service(cache, monkeypatch, image_encoder=_FakeDino())
+
+    first = service.render("000000000042", photo, "", reference=np.array([0.5, 0.1], np.float32))
+    second = service.render("000000000042", photo, "", reference=np.array([0.9, 0.1], np.float32))
+
+    assert first.image_base64 != second.image_base64
+
+
+def test_the_clip_and_dino_overlays_for_one_image_do_not_collide(tmp_path, monkeypatch, photo):
+    import numpy as np
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    service = _service(cache, monkeypatch, image_encoder=_FakeDino())
+
+    clip_map = service.render("000000000042", photo, "")
+    dino_map = service.render("000000000042", photo, "", reference=np.array([0.5, 0.1], np.float32))
+
+    assert clip_map.image_base64 != dino_map.image_base64
+    assert clip_map.model != dino_map.model
+
+
+def test_the_source_of_the_map_is_part_of_the_cache_key():
+    base = {"image_id": "img7", "query": "", "mtime": 1_700_000_000}
+
+    assert cache_key(**base, source="clip") != cache_key(**base, source="dinov2:abc123")

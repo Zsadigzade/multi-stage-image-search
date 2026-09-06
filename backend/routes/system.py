@@ -6,7 +6,7 @@ from config import settings
 from fastapi import APIRouter
 from heatmap_quality import load_localisation
 from metrics import METRIC_SAMPLES
-from models.attention_viz import PATCH_GRID
+from models.attention_viz import geometry_for
 from models.clip_encoder import GRADCAM_DEPTH
 from score_scale import load_anchors
 
@@ -25,7 +25,7 @@ async def health():
 @router.get("/stats")
 async def get_stats():
     engine = engine_state.engine
-    grid = PATCH_GRID.get(settings.CLIP_RETRIEVAL_MODEL, (7, 7))
+    image_model = engine.active_image_model_name() if engine else None
 
     return {
         "indexed_images": engine.get_index_size() if engine else 0,
@@ -37,13 +37,35 @@ async def get_stats():
         "image_query_space": engine.image_space() if engine else None,
         "image_query_reason": engine.image_space_reason if engine else None,
         "heatmap": {
-            "method": "gradient x activation",
-            "depth_fraction": GRADCAM_DEPTH,
-            "patch_grid": list(grid),
-            "conditioned_on": "text query",
-            "localisation": HEATMAP_LOCALISATION,
+            "text": {
+                "model": settings.CLIP_RETRIEVAL_MODEL,
+                "method": "gradient x activation",
+                "depth_fraction": GRADCAM_DEPTH,
+                "patch_grid": list(geometry_for(settings.CLIP_RETRIEVAL_MODEL).grid),
+                "conditioned_on": "text query",
+                "localisation": HEATMAP_LOCALISATION,
+            },
+            "image": _image_heatmap(image_model),
         },
         "score_anchors": SCORE_ANCHORS,
+    }
+
+
+def _image_heatmap(image_model: str | None) -> dict:
+    if image_model is None:
+        return {
+            "model": settings.CLIP_RETRIEVAL_MODEL,
+            "method": "clip attention",
+            "patch_grid": list(geometry_for(settings.CLIP_RETRIEVAL_MODEL).grid),
+            "conditioned_on": None,
+            "localisation": None,
+        }
+    return {
+        "model": image_model,
+        "method": "patch similarity",
+        "patch_grid": list(geometry_for(image_model).grid),
+        "conditioned_on": "query image",
+        "localisation": None,
     }
 
 

@@ -33,10 +33,10 @@ def _panel(image: Image.Image, caption: str) -> Image.Image:
 
 def _heatmap_panel(engine, image, query, caption):
     from config import settings
-    from models.attention_viz import generate_heatmap
+    from models.attention_viz import generate_heatmap, geometry_for
 
     attention = engine.retrieval_encoder.get_query_conditional_attention(image, query)
-    raw = generate_heatmap(image, attention, model_name=settings.CLIP_RETRIEVAL_MODEL)
+    raw = generate_heatmap(image, attention, geometry_for(settings.CLIP_RETRIEVAL_MODEL))
 
     return _panel(Image.open(io.BytesIO(raw)), caption)
 

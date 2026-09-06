@@ -28,6 +28,7 @@ class SearchResponse:
     retrieval_ms: float = 0.0
     rerank_ms: float = 0.0
     total_ms: float = 0.0
+    query_ref: str | None = None
 
 
 @dataclass
@@ -35,3 +36,5 @@ class HeatmapResult:
     image_base64: str
     localised: bool
     reason: str | None = None
+    method: str = "clip-query-conditional"
+    model: str = ""

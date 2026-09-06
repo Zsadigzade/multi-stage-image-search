@@ -10,6 +10,7 @@ from metrics import SearchMetrics
 from models.clip_encoder import CLIPEncoder
 from models.cross_encoder import CrossEncoderReranker
 from PIL import Image
+from query_refs import QueryRefs
 from search_types import (
     HeatmapResult,
     ImageSpaceUnavailable,
@@ -44,7 +45,10 @@ class SearchEngine:
             logger.info("SKIP_RERANK_ON_CPU is set, so stage 2 is off and we keep stage 1 order.")
 
         self.metrics = SearchMetrics()
-        self.heatmaps = HeatmapService(self.retrieval_encoder, self.metrics)
+        self.query_refs = QueryRefs()
+        self.heatmaps = HeatmapService(
+            self.retrieval_encoder, self.metrics, image_encoder=self.dino_encoder
+        )
 
         logger.info(
             f"SearchEngine ready in {time.time() - t0:.1f}s. "
@@ -177,7 +181,7 @@ class SearchEngine:
         def rank(raw):
             return self._rank_by_image(state["query_emb"], raw, resolved_k)
 
-        return self._execute("image", retrieve, rank)
+        return self._execute("image", retrieve, rank, state)
 
     async def search_similar(
         self, image_id: str, top_k: int | None = None, pool: int | None = None
@@ -198,9 +202,9 @@ class SearchEngine:
         def rank(raw):
             return self._rank_by_image(state["query_emb"], raw, resolved_k)
 
-        return self._execute("similar", retrieve, rank)
+        return self._execute("similar", retrieve, rank, state)
 
-    def _execute(self, mode: str, retrieve, rank) -> SearchResponse:
+    def _execute(self, mode: str, retrieve, rank, state: dict | None = None) -> SearchResponse:
         t_start = time.time()
 
         t1 = time.time()
@@ -226,13 +230,21 @@ class SearchEngine:
             retrieval_ms=round(retrieval_ms, 1),
             rerank_ms=round(rerank_ms, 1),
             total_ms=round(total_ms, 1),
+            query_ref=self._remember_query(state),
         )
 
-    def get_heatmap(self, image_id: str, query: str) -> HeatmapResult:
+    def _remember_query(self, state: dict | None) -> str | None:
+        if state is None or "query_emb" not in state:
+            return None
+        return self.query_refs.put(state["query_emb"])
+
+    def get_heatmap(self, image_id: str, query: str, query_ref: str | None = None) -> HeatmapResult:
         filepath = self.get_image_path(image_id)
         if not filepath:
             raise FileNotFoundError(f"Image not found locally: {image_id}")
-        return self.heatmaps.render(image_id, filepath, query)
+        return self.heatmaps.render(
+            image_id, filepath, query, reference=self.query_refs.get(query_ref)
+        )
 
     def assert_image_space(self) -> None:
         self._image_collection()

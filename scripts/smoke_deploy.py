@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import concurrent.futures
 import hashlib
 import json
 import sys
@@ -25,6 +26,16 @@ MAX_SEARCH_MS = 5000
 
 PROBE_TOP_K = [10, 24, 50]
 MAX_TOP_K = 50
+
+
+HEAVY_PER_MIN = 30
+
+HEAVY_BURST = 10
+
+# The probe has to be concurrent. One heatmap call costs about two seconds, so a
+# sequential flood never outruns a bucket refilling at 30/min - the check would
+# pass whether the limiter existed or not.
+HEAVY_FLOOD = HEAVY_BURST * 4
 
 
 class SmokeFailure(Exception):
@@ -235,19 +246,29 @@ def check_rate_limit(base: str) -> None:
     if image_id is None:
         raise SmokeFailure("could not obtain an image id to probe the rate limiter")
 
-    saw_429 = False
-    for _ in range(25):
+    def probe(n: int) -> int:
         try:
-            status, _, _ = _request(base + f"/api/images/{image_id}/heatmap?query=probe")
+            status, _, _ = _request(base + f"/api/images/{image_id}/heatmap?query=probe{n}")
+            return status
         except urllib.error.HTTPError as exc:
-            if exc.code == 429:
-                saw_429 = True
-                break
-            raise SmokeFailure(f"heatmap flood returned HTTP {exc.code}") from exc
-    if saw_429:
-        print("  rate limiter refused a heatmap flood with 429")
+            return exc.code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=HEAVY_FLOOD) as pool:
+        codes = list(pool.map(probe, range(HEAVY_FLOOD)))
+
+    refused = codes.count(429)
+    unexpected = {c for c in codes} - {200, 429}
+    if unexpected:
+        raise SmokeFailure(f"heatmap flood returned {sorted(unexpected)}")
+
+    if refused:
+        print(f"  rate limiter refused {refused} of {HEAVY_FLOOD} concurrent heatmap calls")
     else:
-        print("  NOTE: no 429 after 25 heatmap calls, so the limiter is off or very high")
+        raise SmokeFailure(
+            f"{HEAVY_FLOOD} concurrent heatmap calls drew no 429. The heavy budget is "
+            f"{HEAVY_PER_MIN}/min with a burst of {HEAVY_BURST}, so a flood this size "
+            "has to trip it: the limiter is off, misconfigured, or not on this path."
+        )
 
 
 def main() -> int:

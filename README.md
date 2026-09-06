@@ -261,10 +261,10 @@ right trade for a public demo, but a lecture hall shares a budget.
 ## Tests
 
 ```powershell
-pytest                                # 277
+pytest                                # 287
 pytest -m "not slow"                  # the fast suite, a few seconds
 pytest -m slow                        # loads the real model weights
-cd frontend; npx vitest --run         # 102
+cd frontend; npx vitest --run         # 106
 ruff check .
 ```
 
@@ -283,6 +283,7 @@ artifacts byte-for-byte, so any change to a published number shows up as a diff:
 python scripts/evaluate_heatmap.py --arm 2
 python scripts/evaluate_dino_saliency.py --arm b
 python scripts/evaluate_image_search.py --space dinov2
+python scripts/measure_corpus_scope.py
 ```
 
 Full command list in

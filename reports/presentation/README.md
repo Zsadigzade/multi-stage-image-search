@@ -29,4 +29,13 @@ figures a reviewer is most likely to press on:
 
 - **Recall@K ceiling curve** — `../metrics/recall-ceiling-curve.png`, `notebooks/04_colab_recall_ceiling.ipynb`
 - **Pointing-game hit rates with per-stratum controls** — `../metrics/heatmap-localisation.md`
+  for the text path, `../metrics/dino-saliency.md` for the image path. **The two are not
+  comparable to each other**: one points with a word, the other with a picture.
 - **Score distributions and the overlap** — `../metrics/score-scale.md`
+- **What the corpus can be asked** — `../metrics/corpus-scope.md`, which is where the
+  answer to "why not just use a bigger dataset" lives.
+
+**The deck predates DINOv2 answering image queries and their saliency.** Its slides are
+still accurate about the text path, which is most of them; check any image-query or
+heatmap slide against `../metrics/dino-saliency.md` before presenting, and rebuild if a
+figure has moved.

@@ -15,6 +15,26 @@
 
 ---
 
+> ### Since this report was written — added 2026-09-06, body unchanged
+>
+> This is a progress report for a period ending **2026-08-26** and its figures are
+> left exactly as they were measured then. Four things below have since been
+> superseded. Nothing in the body has been edited; this note exists so a figure
+> here is not mistaken for the current one.
+>
+> | Stated here | Now |
+> |---|---|
+> | Image queries ranked by CLIP, P@10 **72.2 %** | **DINOv2 ViT-B/14**, P@10 **80.9 %**, +8.7 pp CI [+6.6, +10.8] — `metrics/dinov2-image-search.md` |
+> | One saliency mechanism, CLIP | **Three**, chosen by query type; an image query is explained by the model that ranked it, +27.5 pp over what it replaced — `metrics/dino-saliency.md` |
+> | 42 vitest, 213 pytest | 106 vitest, 287 pytest |
+> | Candidate pool fixed at 50 | A request parameter, default 50, capped at 200 |
+>
+> Also measured since, and not covered here at all: **the corpus is closed-domain** —
+> `metrics/corpus-scope.md`. [`TECHNICAL_REFERENCE.md`](TECHNICAL_REFERENCE.md) is the
+> living document and is current.
+
+---
+
 ## Executive summary
 
 Stage 1 built a system and asserted it worked. Stage 2 measured it, and the

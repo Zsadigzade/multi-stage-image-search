@@ -429,7 +429,9 @@ def test_a_peak_on_a_noisy_floor_paints_only_the_peak():
     from models.attention_viz import crop_box
 
     out = np.array(
-        Image.open(io.BytesIO(generate_heatmap(photo, weights, GEOMETRIES["dinov2"]))).convert("RGB")
+        Image.open(io.BytesIO(generate_heatmap(photo, weights, GEOMETRIES["dinov2"]))).convert(
+            "RGB"
+        )
     )
     left, top, right, bottom = crop_box(224, 224, 224, 256)
     inside = out[top:bottom, left:right].astype(int)

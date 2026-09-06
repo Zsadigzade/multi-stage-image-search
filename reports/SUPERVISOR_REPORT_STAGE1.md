@@ -15,6 +15,16 @@
 
 ---
 
+> ### A note added 2026-09-06, body unchanged
+>
+> A progress report for a period ending **2026-03-30**, left as written. Much of it
+> was superseded by measurement: several claims here were asserted rather than
+> measured, and Stage 2 changed some of them. Read
+> [`SUPERVISOR_REPORT_STAGE2.md`](SUPERVISOR_REPORT_STAGE2.md) next, and
+> [`TECHNICAL_REFERENCE.md`](TECHNICAL_REFERENCE.md) for the current state.
+
+---
+
 ## Executive Summary
 
 **Objective:** Build semantic image search with explainability on weak laptop hardware.

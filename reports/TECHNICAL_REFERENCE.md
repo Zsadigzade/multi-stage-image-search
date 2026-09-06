@@ -40,15 +40,16 @@
 
 You type a description. The system ranks 5 000 MS-COCO images by how well they
 match, on a laptop with no GPU, in about 90 ms. You can then ask *why* it picked
-any single result and get a heatmap over that image showing which regions drove
-the match — and that heatmap changes when the query changes, which is the part
+any single result and get a saliency map over that image showing which regions
+drove the match — and that map changes when the query changes, which is the part
 that is easy to fake and was specifically verified. It also accepts an uploaded
-photo or an image URL as the query instead of text.
+photo or an image URL as the query instead of text; those are ranked by **DINOv2
+ViT-B/14**, and explained by it too, in the space that ranked them.
 
-**What it does not claim:** it does not train or fine-tune anything. It uses
-OpenAI's CLIP ViT-B/32 zero-shot. The engineering contribution is the retrieval
-system, the explainability layer, and the measurement discipline around them —
-not a new model.
+**What it does not claim:** it does not train or fine-tune anything. CLIP
+ViT-B/32 and DINOv2 ViT-B/14 are both used zero-shot. The engineering
+contribution is the retrieval system, the explainability layer, and the
+measurement discipline around them — not a new model.
 
 That distinction is deliberate and is the reason the accuracy numbers are
 trustworthy: matching the *published* zero-shot CLIP baseline on COCO 5k is the
@@ -129,10 +130,12 @@ one prerequisite.
 
 | Layer | Choice |
 |---|---|
-| Retrieval encoder | CLIP ViT-B/32, 512-D |
+| Retrieval encoder, text | CLIP ViT-B/32, 512-D |
+| Retrieval encoder, images | DINOv2 ViT-B/14, 768-D, its own collection |
 | Vector store | ChromaDB, persistent, HNSW, cosine space |
 | Stage 2 | exact cosine, same space (or ViT-L/14 if that collection exists) |
-| Explainability | gradient x activation at 75 % of vision-transformer depth |
+| Explainability, text | gradient x activation at 75 % of vision-transformer depth |
+| Explainability, images | DINOv2 patch similarity to the query image, 16×16 |
 | Backend | FastAPI, Python 3.11 in the container |
 | Frontend | React 18 + Vite + Tailwind + TanStack Query |
 | Corpus | MS-COCO val2017, 5 000 images |
@@ -210,7 +213,15 @@ loaded when one is not (see [§14](#14-anticipated-questions), Q9).
 
 ## 6. Stage 3 — explainability
 
-Two different mechanisms, chosen by whether there is a query.
+**Three mechanisms, chosen by what the query was.** `/api/stats` reports which one
+ran, with its own grid and its own measured localisation, because one entry
+describing "the heatmap" was false on half the paths.
+
+| query | mechanism | model | grid |
+|---|---|---|---|
+| text | gradient × activation | CLIP ViT-B/32 | 7×7 |
+| an image (upload, URL, *find similar*) | patch similarity to the query image | DINOv2 ViT-B/14 | 16×16 |
+| none | CLS-to-patch attention | CLIP ViT-B/32 | 7×7 |
 
 ### With a query: gradient x activation (`get_query_conditional_attention`)
 
@@ -247,12 +258,31 @@ code:**
   proper was implemented and measured against gradient × activation on the same
   1200 objects under a pre-registered rule. It won nothing — +0.8 pp,
   CI [−3.5, +5.2] — and lost 3.5 pp on medium objects, so it does not ship and
-  `/api/stats` reports `"method": "gradient x activation"`.
+  `/api/stats` reports `"method": "gradient x activation"` under `heatmap.text`.
+
+### With an image query: patch similarity (`patch_similarity`)
+
+An image query is ranked by DINOv2, so it is explained by DINOv2. Each patch of
+the result is scored against the embedding of the **query image**, and the scores
+are mean-centred. The query image reaches the endpoint through `query_refs`, a
+capped content-addressed store: the search returns an opaque `query_ref` and the
+heatmap request hands it back, so nothing is re-decoded or re-fetched, and an
+upload still never enters the index.
+
+Measured under its own pre-registered protocol, because the text protocol queries
+by category *name* and cannot score a model with no text tower — see
+[§8](#8-the-results). **Its geometry is not CLIP's**: DINOv2 resizes the short
+side to 256 and centre-crops 224, discarding a border on all four sides, where
+CLIP resizes to 224 and crops only the long axis. The renderer takes a `Geometry`
+— grid, input size and resize together — rather than a model name, so this cannot
+be got wrong by passing the wrong string.
 
 ### Without a query: attention rollout (`get_image_attention`)
 
 Fallback, and used when no query is supplied. It reads CLS-to-patch attention
-from the vision transformer's last layer.
+from the vision transformer's last layer. **Measured at 51.0 % against a 50.4 %
+random-patch control on large objects** — it carries almost no information about
+any query, which is why an image query is no longer answered with it.
 
 Getting the weights out required a non-obvious trick: CLIP's attention blocks
 call PyTorch's `MultiheadAttention` with `need_weights=False`, which discards the
@@ -260,20 +290,38 @@ weights *inside* the call, so a normal forward hook only ever sees `None`. The
 code temporarily swaps each block's `attn.forward` for a wrapper that turns
 `need_weights` back on, runs the pass, and restores the originals.
 
-### How we know the heatmap is not decorative
+### How we know the map is not decorative, and what that check cannot tell us
 
 This feature previously returned a convincing picture while **ignoring its query
 entirely**, and survived for months because a plausible-looking image was
 accepted as evidence.
 
-The permanent guard is in `scripts/smoke_deploy.py`: it requests a heatmap for
-the *same image* under *two different queries* and asserts the returned bytes
-differ. A query-independent implementation fails that check immediately. It runs
-over real HTTP against a deployed instance, not against a stub.
+Three checks now stand behind it, and each covers a gap the others cannot:
 
-**The general rule this produced, which applies well beyond this feature: a
-plausible-looking output is not evidence that a feature works. Assert that the
-output changes when its input changes.**
+1. **It changes with its input.** `scripts/smoke_deploy.py` requests a map for the
+   *same image* under *two different queries* over real HTTP and asserts the bytes
+   differ. A query-independent implementation fails immediately.
+2. **It points at the right thing.** The pointing game against COCO boxes,
+   [§8](#8-the-results), with a random-patch control per stratum.
+3. **The query is worth something.** Scored with a deliberately *mismatched*
+   exemplar over 300 objects, the DINOv2 map drops from **34.0 % to 8.7 %** — the
+   query is worth **+25.3 pp**, so the map is not merely marking whatever dominates
+   the image.
+
+**None of the three sees the map as a picture, and that has cost real defects.**
+Check 1 passed throughout the months the overlay was drawn 92 px from where the
+model looked, because two queries on one image are displaced identically. Checks 2
+and 3 read the **single hottest patch of 256** and are silent about the other 255,
+so three separate rendering defects passed them while the picture was visibly
+wrong: a quality gate that refused every DINOv2 overlay and served an unmarked
+photograph, a fixed blend opacity that tinted the whole crop, and a display scaled
+from zero rather than from the map's own distribution, which painted every
+above-average patch. Each of those is invariant under `argmax`.
+
+**The general rule, which applies well beyond this feature: a plausible-looking
+output is not evidence that a feature works — assert that the output changes when
+its input changes. And its converse, which cost more: a scalar computed from one
+point of an artefact cannot validate the artefact. Render one and look at it.**
 
 ---
 
@@ -357,12 +405,53 @@ improvement opportunity in the project.
 
 ### Image-to-image — 500 query images
 
-**P@10 = 72.2 %**, against a random-ranking control of **3.9 %** over the same
-queries.
+**DINOv2 ViT-B/14 answers these, and CLIP no longer does.** Same 500 queries, same
+seed, same exclusions; only the embedding space differs.
 
-The control is quoted *with* it and should never be dropped. Ground truth here is
-derived (shared non-head COCO category) rather than authored, so without a
-control the reader has no scale to judge 72 % against.
+| space | P@10 | control |
+|---|---|---|
+| CLIP ViT-B/32 image tower | 72.2 % | 3.9 % |
+| **DINOv2 ViT-B/14** | **80.9 %** | 3.9 % |
+
+Paired difference **+8.7 pp, 95 % CI [+6.6, +10.8]** over 10 000 resamples. The
+rule was registered in `2bb7485` before the first DINOv2 vector existed, and the
+CLIP arm reproduced its published figure exactly, which is what says the harness
+did not move. `metrics/dinov2-image-search.md`.
+
+The control is quoted *with* both and should never be dropped. Ground truth here
+is derived (shared non-head COCO category) rather than authored, so without a
+control the reader has no scale to judge 80 % against.
+
+**The two image scores are not the same quantity.** Two unrelated COCO photographs
+score **0.467** in CLIP's image space and **0.013** in DINOv2's, so the score
+anchors were re-measured in the space that now answers image queries.
+
+### Saliency localisation — pointing game over 1 200 COCO objects
+
+Does the hottest patch fall inside a ground-truth box of the queried category?
+**Never read a hit rate without its control**: 17.5 % is 11× chance and 80.5 % is
+1.6×, so read apart, the ordering inverts.
+
+| stratum | control | text map, CLIP 7×7 | image map, DINOv2 16×16 |
+|---|---|---|---|
+| small (<5 % area) | 1.5 % | 17.5 % | 25.0 % |
+| medium (5–20 %) | 10.8 % | 59.0 % | 49.0 % |
+| large (>20 %) | 50.4 % | 80.5 % | 81.5 % |
+
+**The two columns are not comparable to each other.** One protocol points with a
+word and the other with a picture; they are two different questions asked of two
+different models. That the image map reaches 25.0 % on small objects where the
+text map reaches 17.5 % is **not** evidence that DINOv2 explains better.
+
+The image map's own registered comparison is against what it replaced — CLIP's
+unconditional attention on that path — where it gains **+27.5 pp, CI [+23.2,
++31.8]** on the reporting half. `metrics/dino-saliency.md`.
+
+**A rejected arm is recorded there too.** Scoring each patch against the query's
+*patches* rather than its summary embedding gives a map 2.04× more concentrated —
+visibly tidier — and drops localisation to **16.8 %**, below its own control on
+two strata, because a max over the query's patches matches the query's own
+background. It does not ship.
 
 ---
 
@@ -465,7 +554,7 @@ under the limit can never demonstrate that the limiter works.
 | `/api/search/image` | POST | uploaded image query (multipart) |
 | `/api/search/image_url` | POST | image-URL query |
 | `/api/similar/{image_id}` | GET | more like this |
-| `/api/images/{image_id}/heatmap` | GET | saliency overlay for one image + query, with whether it localised |
+| `/api/images/{image_id}/heatmap` | GET | saliency overlay for one image. Takes `query` for text and an optional `query_ref` from an image search; the response names the `method` and `model` that drew it and whether it localised |
 | `/api/stats` | GET | what is actually loaded, plus the measured score anchors and heatmap localisation |
 | `/api/metrics` | GET | latency percentiles + sample counts |
 
@@ -498,9 +587,9 @@ bundle from a single origin — one process, one port, **no CORS surface**.
 
 | Suite | Count | Notes |
 |---|---|---|
-| pytest (fast) | 209 | no model downloads |
-| pytest (slow) | 15 | model-backed, excluded from CI |
-| vitest | 89 | frontend |
+| pytest (fast) | 262 | no model downloads |
+| pytest (slow) | 25 | model-backed, excluded from CI |
+| vitest | 106 | frontend |
 
 Plus `ruff check` and `ruff format --check` across the repo (`reports/` is
 excluded from formatting, because a repo-wide formatter reformats Python fenced
@@ -511,6 +600,16 @@ runs over real HTTP from outside and checks index size, that the SPA does not
 shadow `/api`, that every image URL resolves to real bytes, that `top_k` is
 honoured and its ceiling refused, that the rate limiter refuses a flood, and that
 two different queries produce two byte-different heatmaps.
+
+**Two of those checks have been caught being unable to fail, and both are fixed.**
+The heatmap byte-diff passed throughout the misregistration months. The rate-limit
+probe sent 25 *sequential* requests to an endpoint costing about two seconds each,
+against a bucket refilling at 30/min — a sequential client cannot outrun that, so
+the probe reported the same reassuring note whether the limiter worked, was
+misconfigured, or was off. It is now 40 concurrent requests against a burst of 10,
+and a flood that draws no 429 is a failure rather than a note. **A check that has
+never been observed to fail has not been shown to work; make each one fail on
+purpose once.**
 
 ---
 
@@ -689,8 +788,22 @@ python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json
 # Parity: evaluator vs the real SearchEngine
 python scripts/evaluate_retrieval.py --parity 50
 
-# Image-to-image, with its random control
-python scripts/evaluate_image_search.py
+# Image-to-image, with its random control, in both spaces
+python scripts/evaluate_image_search.py                    # CLIP arm
+python scripts/evaluate_image_search.py --space dinov2     # the arm that ships
+
+# Saliency localisation, text path: arm 2 is what ships
+python scripts/evaluate_heatmap.py --arm 2
+
+# Saliency localisation, image path, and the registered rules
+python scripts/evaluate_dino_saliency.py --arm a           # what it replaced
+python scripts/evaluate_dino_saliency.py --arm b           # what ships
+python scripts/evaluate_dino_saliency.py --arm c           # measured and rejected
+python scripts/evaluate_dino_saliency.py --compare         # arm A vs B
+python scripts/evaluate_dino_saliency.py --compare-bc      # arm B vs C
+
+# What the corpus can be asked
+python scripts/measure_corpus_scope.py
 
 # Container vs host latency, paired and shuffled
 python scripts/measure_container_latency.py
@@ -699,11 +812,17 @@ python scripts/measure_container_latency.py
 python scripts/smoke_deploy.py http://localhost:8000
 
 # Tests
-pytest -m "not slow"        # 209
-pytest -m slow              # 15, downloads models
-cd frontend && npm test     # 89
+pytest -m "not slow"        # 262
+pytest -m slow              # 25, downloads models
+cd frontend && npx vitest --run    # 106
 ruff check . && ruff format --check .
 ```
+
+**A re-run must leave `git diff` empty.** The evaluators rewrite their committed
+artifacts under `metrics/runs/`, so any change that moves a published number shows
+up as a diff rather than as an argument. Observed to fail once, on 1 of 500
+queries of the image-search evaluator, cause not established — recorded in
+`metrics/dino-saliency.md` rather than left as an absolute claim.
 
 The exact ceiling curve is
 [`../notebooks/04_colab_recall_ceiling.ipynb`](../notebooks/04_colab_recall_ceiling.ipynb)
@@ -728,7 +847,10 @@ backend/
   search_engine.py           the three stages
   search_types.py            result dataclasses; UnknownImage, ImageSpaceUnavailable
   image_index.py             every ChromaDB call; the DINOv2 completeness guard
-  heatmap_service.py         heatmap cache key, eviction, render
+  heatmap_service.py         picks which model explains a result; cache key, eviction
+  query_refs.py              keeps a query image alive from search to explanation
+  heatmap_quality.py         loads the published localisation figures for /api/stats
+  score_scale.py             loads the measured score anchors
   metrics.py                 rolling latency buckets
   image_intake.py            upload decode, size limits, SSRF guard
   config.py                  pydantic-settings, reads .env
@@ -736,9 +858,9 @@ backend/
   pipeline.py                local indexer
   models/
     clip_encoder.py          CLIP wrapper; attention capture; saliency
-    dino_encoder.py          DINOv2 wrapper; the image-query space
+    dino_encoder.py          DINOv2 wrapper; the image-query space and its saliency
     cross_encoder.py         stage 2; picks exact-cosine or vit-l14 at startup
-    attention_viz.py         patch scores → coloured overlay
+    attention_viz.py         Geometry per model, crop box, display scaling, overlay
 
 frontend/src/
   App.jsx                    layout; composes the pieces below
@@ -746,13 +868,20 @@ frontend/src/
   constants.js               result counts, pool sizes, examples, mode labels
   components/                SearchBar, ResultsGrid, ImageCard, ImagePreviewModal,
                              PipelineStats, QueryBreakdown, ModeChip, ErrorCard,
-                             EmptyState, ScoreNote, SkeletonGrid
+                             EmptyState, ScoreNote, SkeletonGrid, HeatmapNote
   services/api.js            Axios client
   lib/search.js              query helpers (unit-tested)
 
 scripts/
   evaluate_retrieval.py      caption + phrase benchmarks, parity mode
-  evaluate_image_search.py   image-to-image with random control
+  evaluate_image_search.py   image-to-image with random control, either space
+  evaluate_heatmap.py        pointing game, text path
+  evaluate_dino_saliency.py  pointing game, image path; arms A, B and rejected C
+  measure_corpus_scope.py    what share of the corpus each subject occupies
+  measure_score_anchors.py   the score bands /api/stats reports
+  generate_heatmap_examples.py
+  diagnose_heatmap_category.py
+  capture_screenshots.py     the README images, from a running instance
   build_query_set.py         builds the 318-query phrase set
   compare_runs.py            paired comparison between two run JSONs
   smoke_deploy.py            deployment gate over real HTTP
@@ -771,11 +900,14 @@ reports/
   TECHNICAL_REFERENCE.md         this document
   SUPERVISOR_REPORT_STAGE1.md    staged submission
   SUPERVISOR_REPORT_STAGE2.md    staged submission
-  metrics/PART1_PROTOCOL.md      pre-registered protocol
+  metrics/PART1_PROTOCOL.md      pre-registered protocol, retrieval
+  metrics/HEATMAP_PROTOCOL.md    pre-registered protocol, text saliency
+  metrics/DINOV2_PROTOCOL.md     pre-registered protocol, the image space
+  metrics/DINO_SALIENCY_PROTOCOL.md  pre-registered protocol, image saliency
   metrics/*.md                   one file per measurement
   metrics/runs/*.json|.log       raw per-query results + console logs
 
-tests/                       209 fast + 15 slow pytest
+tests/                       262 fast + 25 slow pytest
 eval/phrase_queries_v1.json  the 318-query phrase benchmark
 data/                        NOT in the repository — see §13
 ```

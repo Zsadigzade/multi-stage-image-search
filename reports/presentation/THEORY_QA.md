@@ -109,17 +109,43 @@ the method that actually runs: `gradient x activation`.
 **B7. What is attention rollout, and where is it used?**
 Abnar & Zuidema (2020): add the identity to each layer's head-averaged attention matrix to
 account for the residual stream, row-normalise, multiply the layers together, then read the
-CLS row. It is *query-independent*, so it is used only when a heatmap is requested with no
-query.
+CLS row. It is *query-independent*, and that is now measured rather than merely stated:
+**51.0 % against a 50.4 % random-patch control on large objects**, i.e. a random patch. It
+is the fallback of last resort, used only when there is no query of any kind.
+
+**B7b. What explains an image query, then?**
+DINOv2 — the model that ranked it. Each patch of the result is scored against the query
+image's embedding, on a 16×16 grid. It replaced rollout on that path under a rule
+registered before either arm ran: **+27.5 pp, 95 % CI [+23.2, +31.8]**. Its geometry is
+not CLIP's — DINOv2 resizes the short side to 256 and crops 224, discarding a border on
+*all four* sides — so the renderer takes a geometry object rather than a model name.
+
+**B7c. Did you try scoring patches against the query's patches instead of its summary?**
+Yes, and it lost: **51.8 % → 16.8 %**, below its own control on two strata, while being
+2.04× *more* concentrated. A max over the query's patches matches the query's own
+background to the target's sky. It is recorded as a rejected arm. **The tidier-looking
+method has now lost three times on this project.**
 
 **B8. How do you know the heatmap is not decoration?**
-Two guards, of different strength.
-*Necessary:* a permanent deployment test requests the same image under two different
+Three guards, and — importantly — none of them is sufficient alone.
+*It changes with its input:* a deployment test requests the same image under two different
 queries and asserts the bytes differ.
-*Sufficient:* a **pointing game** — does the hottest patch, mapped back through the resize
-and crop, land inside a ground-truth COCO box of the queried category? 1 200 objects,
-stratified by object area, scored against the chance rate. 17.5 % vs 1.5 % chance (small),
+*It points at the right thing:* a **pointing game** — does the hottest patch, mapped back
+through the resize and crop, land inside a ground-truth COCO box of the queried category?
+1 200 objects, stratified by area, against the chance rate: 17.5 % vs 1.5 % (small),
 59.0 % vs 10.8 % (medium), 80.5 % vs 50.4 % (large).
+*The query is worth something:* scored with a deliberately mismatched exemplar, the image
+map drops **34.0 % → 8.7 %**, so it is not merely marking whatever dominates the picture.
+
+**B8b. What can those checks not tell you?** *(Ask me this one.)*
+That the map looks right. The byte-diff passed throughout the months the overlay was drawn
+92 px from where the model looked, because two queries on one image are displaced
+*identically*. And the pointing game reads the **single hottest patch of 256** and is
+silent about the other 255 — three separate rendering defects passed it while the picture
+was visibly broken, each of them invariant under `argmax`. **A scalar computed from one
+point of an artefact cannot validate the artefact.** The map is now also rendered and
+looked at, and the display is scaled from the map's own distribution rather than from
+zero, so a patch must stand out from its own map to be painted at all.
 
 **B9. Why must the control be per stratum?**
 Because the chance rate *is* the box-area fraction: 1.5 % for small objects, 50.4 % for

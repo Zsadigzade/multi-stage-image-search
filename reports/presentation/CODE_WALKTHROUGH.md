@@ -31,39 +31,46 @@ ResultsGrid      renders cards; clicking one opens ImagePreviewModal
 
 ## backend/
 
-### `app.py` — 553 lines, the HTTP surface
+### `app.py` — 83 lines, and the HTTP surface around it
 
-Every endpoint lives here, and nothing else does. The engine knows nothing about HTTP;
-this file knows nothing about CLIP.
+`app.py` used to be 553 lines holding every endpoint, every schema and the upload
+handling. It was split by responsibility on 2026-09-02; the coordinator looking for a
+symbol should look here:
 
-| Symbol | What it does |
-|---|---|
-| `lifespan` | Builds the `SearchEngine` **once** at startup and holds it on app state. Loading CLIP per request would cost seconds per search. |
-| `_mount_media` | Mounts `data/thumbnails` and `data/images` as static file routes, skipping either if the directory is absent. |
-| `_check_top_k` | Rejects `top_k` above `MAX_TOP_K` and above the pool with **422**, rather than silently clamping. |
-| `TextQuery`, `SearchResultOut`, `SearchResponseOut` | Pydantic models. The request models are where length limits and types are enforced before any model runs. |
-| `_result_to_out`, `_response_to_out` | Convert internal dataclasses to the wire shape, and attach `thumbnail_url`. |
-| `_require_engine` | Returns the engine or raises 503. One place, so no endpoint can forget the index might be missing. |
-| `search_text`, `search_image`, `search_image_url`, `search_similar` | The four query modes. |
-| `_load_and_prepare_image_from_bytes` | Decodes an upload defensively: content type, size cap, `Image.open` in a try, EXIF-safe RGB conversion. |
-| `_assert_fetchable_url` | **SSRF guard** for image-URL search — scheme allow-list, DNS resolution, and a refusal for private, loopback and link-local addresses. |
-| `get_heatmap` | Stage 3, on demand. Returns the overlay **and** `localised` + a reason when there is nothing to draw. |
-| `get_stats` | Reports what is actually loaded: rerank model or `null`, the saliency method, score anchors, localisation figures with controls. |
-| `get_metrics`, `_nearest_rank` | p50/p95 per stage over a rolling window, **with the sample count**, because a percentile over three samples means nothing. |
+| File | Lines | What it holds |
+|---|---|---|
+| `app.py` | 83 | `lifespan` (builds the `SearchEngine` **once** at startup), `_mount_media`, middleware, router wiring, the SPA mount |
+| `routes/search.py` | 84 | the four query modes: text, upload, image URL, find-similar |
+| `routes/images.py` | 43 | the saliency endpoint; takes `query` and an optional `query_ref` |
+| `routes/system.py` | 101 | `health`, `stats`, `metrics`, `_nearest_rank` |
+| `api_schemas.py` | 100 | Pydantic request/response models, `check_top_k`, `response_to_out` |
+| `engine_state.py` | 20 | `require_engine` — one place, so no endpoint can forget the index might be missing |
+| `image_intake.py` | 79 | upload decode, size cap, EXIF-safe RGB, and the **SSRF guard** |
+| `query_refs.py` | 35 | keeps a query image alive from a search to the heatmap click |
 
-**The part somebody will stop on:** `_assert_fetchable_url`. Fetching a URL the user
-supplies is a server-side request forgery hole unless the resolved address is checked —
-`http://169.254.169.254/` is a cloud metadata endpoint, and `http://localhost:8000/` is
-this server. The check resolves the hostname first and refuses private ranges, because a
-public name can resolve to a private address.
+**The part somebody will stop on:** the SSRF guard in `image_intake.py`. Fetching a URL
+the user supplies is a server-side request forgery hole unless the *resolved* address is
+checked — `http://169.254.169.254/` is a cloud metadata endpoint and `http://localhost:8000/`
+is this server. It resolves the hostname first and refuses private, loopback and
+link-local ranges, because a public name can resolve to a private address. It also runs
+**before** the upload is decoded or the URL fetched, so an unauthenticated caller cannot
+make the server do work for a request that was always going to be refused.
 
 **Likely question — "why is `top_k` a 422 and not just clamped?"** Because silently
 returning 24 results to a request for 60 makes the API lie about what it did. The ceiling
-is the candidate pool: stage 2 can only reorder what stage 1 fetched.
+is the candidate pool: stage 2 can only reorder what stage 1 fetched. This is the
+project's signature bug and it has been found four times, in four different places — a
+parameter accepted in the schema and dropped in the behaviour.
+
+**Likely question — "why does `/api/stats` have two heatmap entries?"** Because one entry
+saying `conditioned_on: "text query"` was false on every image query. It reports the text
+map and the image map separately, each with its own model, grid and measured
+localisation, on the rule that the API reports what is **loaded**, never what is
+configured.
 
 ---
 
-### `search_engine.py` — 725 lines, the three stages
+### `search_engine.py` — 331 lines, the three stages
 
 The heart of the project. Loads the models once, owns the ChromaDB collection, times each
 stage, and caches heatmaps.
@@ -72,20 +79,28 @@ stage, and caches heatmaps.
 |---|---|
 | `SearchEngine.__init__` | Loads the retrieval encoder; opens the Chroma collection with `hnsw:space = cosine`; loads the ViT-L/14 reranker **only if** the `images_vitl14` collection exists. |
 | `active_rerank_model_name`, `rerank_mode` | Report the reranker's own state, never the config value. `settings.CLIP_RERANK_MODEL` says "ViT-L/14" even when nothing was loaded. |
-| `_new_metrics`, `_record_search` | Rolling 200-sample latency deques, one per stage. Metric failures never break a search. |
-| `search_text`, `search_image`, `search_similar` | The three modes, each: encode → Chroma → re-score → `_finish`. |
-| `_drop_candidate` | Removes the query image from its own "more like this" results, filtering **ids, metadatas, distances and embeddings by the same indices** — dropping from one list only would give every later result its neighbour's filename and score. |
-| `_effective_top_k`, `_effective_pool` | Clamp `top_k` to the pool and the pool to `MAX_POOL = 200`. |
-| `_finish` | Measures `total_ms` **once** and uses it for both the response and the metrics, so the two readings can never disagree. |
-| `_heatmap_cache_key` | Hashes image id, query, model, file mtime **and `RENDER_VERSION`**. |
-| `get_heatmap` | Cache lookup, saliency, informativeness check, render, cache write. |
-| `_sweep_heatmap_cache` | Evicts old cache files once every 50 writes, not on every request. |
+| `_load_image_space` | Opens the DINOv2 collection and **refuses it unless the vector count matches the image count** — a partial second space would answer some image queries and not others. |
+| `search_text`, `search_image`, `search_similar` | The three modes, each: encode → Chroma → re-score → `_execute`. |
+| `_execute` | Times the stages, measures `total_ms` **once** for both the response and the metrics so the two can never disagree, and registers the query embedding for the saliency map. |
+| `_effective_top_k`, `_effective_pool` | Clamp `top_k` to the pool and the pool to `MAX_POOL = 200`. **Resolved once, at the entry point** — three inner helpers used to re-clamp a value their caller had already resolved, which is where the third `top_k` bug lived. |
+| `get_heatmap` | Resolves an optional `query_ref` to the query embedding and hands it to `HeatmapService`. |
+
+`image_index.py` holds every ChromaDB call, including `drop_candidate`, which removes the
+query image from its own "more like this" results by filtering **ids, metadatas, distances
+and embeddings by the same indices** — dropping from one list only would give every later
+result its neighbour's filename and score.
+
+`heatmap_service.py` holds the cache key, the eviction sweep, and the decision about
+*which model explains a result*: DINOv2 when the request carried a `query_ref`, CLIP
+query-conditional when it carried text, CLIP unconditional otherwise.
 
 **The part somebody will stop on:** `RENDER_VERSION` inside the cache key. When the
 geometry fix landed, none of the other key inputs moved — same image, same query, same
 model — so every heatmap cached before the fix would have gone on being served **with the
 bug in it**, and nothing in the cache said which entries were which. A fixed bug still
-serving its old output is worse than an unfixed one, because the tests pass.
+serving its old output is worse than an unfixed one, because the tests pass. It is now at
+**6**, and the key also carries *which model drew the map*, so a CLIP overlay and a DINOv2
+overlay for one image cannot collide.
 
 **Second stop: two cache paths, `<hash>.jpg` and `<hash>-flat.jpg`.** The "this query does
 not localise here" flag has to survive the cache. Reading back only the JPEG would silently
@@ -97,7 +112,7 @@ invisible.
 
 ---
 
-### `models/clip_encoder.py` — 384 lines, everything that touches the network
+### `models/clip_encoder.py` — 248 lines, CLIP and the text-query saliency
 
 | Symbol | What it does |
 |---|---|
@@ -128,15 +143,17 @@ the truth and suppress the overlay.
 
 ---
 
-### `models/attention_viz.py` — 236 lines, patch scores → a picture
+### `models/attention_viz.py` — 200 lines, patch scores → a picture
 
 | Symbol | What it does |
 |---|---|
-| `RENDER_VERSION` | Bumped when the drawing changes; part of the cache key. |
-| `is_informative` | Is this map pointing at anything? False when nothing is positive, or when the top three patches hold **< 20 %** of the positive weight. |
+| `Geometry`, `GEOMETRIES`, `geometry_for` | Grid, input size and resize **together**, per model. A model's crop geometry is part of its identity and cannot be passed as a bare name. |
+| `RENDER_VERSION` | Bumped when the drawing changes; part of the cache key. Now **6**. |
+| `concentration`, `is_informative` | Is this map pointing at anything? The top three patches must hold **1.5×** the mass a flat map of the same size would give them. |
 | `crop_box` | Which pixels of the original image the model actually received. |
 | `patch_centre` | Where one patch's centre lands in image pixels — used by the pointing-game harness to score against ground-truth boxes. |
-| `generate_heatmap` | Normalise, reshape to 7×7, resize **onto the crop box**, colourise, blend, dim the discarded bands. |
+| `display_scale` | Maps the scores onto 0–1 **from the map's own bulk**, `mean + 1.5 sigma`, not from zero. Monotone, so it cannot move a measured number. |
+| `generate_heatmap` | Scale, reshape to the model's grid, resize **onto its own crop box**, colourise, blend with opacity following the value. |
 | `image_to_base64`, `generate_heatmap_base64` | JPEG encoding for the API. |
 
 **The part somebody will stop on:** `crop_box`, and the one line that used to be
@@ -146,9 +163,18 @@ model**. Stretching the 7×7 grid over the full image displaced the rightmost pa
 **92 px** — and by **0 px** on square and portrait images, which is why the symptom was
 "some results look wrong" and why nobody caught it by looking.
 
-**Second stop: `MIN_TOP3_MASS = 0.20`.** A threshold chosen on the tuning half of the
-sample and never on the reporting half, so the published hit rate is a measurement rather
-than a fit.
+**Second stop: the informativeness bar is a ratio, not a share.** It used to ask for an
+absolute 20 % of the positive mass in three patches. Three patches of 256 cannot reach
+what three of 49 can, so the bar silently got harder as the grid got finer: measured over
+1 200 maps, the 7×7 map cleared it 99.3 % of the time and the 16×16 map **0.2 %** — every
+DINOv2 overlay was refused and served as an unmarked photograph while 270 tests passed.
+It is now measured against a flat map of the same size.
+
+**Third stop: `display_scale`, and why the colour starts above zero.** A saliency map's
+zero is not a floor — CLIP's map is not centred at all and DINOv2's is centred by
+construction — so scaling from zero painted every patch that was merely above average into
+the middle of the colormap. 1.5 sigma is **calibrated, not chosen**: over 400 maps of each
+kind it is where both families paint the same share of the crop, 6.1 % and 7.4 %.
 
 **Likely question — "why dim outside the crop instead of cropping the picture?"** The user
 searched for the whole photo and should see the whole photo; but nothing outside that box
@@ -156,7 +182,23 @@ was an input to the map, so it must not look as though it was.
 
 ---
 
-### `models/cross_encoder.py` — 127 lines, stage 2
+### `models/dino_encoder.py` — 65 lines, the image-query space
+
+Loads `facebook/dinov2-base` through `transformers`. `encode_image` and
+`encode_images_batch` take the CLS token and L2-normalise it — that is the vector in the
+`images_dinov2_b14` collection. `patch_tokens` returns the 256 patch embeddings, and
+`patch_similarity` scores each of them against a reference to produce the saliency map for
+an image query.
+
+**The part somebody will stop on:** DINOv2 resizes the short side to **256** and then
+crops 224, so it discards a border on *all four* sides, where CLIP resizes to 224 and
+crops only the long axis. Reusing CLIP's crop box would have rebuilt the 92 px
+misregistration somewhere new, which is why `crop_box` takes the resize separately from
+the crop and why the renderer takes a `Geometry`.
+
+---
+
+### `models/cross_encoder.py` — 88 lines, stage 2
 
 Picks its mode at construction: `vit-l14` when both a ViT-L/14 encoder **and** a matching
 collection exist, otherwise `exact-cosine`. 768-D vectors cannot be compared with 512-D
@@ -176,7 +218,7 @@ a correctness pass.
 
 ---
 
-### `config.py` — 156 lines
+### `config.py` — 111 lines
 
 `pydantic-settings`; every value can be overridden from `.env`. Notable defaults:
 `RETRIEVAL_TOP_K = 50` (the pool every published number was measured at),
@@ -185,7 +227,7 @@ a correctness pass.
 collection exists), `RATE_LIMIT_ENABLED = True`. A `field_validator` rejects an unknown
 template mode at startup rather than at first query.
 
-### `ratelimit.py` — 288 lines
+### `ratelimit.py` — 214 lines
 
 Per-IP token bucket with two policies: `search` (60/min, burst 20) and `heavy` (30/min,
 burst 10) for uploads and heatmaps. `classify_path` decides which applies; `/api/health`,
@@ -197,18 +239,18 @@ entry is whatever the caller typed — trusting it would give every request a fr
 and disable the limiter completely. With no proxy in front, the header is just user input,
 so it is ignored.
 
-### `score_scale.py` — 75 lines
+### `score_scale.py` — 44 lines
 
 Loads the measured score anchors from committed run data. If the file is missing or
 malformed it returns `None`, the API reports `null`, and the UI shows the raw cosine —
 **a guessed scale would be indistinguishable from a measured one on screen**.
 
-### `heatmap_quality.py` — 66 lines
+### `heatmap_quality.py` — 49 lines
 
 Loads the pointing-game figures so `/api/stats` can serve them **with their controls**.
 The API refuses to publish a hit rate without the chance rate beside it.
 
-### `pipeline.py` — 142 lines
+### `pipeline.py` — 130 lines
 
 The local indexer: walk a directory, encode in batches, write vectors and metadata to
 Chroma, generate 256×256 thumbnails. Used by `scripts/index_images.py`; the shipped index
@@ -218,7 +260,7 @@ was built by the Colab notebook instead, because CPU indexing of 5 000 images is
 
 ## frontend/src/
 
-### `App.jsx` — 371 lines
+### `App.jsx` — 174 lines
 
 Owns the mode (text / upload / URL / similar), the result count, the candidate pool, and
 the selected result. TanStack Query handles fetching, caching and in-flight state; the
@@ -229,12 +271,12 @@ query rather than a stale hit.
 `null` — meaning *let the server decide* — so the client cannot drift from the value every
 published number was measured at.
 
-### `lib/search.js` — 225 lines, the unit-tested logic
+### `lib/search.js` — 162 lines, the unit-tested logic
 
 Pure functions, no React: `looksLikeImageUrl`, `buildSearchQueryKey`, `canSearch`,
 `describeQuery`, `describeError`, `heatmapQueryFor`, `scaleModeFor`, `scoreStrength`,
 `splitQueryTerms`, `overlappingIds`. Everything that could be wrong in a way a screenshot
-would not show lives here, which is why 92 frontend tests exist at all.
+would not show lives here, which is why 106 frontend tests exist at all.
 
 `scoreStrength` is the same arithmetic as `score_scale.to_strength` on the server, so the
 bar can move without a round trip; a Python test and a JS test pin the same numbers.
@@ -285,7 +327,7 @@ bar can move without a round trip; a Python test and a JS test pin the same numb
 
 ---
 
-## tests/ — 213 fast + 15 model-backed pytest, 92 vitest
+## tests/ — 262 fast + 25 model-backed pytest, 106 vitest
 
 | File | Pins |
 |---|---|
@@ -328,11 +370,12 @@ sufficient**: it passed throughout the months the heatmap was misregistered.
 
 ## Two honest notes about the code itself
 
-1. **Three docstrings in `clip_encoder.py` and `search_engine.py` still say "Grad-CAM"**
-   for the method the API correctly reports as `gradient x activation`. Textbook
-   channel-weighted Grad-CAM was implemented, measured, and **not adopted** (+0.8 pp, CI
-   spanning zero). The naming in the API and the docs is the accurate one; those
-   docstrings are drift worth fixing.
+1. **The source carries almost no comments, and that was a decision rather than neglect.**
+   Every comment and docstring was stripped on 2026-09-01 after the reasons that were
+   load-bearing had been written out somewhere durable first. What remains in the code are
+   the few notes that explain a constant nobody could re-derive — why the display floor is
+   1.5 sigma, why `crop_box` takes the resize separately from the crop. Everything else
+   lives in `reports/`, where it can be cited.
 
 2. **AI assistance was used while writing parts of this code**, in the same way
    documentation and textbooks were: to learn an unfamiliar API and to draft. What is

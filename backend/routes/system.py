@@ -4,7 +4,7 @@ import engine_state
 import torch
 from config import settings
 from fastapi import APIRouter
-from heatmap_quality import load_localisation
+from heatmap_quality import load_image_localisation, load_localisation
 from metrics import METRIC_SAMPLES
 from models.attention_viz import geometry_for
 from models.clip_encoder import GRADCAM_DEPTH
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api")
 
 SCORE_ANCHORS = load_anchors()
 HEATMAP_LOCALISATION = load_localisation()
+IMAGE_HEATMAP_LOCALISATION = load_image_localisation()
 
 
 @router.get("/health")
@@ -65,7 +66,7 @@ def _image_heatmap(image_model: str | None) -> dict:
         "method": "patch similarity",
         "patch_grid": list(geometry_for(image_model).grid),
         "conditioned_on": "query image",
-        "localisation": None,
+        "localisation": IMAGE_HEATMAP_LOCALISATION,
     }
 
 

@@ -6,14 +6,10 @@ import os
 
 logger = logging.getLogger(__name__)
 
-LOCALISATION_PATH = os.path.join(
-    os.path.dirname(__file__),
-    "..",
-    "reports",
-    "metrics",
-    "runs",
-    "heatmap-localisation.json",
-)
+RUNS = os.path.join(os.path.dirname(__file__), "..", "reports", "metrics", "runs")
+
+LOCALISATION_PATH = os.path.join(RUNS, "heatmap-localisation.json")
+IMAGE_LOCALISATION_PATH = os.path.join(RUNS, "dino-saliency-localisation.json")
 
 
 def load_localisation(path: str = LOCALISATION_PATH) -> dict | None:
@@ -47,3 +43,7 @@ def load_localisation(path: str = LOCALISATION_PATH) -> dict | None:
             for name, row in strata.items()
         },
     }
+
+
+def load_image_localisation() -> dict | None:
+    return load_localisation(IMAGE_LOCALISATION_PATH)

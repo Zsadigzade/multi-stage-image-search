@@ -1,0 +1,35 @@
+{
+ "n": 600,
+ "arm_a_pct": 24.3,
+ "arm_b_pct": 51.8,
+ "difference_pp": 27.5,
+ "ci_pp": [
+  23.2,
+  31.8
+ ],
+ "resamples": 10000,
+ "seed": 42,
+ "per_stratum": {
+  "small": {
+   "n": 200,
+   "arm_a": 5.5,
+   "arm_b": 25.0,
+   "difference_pp": 19.5
+  },
+  "medium": {
+   "n": 200,
+   "arm_a": 16.5,
+   "arm_b": 49.0,
+   "difference_pp": 32.5
+  },
+  "large": {
+   "n": 200,
+   "arm_a": 51.0,
+   "arm_b": 81.5,
+   "difference_pp": 30.5
+  }
+ },
+ "beats_pooled_and_never_worse": true,
+ "ci_excludes_zero": true,
+ "ships": true
+}

@@ -31,9 +31,9 @@ export async function searchSimilar(imageId, topK, pool) {
   return data
 }
 
-export async function getHeatmap(imageId, query) {
+export async function getHeatmap(imageId, query, queryRef) {
   const { data } = await client.get(`/images/${imageId}/heatmap`, {
-    params: { query },
+    params: { query, ...(queryRef ? { query_ref: queryRef } : {}) },
   })
   return data
 }

@@ -68,8 +68,21 @@ def test_the_image_map_is_never_reported_as_conditioned_on_text(client):
     assert image["conditioned_on"] in (None, "query image")
 
 
-def test_the_image_map_reports_no_localisation_because_none_was_measured(client):
-    assert client.get("/api/stats").json()["heatmap"]["image"]["localisation"] is None
+def test_the_image_map_reports_its_own_localisation_not_the_text_maps(client):
+    body = client.get("/api/stats").json()["heatmap"]
+    image, text = body["image"]["localisation"], body["text"]["localisation"]
+
+    assert image is not None, "the image map has been measured; report it"
+    assert image != text, "the image map must never quote the text map's figures"
+    assert "DINO_SALIENCY_PROTOCOL" in image["protocol"]
+
+
+def test_every_image_localisation_figure_carries_its_control(client):
+    localisation = client.get("/api/stats").json()["heatmap"]["image"]["localisation"]
+
+    for stratum, row in localisation["strata"].items():
+        assert "control" in row, f"{stratum} reports a hit rate with no control"
+        assert row["hit_rate"] > row["control"], stratum
 
 
 def test_stats_reports_localisation_with_its_control(client):

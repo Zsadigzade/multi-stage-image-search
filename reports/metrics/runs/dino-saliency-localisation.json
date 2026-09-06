@@ -1,0 +1,26 @@
+{
+ "protocol": "reports/metrics/DINO_SALIENCY_PROTOCOL.md",
+ "shipped_arm": "b",
+ "method": "DINOv2 patch similarity against the query image",
+ "split": "reporting",
+ "seed": 42,
+ "grid": 16,
+ "strata": {
+  "small": {
+   "n": 200,
+   "hit_rate": 0.25,
+   "control": 0.01498
+  },
+  "medium": {
+   "n": 200,
+   "hit_rate": 0.49,
+   "control": 0.10804
+  },
+  "large": {
+   "n": 200,
+   "hit_rate": 0.815,
+   "control": 0.50376
+  }
+ },
+ "note": "Pointing game with an image query, not a text one. The hottest DINOv2 patch, mapped back through DINOv2's own centre crop (short side to 256, then 224), falls inside a COCO box of the exemplar's category. NOT comparable to the text-path figures in heatmap-localisation.json: different query modality. The control is the chance of a random point doing the same."
+}

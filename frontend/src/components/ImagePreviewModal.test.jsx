@@ -29,19 +29,35 @@ const TARGET = {
   query: 'a dog on a couch',
 }
 
+const TEXT_MAP = {
+  model: 'ViT-B/32',
+  method: 'Grad-CAM',
+  depth_fraction: 0.75,
+  patch_grid: [7, 7],
+  conditioned_on: 'text query',
+}
+
+const IMAGE_MAP = {
+  model: 'facebook/dinov2-base',
+  method: 'patch similarity',
+  patch_grid: [16, 16],
+  conditioned_on: 'query image',
+  localisation: null,
+}
+
 const STATS = {
   retrieval_model: 'ViT-B/32',
-  heatmap: {
-    method: 'Grad-CAM',
-    depth_fraction: 0.75,
-    patch_grid: [7, 7],
-    conditioned_on: 'text query',
-  },
+  heatmap: { text: TEXT_MAP, image: IMAGE_MAP },
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
-  getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, image_id: 'img7' })
+  getHeatmap.mockResolvedValue({
+    heatmap_base64: FAKE_B64,
+    image_id: 'img7',
+    method: 'clip-query-conditional',
+    model: 'ViT-B/32',
+  })
 })
 
 describe('ImagePreviewModal request shape', () => {
@@ -49,14 +65,21 @@ describe('ImagePreviewModal request shape', () => {
     renderModal(TARGET, STATS)
 
     await waitFor(() => expect(getHeatmap).toHaveBeenCalled())
-    expect(getHeatmap).toHaveBeenCalledWith('img7', 'a dog on a couch')
+    expect(getHeatmap).toHaveBeenCalledWith('img7', 'a dog on a couch', undefined)
   })
 
-  it('does not request a heatmap when there is no text query', async () => {
-    renderModal({ ...TARGET, query: null }, STATS)
+  it('does not request a heatmap when there is nothing to explain against', async () => {
+    renderModal({ ...TARGET, query: null, queryRef: null }, STATS)
 
-    await screen.findByText(/not available/i)
+    await screen.findByText(/no query to explain/i)
     expect(getHeatmap).not.toHaveBeenCalled()
+  })
+
+  it('sends the query ref of an image search so the map comes from that space', async () => {
+    renderModal({ ...TARGET, query: null, queryRef: 'ref00001' }, STATS)
+
+    await waitFor(() => expect(getHeatmap).toHaveBeenCalled())
+    expect(getHeatmap).toHaveBeenCalledWith('img7', '', 'ref00001')
   })
 
   it('refetches when the query changes for the same image', async () => {
@@ -70,7 +93,9 @@ describe('ImagePreviewModal request shape', () => {
       </QueryClientProvider>
     )
 
-    await waitFor(() => expect(getHeatmap).toHaveBeenCalledWith('img7', 'a red bus'))
+    await waitFor(() =>
+      expect(getHeatmap).toHaveBeenCalledWith('img7', 'a red bus', undefined)
+    )
   })
 })
 
@@ -87,7 +112,10 @@ describe('ImagePreviewModal method caption', () => {
   it('follows the API when the depth changes', async () => {
     renderModal(TARGET, {
       ...STATS,
-      heatmap: { ...STATS.heatmap, depth_fraction: 0.5, patch_grid: [14, 14] },
+      heatmap: {
+        ...STATS.heatmap,
+        text: { ...TEXT_MAP, depth_fraction: 0.5, patch_grid: [14, 14] },
+      },
     })
 
     const caption = await screen.findByTestId('heatmap-method')
@@ -186,7 +214,13 @@ describe('the heatmap says when it localised nothing', () => {
   })
 
   it('explains the overlay normally when it did localise', async () => {
-    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'clip-query-conditional',
+      model: 'ViT-B/32',
+    })
 
     renderModal(TARGET, STATS)
 
@@ -196,16 +230,25 @@ describe('the heatmap says when it localised nothing', () => {
   })
 
   it('quotes every localisation figure with its control', async () => {
-    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'clip-query-conditional',
+      model: 'ViT-B/32',
+    })
 
     renderModal(TARGET, {
       ...STATS,
       heatmap: {
         ...STATS.heatmap,
-        localisation: {
-          strata: {
-            small: { n: 200, hit_rate: 0.175, control: 0.015 },
-            large: { n: 200, hit_rate: 0.805, control: 0.5038 },
+        text: {
+          ...TEXT_MAP,
+          localisation: {
+            strata: {
+              small: { n: 200, hit_rate: 0.175, control: 0.015 },
+              large: { n: 200, hit_rate: 0.805, control: 0.5038 },
+            },
           },
         },
       },
@@ -217,12 +260,91 @@ describe('the heatmap says when it localised nothing', () => {
     expect(text).toContain('large 81% vs 50.4% chance')
   })
 
-  it('shows no localisation line when the measurement was not shipped', async () => {
-    getHeatmap.mockResolvedValue({ heatmap_base64: FAKE_B64, localised: true, reason: null })
+  it('says a map is unmeasured rather than quoting nothing at all', async () => {
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'clip-query-conditional',
+      model: 'ViT-B/32',
+    })
 
     renderModal(TARGET, STATS)
 
     await waitFor(() => expect(screen.getByTestId('heatmap-method')).toBeTruthy())
     expect(screen.queryByTestId('heatmap-localisation')).toBeNull()
+    expect(screen.getByTestId('heatmap-unmeasured').textContent).toContain('no measured')
+  })
+
+  it('describes the dinov2 map as conditioned on the query image, not on text', async () => {
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'dinov2-patch-similarity',
+      model: 'facebook/dinov2-base',
+    })
+
+    renderModal({ ...TARGET, query: null, queryRef: 'ref00001' }, STATS)
+
+    const caption = await screen.findByTestId('heatmap-method')
+    expect(caption.textContent).toContain('query image')
+    expect(caption.textContent).not.toContain('query text')
+    expect(caption).toHaveTextContent('16×16')
+    expect(caption).toHaveTextContent('facebook/dinov2-base')
+  })
+
+  it('never quotes the text map figures for a map dinov2 drew', async () => {
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'dinov2-patch-similarity',
+      model: 'facebook/dinov2-base',
+    })
+
+    renderModal({ ...TARGET, query: null, queryRef: 'ref00001' }, {
+      ...STATS,
+      heatmap: {
+        ...STATS.heatmap,
+        text: {
+          ...TEXT_MAP,
+          localisation: { strata: { small: { n: 200, hit_rate: 0.175, control: 0.015 } } },
+        },
+      },
+    })
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-method')).toBeTruthy())
+    expect(screen.queryByTestId('heatmap-localisation')).toBeNull()
+    expect(screen.getByTestId('heatmap-unmeasured')).toBeTruthy()
+  })
+
+  it('quotes the dinov2 figures, with controls, for a map dinov2 drew', async () => {
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      reason: null,
+      method: 'dinov2-patch-similarity',
+      model: 'facebook/dinov2-base',
+    })
+
+    renderModal({ ...TARGET, query: null, queryRef: 'ref00001' }, {
+      ...STATS,
+      heatmap: {
+        text: {
+          ...TEXT_MAP,
+          localisation: { strata: { small: { n: 200, hit_rate: 0.175, control: 0.015 } } },
+        },
+        image: {
+          ...IMAGE_MAP,
+          localisation: { strata: { small: { n: 200, hit_rate: 0.25, control: 0.01498 } } },
+        },
+      },
+    })
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-localisation')).toBeTruthy())
+    const text = screen.getByTestId('heatmap-localisation').textContent
+    expect(text).toContain('small 25% vs 1.5% chance')
+    expect(text).not.toContain('18%')
   })
 })

@@ -46,6 +46,7 @@ export default function App() {
       retrievalScore: result.retrieval_score,
       rerankScore: result.rerank_score,
       query: heatmapQueryFor({ mode: searchMode, textQuery }),
+      queryRef: results?.query_ref ?? null,
     })
   }, [searchMode, textQuery, results])
 

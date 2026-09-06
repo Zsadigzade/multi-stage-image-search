@@ -2,6 +2,7 @@ import { useEffect, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { X, Loader2, ToggleLeft, ToggleRight, AlertCircle, Images, ExternalLink } from 'lucide-react'
 import { getHeatmap } from '../services/api'
+import HeatmapNote from './HeatmapNote'
 import { useState } from 'react'
 import clsx from 'clsx'
 
@@ -17,19 +18,18 @@ function DetailRow({ label, children, mono = false }) {
 }
 
 export default function ImagePreviewModal({ target, stats, onSimilarSearch, onClose }) {
-  const method = stats?.heatmap
   const [showHeatmap, setShowHeatmap] = useState(true)
   const [naturalSize, setNaturalSize] = useState(null)
 
-  const canFetchHeatmap = Boolean(target.query)
+  const canFetchHeatmap = Boolean(target.query || target.queryRef)
 
   const {
     data: heatmapData,
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ['heatmap', target.imageId, target.query],
-    queryFn: () => getHeatmap(target.imageId, target.query),
+    queryKey: ['heatmap', target.imageId, target.query, target.queryRef],
+    queryFn: () => getHeatmap(target.imageId, target.query ?? '', target.queryRef),
     enabled: canFetchHeatmap,
     staleTime: 1000 * 60 * 10,
   })
@@ -51,9 +51,6 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
   const heatmapSrc = heatmapData?.heatmap_base64
     ? `data:image/jpeg;base64,${heatmapData.heatmap_base64}`
     : null
-
-  const localised = heatmapData?.localised
-  const localisation = method?.localisation
 
   const displaySrc = showHeatmap && heatmapSrc
     ? heatmapSrc
@@ -128,7 +125,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
 
           {!canFetchHeatmap && (
             <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-gray-500 bg-gray-900 px-3 py-1.5 rounded-lg z-10">
-              Heatmap not available for image queries
+              No query to explain this result against
             </div>
           )}
 
@@ -222,39 +219,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
             className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500 space-y-1"
             data-testid="heatmap-method"
           >
-            {localised === false ? (
-              <p data-testid="heatmap-not-localised" className="text-amber-500/80">
-                {heatmapData?.reason}
-              </p>
-            ) : (
-              <p>
-                Warmer colours mark the regions that pushed this image&apos;s similarity to
-                your query up. The overlay is conditioned on the query text, so the same
-                image produces a different map for a different query. It covers only the
-                square crop CLIP was given, so the dimmed bands were never an input.
-              </p>
-            )}
-            {method && (
-              <p className="font-mono text-[11px] text-gray-600">
-                {method.method} at {Math.round((method.depth_fraction ?? 0) * 100)}% of ViT
-                depth · {method.patch_grid?.[0]}×{method.patch_grid?.[1]} patch grid, upscaled
-                {stats?.retrieval_model ? ` · ${stats.retrieval_model}` : ''}
-              </p>
-            )}
-            {localisation && (
-              <p className="text-[11px] text-gray-600" data-testid="heatmap-localisation">
-                Measured on 1200 COCO objects:{' '}
-                {['small', 'medium', 'large']
-                  .filter((name) => localisation.strata?.[name])
-                  .map((name) => {
-                    const row = localisation.strata[name]
-                    return `${name} ${(row.hit_rate * 100).toFixed(0)}% vs ${(
-                      row.control * 100
-                    ).toFixed(1)}% chance`
-                  })
-                  .join(' · ')}
-              </p>
-            )}
+            <HeatmapNote heatmap={heatmapData} stats={stats} />
           </div>
         )}
       </div>

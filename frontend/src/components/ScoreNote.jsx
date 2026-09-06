@@ -2,7 +2,7 @@ import { MODES } from '../lib/search'
 
 export default function ScoreNote({ mode, band, imageSpaceLabel }) {
   return (
-    <p className="mb-3 text-xs leading-relaxed text-gray-400" data-testid="score-note">
+    <p className="mb-4 max-w-[72ch] text-xs leading-relaxed text-graphite-400" data-testid="score-note">
       The number on each card is a cosine similarity, not a percentage.{' '}
       {mode === MODES.TEXT
         ? 'Text matches span a narrow band whatever the query'

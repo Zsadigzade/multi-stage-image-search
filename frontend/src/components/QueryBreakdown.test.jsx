@@ -81,9 +81,9 @@ describe('QueryBreakdown', () => {
 
     await waitFor(() => expect(screen.getAllByAltText('shared.jpg')).toHaveLength(2))
     for (const img of screen.getAllByAltText('shared.jpg')) {
-      expect(img.className).toContain('ring-primary-400')
+      expect(img.className).toContain('ring-paper')
     }
-    expect(screen.getByAltText('d2.jpg').className).not.toContain('ring-primary-400')
+    expect(screen.getByAltText('d2.jpg').className).not.toContain('ring-paper')
   })
 
   it('reports a failed term instead of showing it as empty', async () => {

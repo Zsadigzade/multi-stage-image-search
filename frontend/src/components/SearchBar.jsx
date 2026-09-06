@@ -112,7 +112,7 @@ export default function SearchBar({
 
   return (
     <div
-      className="flex items-center gap-2 bg-gray-900 border border-gray-700 rounded-xl px-3 py-2 focus-within:border-primary-500 transition-colors"
+      className="flex items-center gap-2 bg-ink-900 border border-ink-700 rounded px-3 py-2 focus-within:border-graphite-500 transition-colors"
       onDragOver={(e) => e.preventDefault()}
       onDrop={handleDrop}
     >
@@ -123,7 +123,7 @@ export default function SearchBar({
           className="w-7 h-7 rounded object-cover flex-shrink-0"
         />
       ) : (
-        <Search size={16} className="text-gray-500 flex-shrink-0" />
+        <Search size={16} className="text-graphite-500 flex-shrink-0" />
       )}
 
       <input
@@ -132,18 +132,18 @@ export default function SearchBar({
         onChange={(e) => setInputValue(e.target.value)}
         onKeyDown={handleKeyDown}
         placeholder={imagePreviewUrl ? 'Or type a query…' : 'Search images…'}
-        className="flex-1 bg-transparent text-sm text-gray-100 placeholder-gray-600 outline-none min-w-0"
+        className="flex-1 bg-transparent text-sm text-paper placeholder-graphite-500 outline-none min-w-0"
         disabled={isLoading}
       />
 
       {isLoading && (
-        <div className="w-4 h-4 rounded-full border-2 border-primary-500 border-t-transparent animate-spin flex-shrink-0" />
+        <div className="w-4 h-4 rounded-full border-2 border-graphite-500 border-t-transparent animate-spin flex-shrink-0" />
       )}
 
       {hasQuery && !isLoading && (
         <button
           onClick={handleClear}
-          className="text-gray-600 hover:text-gray-300 transition-colors flex-shrink-0"
+          className="text-graphite-500 hover:text-graphite-300 transition-colors flex-shrink-0"
           aria-label="Clear search"
         >
           <X size={15} />
@@ -155,8 +155,8 @@ export default function SearchBar({
         disabled={isLoading || !inputValue.trim()}
         className={clsx(
           'flex-shrink-0 p-1.5 rounded-lg transition-colors',
-          'text-gray-500 hover:text-primary-400 hover:bg-gray-800',
-          'disabled:opacity-40 disabled:hover:text-gray-500 disabled:hover:bg-transparent'
+          'text-graphite-500 hover:text-paper hover:bg-ink-800',
+          'disabled:opacity-40 disabled:hover:text-graphite-500 disabled:hover:bg-transparent'
         )}
         title="Search"
         aria-label="Search"
@@ -169,7 +169,7 @@ export default function SearchBar({
         disabled={isLoading}
         className={clsx(
           'flex-shrink-0 p-1.5 rounded-lg transition-colors',
-          'text-gray-500 hover:text-primary-400 hover:bg-gray-800',
+          'text-graphite-500 hover:text-paper hover:bg-ink-800',
           'disabled:opacity-40'
         )}
         title="Search by image (or drag & drop)"
@@ -183,7 +183,7 @@ export default function SearchBar({
         disabled={isLoading}
         className={clsx(
           'flex-shrink-0 p-1.5 rounded-lg transition-colors',
-          'text-gray-500 hover:text-primary-400 hover:bg-gray-800',
+          'text-graphite-500 hover:text-paper hover:bg-ink-800',
           'disabled:opacity-40'
         )}
         title="Capture from camera"
@@ -211,7 +211,7 @@ export default function SearchBar({
 
       {showCameraCapture && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80">
-          <div className="bg-gray-900 rounded-lg p-4">
+          <div className="bg-ink-900 rounded-lg p-4">
             <video ref={videoRef} autoPlay playsInline className="w-80 h-56 bg-black" />
             <div className="flex gap-2 mt-2">
               <button onClick={handleCapture} className="btn btn-primary">Capture</button>

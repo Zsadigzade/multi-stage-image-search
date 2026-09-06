@@ -9,8 +9,8 @@ import clsx from 'clsx'
 function DetailRow({ label, children, mono = false }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-1.5">
-      <dt className="text-[11px] uppercase tracking-wide text-gray-600 flex-shrink-0">{label}</dt>
-      <dd className={clsx('text-xs text-gray-300 text-right break-all', mono && 'font-mono')}>
+      <dt className="text-micro text-graphite-500 flex-shrink-0">{label}</dt>
+      <dd className={clsx('text-xs text-graphite-300 text-right break-all', mono && 'measure')}>
         {children}
       </dd>
     </div>
@@ -71,13 +71,13 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
         className="card max-w-4xl w-full max-h-[90vh] flex flex-col animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-800">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-ink-800">
           <div className="flex flex-col min-w-0">
-            <span className="text-sm font-medium text-gray-200 truncate">
+            <span className="text-sm font-medium text-paper truncate">
               {target.filename}
             </span>
             {target.query && (
-              <span className="text-xs text-gray-500 truncate">
+              <span className="text-xs text-graphite-500 truncate">
                 Query: &quot;{target.query}&quot;
               </span>
             )}
@@ -90,7 +90,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
                 className="flex items-center gap-1.5 btn-ghost text-xs"
               >
                 {showHeatmap
-                  ? <ToggleRight size={16} className="text-primary-400" />
+                  ? <ToggleRight size={16} className="text-paper" />
                   : <ToggleLeft size={16} />
                 }
                 {showHeatmap ? 'Heatmap on' : 'Heatmap off'}
@@ -99,7 +99,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-gray-800 text-gray-500 hover:text-white transition-colors"
+              className="p-1.5 rounded-lg hover:bg-ink-800 text-graphite-500 hover:text-white transition-colors"
               aria-label="Close"
             >
               <X size={16} />
@@ -109,22 +109,22 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
 
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-y-auto md:overflow-hidden">
 
-        <div className="relative flex-1 overflow-hidden flex items-center justify-center bg-gray-950 min-h-0">
+        <div className="relative flex-1 overflow-hidden flex items-center justify-center bg-ink-950 min-h-0">
           {isLoading && canFetchHeatmap && (
-            <div className="absolute inset-0 flex items-center justify-center bg-gray-950/70 z-10">
-              <Loader2 size={32} className="text-primary-400 animate-spin" />
+            <div className="absolute inset-0 flex items-center justify-center bg-ink-950/70 z-10">
+              <Loader2 size={32} className="text-paper animate-spin" />
             </div>
           )}
 
           {isError && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-xs text-amber-400 bg-amber-900/30 px-3 py-1.5 rounded-lg z-10">
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-xs text-signal bg-ink-800 px-3 py-1.5 rounded-lg z-10">
               <AlertCircle size={12} />
               Could not generate heatmap
             </div>
           )}
 
           {!canFetchHeatmap && (
-            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-gray-500 bg-gray-900 px-3 py-1.5 rounded-lg z-10">
+            <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-graphite-500 bg-ink-900 px-3 py-1.5 rounded-lg z-10">
               No query to explain this result against
             </div>
           )}
@@ -146,42 +146,42 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
         </div>
 
         <aside
-          className="md:w-72 flex-shrink-0 border-t md:border-t-0 md:border-l border-gray-800
+          className="md:w-72 flex-shrink-0 border-t md:border-t-0 md:border-l border-ink-800
                      px-4 py-3 md:overflow-y-auto"
           data-testid="preview-details"
         >
-          <dl className="divide-y divide-gray-800/70">
+          <dl className="divide-y divide-ink-800/70">
             {typeof target.rank === 'number' && typeof target.total === 'number' && (
-              <DetailRow label="Rank">
-                <span className="text-gray-100 font-medium">
+              <DetailRow label="rank">
+                <span className="text-paper font-medium">
                   #{target.rank} of {target.total}
                 </span>
               </DetailRow>
             )}
 
-            <DetailRow label="Image ID" mono>{target.imageId}</DetailRow>
-            <DetailRow label="File" mono>{target.filename}</DetailRow>
+            <DetailRow label="image id" mono>{target.imageId}</DetailRow>
+            <DetailRow label="file" mono>{target.filename}</DetailRow>
 
             {naturalSize && (
-              <DetailRow label="Displayed">
+              <DetailRow label="pixels">
                 {naturalSize.w} × {naturalSize.h}
               </DetailRow>
             )}
 
-            {target.query && <DetailRow label="Query">&quot;{target.query}&quot;</DetailRow>}
+            {target.query && <DetailRow label="query">&quot;{target.query}&quot;</DetailRow>}
 
             {hasScores && (
               <>
-                <DetailRow label="Stage 1 · retrieval" mono>{retrieval}</DetailRow>
-                <DetailRow label="Stage 2 · re-score" mono>{rerank}</DetailRow>
+                <DetailRow label="stage 1 retrieval" mono>{retrieval}</DetailRow>
+                <DetailRow label="stage 2 re-score" mono>{rerank}</DetailRow>
               </>
             )}
           </dl>
 
           {stage2Unchanged && (
             <p
-              className="mt-3 text-[11px] leading-relaxed text-gray-500 bg-gray-900/60
-                         border border-gray-800 rounded-lg px-2.5 py-2"
+              className="mt-3 text-[11px] leading-relaxed text-graphite-500 bg-ink-900/60
+                         border border-ink-800 rounded-lg px-2.5 py-2"
               data-testid="stage2-unchanged"
             >
               Stage 2 left this score unchanged. It re-scores stage 1&apos;s candidates with
@@ -216,7 +216,7 @@ export default function ImagePreviewModal({ target, stats, onSimilarSearch, onCl
 
         {showHeatmap && heatmapSrc && (
           <div
-            className="px-4 py-2.5 border-t border-gray-800 text-xs text-gray-500 space-y-1"
+            className="px-4 py-2.5 border-t border-ink-800 text-xs text-graphite-500 space-y-1"
             data-testid="heatmap-method"
           >
             <HeatmapNote heatmap={heatmapData} stats={stats} />

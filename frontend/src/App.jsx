@@ -14,7 +14,7 @@ import ModeChip from './components/ModeChip'
 import ErrorCard from './components/ErrorCard'
 import EmptyState from './components/EmptyState'
 import ScoreNote from './components/ScoreNote'
-import { BarChart2, Split } from 'lucide-react'
+import { Split } from 'lucide-react'
 
 const IMAGE_SPACE_LABELS = { dinov2: 'DINOv2' }
 
@@ -70,13 +70,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 bg-gray-950/90 backdrop-blur border-b border-gray-800 px-4 py-3">
-        <div className="max-w-6xl mx-auto flex items-center gap-4">
-          <div className="flex-shrink-0">
-            <span className="text-primary-400 font-bold text-lg tracking-tight">
-              ImageSearch
-            </span>
-          </div>
+      <header className="sticky top-0 z-30 bg-ink-950/95 backdrop-blur border-b border-ink-800 px-4 py-3">
+        <div className="max-w-6xl mx-auto flex items-center gap-5">
+          <span className="flex-shrink-0 text-sm text-paper">image search</span>
 
           <div className="flex-1 max-w-2xl">
             <SearchBar
@@ -90,10 +86,9 @@ export default function App() {
           </div>
 
           {stats && (
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-gray-500 flex-shrink-0">
-              <BarChart2 size={12} />
-              <span>{stats.indexed_images?.toLocaleString()} images</span>
-            </div>
+            <span className="hidden sm:block flex-shrink-0 measure text-micro text-graphite-500">
+              {stats.indexed_images?.toLocaleString()} frames
+            </span>
           )}
         </div>
       </header>
@@ -126,8 +121,8 @@ export default function App() {
             type="button"
             onClick={() => search.setShowBreakdown(true)}
             data-testid="breakdown-button"
-            className="mb-4 flex items-center gap-1.5 text-xs text-gray-400
-                       hover:text-primary-300 transition-colors"
+            className="mb-5 flex items-center gap-1.5 text-xs text-graphite-400
+                       hover:text-paper transition-colors"
           >
             <Split size={13} />
             Search each term on its own ({breakdownTerms.join(', ')})
@@ -142,8 +137,9 @@ export default function App() {
         {isLoading && <SkeletonGrid count={search.topK} />}
 
         {showEmpty && (
-          <div className="text-center text-gray-500 py-20">
-            No results for {described ? <span className="text-gray-400">{described}</span> : 'that query'}.
+          <div className="py-20 text-center text-sm text-graphite-500">
+            Nothing matched {described ? <span className="text-graphite-300">{described}</span> : 'that query'}.
+            Try a single noun, which is what it handles best.
           </div>
         )}
 

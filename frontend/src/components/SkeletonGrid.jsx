@@ -8,10 +8,10 @@ export default function SkeletonGrid({ count = 24 }) {
     >
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="card overflow-hidden">
-          <div className="aspect-square bg-gray-800 animate-pulse-slow" />
+          <div className="aspect-square bg-ink-800 animate-pulse-slow" />
           <div className="px-2.5 py-2 flex items-center justify-between gap-2">
-            <div className="h-2.5 bg-gray-800 rounded flex-1 animate-pulse-slow" />
-            <div className="h-2.5 w-8 bg-gray-800 rounded animate-pulse-slow" />
+            <div className="h-2.5 bg-ink-800 rounded flex-1 animate-pulse-slow" />
+            <div className="h-2.5 w-8 bg-ink-800 rounded animate-pulse-slow" />
           </div>
         </div>
       ))}

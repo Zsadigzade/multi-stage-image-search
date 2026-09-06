@@ -72,7 +72,14 @@ describe('ImageCard reports the score honestly', () => {
     renderCard({ scoreScale: { anchors: ANCHORS, mode: 'text' } })
 
     expect(screen.getAllByText('0.310')).toHaveLength(1)
-    expect(screen.getByText('000000391895.jpg')).toBeTruthy()
+  })
+
+  it('keeps the frame identifiable without printing its filename on the sheet', () => {
+    renderCard({ rank: 7, scoreScale: { anchors: ANCHORS, mode: 'text' } })
+
+    expect(screen.queryByText('000000391895.jpg')).toBeNull()
+    expect(screen.getByAltText('000000391895.jpg')).toBeTruthy()
+    expect(screen.getByText('07')).toBeTruthy()
   })
 
   it('says in the tooltip when stage 2 changed nothing', () => {
@@ -108,7 +115,7 @@ describe('ImageCard reports the score honestly', () => {
       />
     )
 
-    expect(container.querySelectorAll('span.rounded-full.bg-gray-800').length).toBe(0)
+    expect(container.querySelectorAll('span.rounded-full.bg-ink-800').length).toBe(0)
     expect(screen.getByText('0.310')).toBeTruthy()
   })
 

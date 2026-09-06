@@ -256,8 +256,8 @@ describe('the heatmap says when it localised nothing', () => {
 
     await waitFor(() => expect(screen.getByTestId('heatmap-localisation')).toBeTruthy())
     const text = screen.getByTestId('heatmap-localisation').textContent
-    expect(text).toContain('small 18% vs 1.5% chance')
-    expect(text).toContain('large 81% vs 50.4% chance')
+    expect(text).toContain('small 18% against 1.5% by chance')
+    expect(text).toContain('large 81% against 50.4% by chance')
   })
 
   it('says a map is unmeasured rather than quoting nothing at all', async () => {
@@ -344,7 +344,7 @@ describe('the heatmap says when it localised nothing', () => {
 
     await waitFor(() => expect(screen.getByTestId('heatmap-localisation')).toBeTruthy())
     const text = screen.getByTestId('heatmap-localisation').textContent
-    expect(text).toContain('small 25% vs 1.5% chance')
+    expect(text).toContain('small 25% against 1.5% by chance')
     expect(text).not.toContain('18%')
   })
 })

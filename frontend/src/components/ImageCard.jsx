@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Eye, Search, Star } from 'lucide-react'
+import { Eye, Search } from 'lucide-react'
 import clsx from 'clsx'
 import { scoreStrength } from '../lib/search'
 
@@ -9,7 +9,7 @@ function ScoreBar({ value, stage1, strength }) {
   const same = Math.abs(value - stage1) < 5e-4
   return (
     <span
-      className="flex items-center gap-1.5 flex-shrink-0"
+      className="flex items-center gap-2 flex-shrink-0"
       title={
         same
           ? `cosine similarity ${value.toFixed(4)} — stage 2 left it unchanged`
@@ -18,22 +18,17 @@ function ScoreBar({ value, stage1, strength }) {
     >
       {strength !== null && (
         <span
-          className="relative block h-1.5 w-10 rounded-full bg-gray-700 overflow-hidden"
+          className="relative block h-0.5 w-8 bg-ink-600"
           role="img"
           aria-label={`${Math.round(strength * 100)} per cent of the measured range for this query type`}
         >
           <span
-            className="absolute inset-y-0 left-0 rounded-full bg-primary-400"
+            className="absolute inset-y-0 left-0 bg-paper"
             style={{ width: `${Math.max(4, Math.round(strength * 100))}%` }}
           />
         </span>
       )}
-      <span
-        className={clsx(
-          'score-badge font-mono tabular-nums',
-          same ? 'bg-gray-800 text-gray-300' : 'bg-primary-900/60 text-primary-200'
-        )}
-      >
+      <span className={clsx('measure text-micro', same ? 'text-graphite-400' : 'text-paper')}>
         {value.toFixed(3)}
       </span>
     </span>
@@ -56,22 +51,18 @@ export default function ImageCard({
   const isTopResult = strength !== null && strength >= STRONG_MATCH
 
   return (
-    <div
-      className={clsx(
-        'card group relative cursor-pointer transition-all duration-200',
-        'hover:border-primary-500/60 hover:shadow-lg hover:shadow-primary-900/20',
-        'hover:-translate-y-0.5',
-        isTopResult && 'ring-1 ring-primary-500/30'
-      )}
-    >
-      <div className="relative aspect-square bg-gray-800 overflow-hidden">
-        {!loaded && !imgError && (
-          <div className="absolute inset-0 bg-gray-800 animate-pulse-slow" />
+    <figure className="group relative">
+      <div
+        className={clsx(
+          'relative aspect-square overflow-hidden bg-ink-900 border transition-colors duration-150',
+          isTopResult ? 'border-graphite-400' : 'border-ink-800 group-hover:border-graphite-500'
         )}
+      >
+        {!loaded && !imgError && <div className="absolute inset-0 bg-ink-800 animate-pulse-slow" />}
 
         {imgError ? (
-          <div className="absolute inset-0 flex items-center justify-center text-gray-700">
-            <span className="text-xs text-center px-2">{result.filename}</span>
+          <div className="absolute inset-0 flex items-center justify-center px-2 text-center">
+            <span className="measure text-micro text-ink-600">{result.filename}</span>
           </div>
         ) : (
           <img
@@ -79,8 +70,7 @@ export default function ImageCard({
             alt={result.filename}
             loading="lazy"
             className={clsx(
-              'w-full h-full object-cover transition-all duration-300',
-              'group-hover:scale-105',
+              'w-full h-full object-cover transition-opacity duration-300',
               loaded ? 'opacity-100' : 'opacity-0'
             )}
             onLoad={() => setLoaded(true)}
@@ -91,37 +81,30 @@ export default function ImageCard({
         <button
           type="button"
           onClick={() => onOpenPreview(result)}
-          className="absolute inset-0 z-10 cursor-zoom-in focus:outline-none
-                     focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary-400"
+          className="absolute inset-0 z-10 cursor-zoom-in"
           aria-label={`Preview ${result.filename}`}
         />
-
-        {rank !== undefined && (
-          <span
-            className="absolute top-2 left-2 z-20 rounded-md bg-black/70 px-1.5 py-0.5
-                       font-mono text-[11px] tabular-nums text-gray-200 backdrop-blur-sm"
-            aria-label={`Result ${rank}`}
-          >
-            {rank}
-          </span>
-        )}
 
         {isTopResult && (
           <span
             data-testid="strong-match"
             title="In the top quarter of the measured range for this query type"
-            className="absolute top-2 right-2 z-20 rounded-full bg-black/70 p-1 backdrop-blur-sm"
-          >
-            <Star size={10} className="text-primary-300 fill-primary-300" />
-          </span>
+            className="absolute inset-x-0 bottom-0 z-20 h-0.5 bg-paper"
+          />
         )}
 
-        <div className="absolute inset-0 z-20 bg-black/0 group-hover:bg-black/40 transition-all duration-200 flex items-end justify-center pb-3 gap-2 opacity-0 group-hover:opacity-100 pointer-events-none [&>button]:pointer-events-auto">
+        <div
+          className="absolute inset-0 z-20 flex items-end justify-center gap-2 pb-3 bg-ink-950/0
+                     opacity-0 pointer-events-none transition-opacity duration-150
+                     group-hover:opacity-100 group-hover:bg-ink-950/70
+                     focus-within:opacity-100 focus-within:bg-ink-950/70
+                     [&>button]:pointer-events-auto"
+        >
           {query && (
             <button
               onClick={(e) => { e.stopPropagation(); onOpenHeatmap(result) }}
-              className="flex items-center gap-1 bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white text-xs px-2.5 py-1.5 rounded-lg transition-colors"
-              title="Show attention heatmap"
+              className="btn flex items-center gap-1.5 bg-ink-950/80 text-micro"
+              title="Show which regions matched"
             >
               <Eye size={12} />
               Heatmap
@@ -129,8 +112,8 @@ export default function ImageCard({
           )}
           <button
             onClick={(e) => { e.stopPropagation(); onSimilarSearch(result) }}
-            className="flex items-center gap-1 bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white text-xs px-2.5 py-1.5 rounded-lg transition-colors"
-            title="Find similar images"
+            className="btn flex items-center gap-1.5 bg-ink-950/80 text-micro"
+            title="Search with this photo as the query"
           >
             <Search size={12} />
             Similar
@@ -138,16 +121,16 @@ export default function ImageCard({
         </div>
       </div>
 
-      <div className="px-2.5 py-2 flex items-center justify-between gap-1">
-        <span className="text-xs text-gray-400 truncate flex-1 mr-1" title={result.filename}>
-          {result.filename}
+      <figcaption className="flex items-baseline justify-between gap-2 pt-1.5">
+        <span className="measure text-micro text-graphite-500" aria-label={`Rank ${rank}`}>
+          {rank !== undefined ? String(rank).padStart(2, '0') : ''}
         </span>
         <ScoreBar
           value={result.rerank_score}
           stage1={result.retrieval_score}
           strength={strength}
         />
-      </div>
-    </div>
+      </figcaption>
+    </figure>
   )
 }

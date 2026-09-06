@@ -9,23 +9,21 @@ export default function ResultsGrid({
   onSimilarSearch,
 }) {
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 animate-fade-in">
+    <div
+      className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5
+                 gap-x-5 gap-y-6 animate-fade-in"
+    >
       {results.map((result, i) => (
-        <div
+        <ImageCard
           key={result.image_id}
-          className="animate-slide-up"
-          style={{ animationDelay: `${i * 30}ms`, animationFillMode: 'both' }}
-        >
-          <ImageCard
-            result={result}
-            rank={i + 1}
-            query={query}
-            scoreScale={scoreScale}
-            onOpenPreview={(r) => onOpenPreview(r, i)}
-            onOpenHeatmap={(r) => onOpenHeatmap(r, i)}
-            onSimilarSearch={onSimilarSearch}
-          />
-        </div>
+          result={result}
+          rank={i + 1}
+          query={query}
+          scoreScale={scoreScale}
+          onOpenPreview={(r) => onOpenPreview(r, i)}
+          onOpenHeatmap={(r) => onOpenHeatmap(r, i)}
+          onSimilarSearch={onSimilarSearch}
+        />
       ))}
     </div>
   )

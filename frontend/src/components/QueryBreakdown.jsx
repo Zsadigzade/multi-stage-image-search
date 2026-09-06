@@ -12,8 +12,8 @@ function TermRow({ term, query, overlap }) {
   return (
     <div className="min-w-0">
       <div className="flex items-baseline gap-2 mb-1.5">
-        <span className="text-xs text-gray-300 font-mono truncate">{term}</span>
-        {query.isPending && <span className="text-[11px] text-gray-600">searching…</span>}
+        <span className="text-xs text-graphite-300 font-mono truncate">{term}</span>
+        {query.isPending && <span className="text-[11px] text-graphite-500">searching…</span>}
         {query.isError && <span className="text-[11px] text-red-400">failed</span>}
       </div>
 
@@ -27,13 +27,13 @@ function TermRow({ term, query, overlap }) {
             title={`${row.filename} · ${row.rerank_score.toFixed(3)}`}
             className={
               overlap.has(row.image_id)
-                ? 'h-14 w-14 flex-shrink-0 rounded object-cover ring-2 ring-primary-400'
+                ? 'h-14 w-14 flex-shrink-0 rounded object-cover ring-2 ring-paper'
                 : 'h-14 w-14 flex-shrink-0 rounded object-cover opacity-60'
             }
           />
         ))}
         {!query.isPending && rows.length === 0 && (
-          <span className="text-[11px] text-gray-600">no results</span>
+          <span className="text-[11px] text-graphite-500">no results</span>
         )}
       </div>
     </div>
@@ -55,12 +55,12 @@ export default function QueryBreakdown({ terms, onClose }) {
   return (
     <section
       data-testid="query-breakdown"
-      className="mb-4 border border-gray-800 rounded-lg bg-gray-900/60 p-3"
+      className="mb-4 border border-ink-800 rounded-lg bg-ink-900/60 p-3"
     >
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
-          <h2 className="text-xs text-gray-300">Each term on its own</h2>
-          <p className="text-[11px] text-gray-500 mt-0.5 max-w-prose">
+          <h2 className="text-xs text-graphite-300">Each term on its own</h2>
+          <p className="text-[11px] text-graphite-500 mt-0.5 max-w-prose">
             CLIP turns the whole query into a single vector, so a compound query lands
             between its concepts rather than at their intersection. Images returned for
             more than one term are outlined.
@@ -70,7 +70,7 @@ export default function QueryBreakdown({ terms, onClose }) {
           type="button"
           onClick={onClose}
           aria-label="Close the breakdown"
-          className="text-gray-500 hover:text-gray-300 flex-shrink-0"
+          className="text-graphite-500 hover:text-graphite-300 flex-shrink-0"
         >
           <X size={14} />
         </button>
@@ -83,16 +83,16 @@ export default function QueryBreakdown({ terms, onClose }) {
       </div>
 
       {settled && (
-        <p className="mt-3 text-[11px] text-gray-500" data-testid="breakdown-overlap">
+        <p className="mt-3 text-[11px] text-graphite-500" data-testid="breakdown-overlap">
           {overlap.size === 0 ? (
             <>
-              <span className="text-gray-400">No image</span> is in the top {PER_TERM} for
+              <span className="text-graphite-400">No image</span> is in the top {PER_TERM} for
               more than one term. This is the compositional gap: each concept is retrieved
               well on its own and the combination is not.
             </>
           ) : (
             <>
-              <span className="text-gray-400">
+              <span className="text-graphite-400">
                 {overlap.size} image{overlap.size === 1 ? '' : 's'}
               </span>{' '}
               appear in the top {PER_TERM} for more than one term.

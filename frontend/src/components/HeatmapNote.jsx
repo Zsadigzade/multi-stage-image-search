@@ -27,7 +27,7 @@ function Localisation({ entry }) {
   const localisation = entry?.localisation
   if (!localisation?.strata) {
     return (
-      <p className="text-[11px] text-gray-600" data-testid="heatmap-unmeasured">
+      <p className="text-[11px] text-graphite-500" data-testid="heatmap-unmeasured">
         This map has no measured localisation yet, so no hit rate is quoted for it.
       </p>
     )
@@ -39,13 +39,13 @@ function Localisation({ entry }) {
       const row = localisation.strata[name]
       const hit = (row.hit_rate * 100).toFixed(0)
       const control = (row.control * 100).toFixed(1)
-      return `${name} ${hit}% vs ${control}% chance`
+      return `${name} ${hit}% against ${control}% by chance`
     })
-    .join(' · ')
+    .join(', ')
 
   return (
-    <p className="text-[11px] text-gray-600" data-testid="heatmap-localisation">
-      Measured on 1200 COCO objects: {strata}
+    <p className="text-micro text-graphite-500" data-testid="heatmap-localisation">
+      Measured over 1200 COCO objects: {strata}.
     </p>
   )
 }
@@ -56,7 +56,7 @@ export default function HeatmapNote({ heatmap, stats }) {
 
   if (heatmap?.localised === false) {
     return (
-      <p data-testid="heatmap-not-localised" className="text-amber-500/80">
+      <p data-testid="heatmap-not-localised" className="text-signal">
         {heatmap.reason}
       </p>
     )
@@ -69,11 +69,10 @@ export default function HeatmapNote({ heatmap, stats }) {
     <>
       <p>{COPY[method] ?? COPY.fallback}</p>
       {entry && (
-        <p className="font-mono text-[11px] text-gray-600" data-testid="heatmap-method-line">
-          {entry.method}
-          {typeof depth === 'number' && ` at ${Math.round(depth * 100)}% of ViT depth`}
-          {grid && ` · ${grid[0]}×${grid[1]} patch grid, upscaled`}
-          {heatmap?.model && ` · ${heatmap.model}`}
+        <p className="measure text-micro text-graphite-500" data-testid="heatmap-method-line">
+          {heatmap?.model ?? entry.model} computes {entry.method}
+          {typeof depth === 'number' && ` at ${Math.round(depth * 100)}% of its depth`}
+          {grid && `, over a ${grid[0]}×${grid[1]} patch grid`}
         </p>
       )}
       <Localisation entry={entry} />

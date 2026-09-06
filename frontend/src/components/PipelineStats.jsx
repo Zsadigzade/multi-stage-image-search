@@ -1,16 +1,11 @@
-import { Layers, Filter, Clock } from 'lucide-react'
-
-function Stage({ Icon, name, detail, ms }) {
+function Stage({ name, detail, ms }) {
   return (
-    <div className="flex items-center gap-2 px-3 py-2">
-      <Icon size={14} className="text-primary-400 flex-shrink-0" />
+    <div className="flex items-baseline gap-3 px-3 py-2.5">
       <div className="min-w-0">
-        <div className="text-xs text-gray-300 whitespace-nowrap">{name}</div>
-        <div className="text-[11px] text-gray-500 whitespace-nowrap">{detail}</div>
+        <div className="text-xs text-graphite-300 whitespace-nowrap">{name}</div>
+        <div className="text-micro text-graphite-500 whitespace-nowrap">{detail}</div>
       </div>
-      <div className="ml-auto font-mono text-xs text-gray-400 whitespace-nowrap">
-        {ms} ms
-      </div>
+      <div className="ml-auto measure text-xs text-paper whitespace-nowrap">{ms} ms</div>
     </div>
   )
 }
@@ -47,26 +42,23 @@ export default function PipelineStats({
 
   return (
     <div className="mb-4" data-testid="pipeline-stats">
-      <div className="grid sm:grid-cols-3 gap-px bg-gray-800 border border-gray-800 rounded-lg overflow-hidden">
-        <div className="bg-gray-900">
+      <div className="grid sm:grid-cols-3 gap-px bg-ink-800 border border-ink-800 rounded overflow-hidden">
+        <div className="bg-ink-900">
           <Stage
-            Icon={Layers}
-            name="Stage 1: retrieval"
+            name="Stage 1, retrieval"
             detail={`${modelLabel(retrievalModel)} → ${candidates} candidates`}
             ms={results.retrieval_ms}
           />
         </div>
-        <div className="bg-gray-900">
+        <div className="bg-ink-900">
           <Stage
-            Icon={Filter}
-            name="Stage 2: re-scoring"
+            name="Stage 2, re-scoring"
             detail={`exact cosine → ${shown} shown`}
             ms={results.rerank_ms}
           />
         </div>
-        <div className="bg-gray-900">
+        <div className="bg-ink-900">
           <Stage
-            Icon={Clock}
             name="Total"
             detail="end to end, this request"
             ms={results.total_ms}
@@ -75,34 +67,32 @@ export default function PipelineStats({
       </div>
 
       <p
-        className="mt-2 text-[11px] text-gray-500"
+        className="mt-2 max-w-[72ch] text-micro text-graphite-500"
         data-testid="stage2-summary"
       >
         {reordered === 0 ? (
           <>
-            Stage 2 reordered <span className="text-gray-400">0 of {shown}</span> results.
+            Stage 2 reordered <span className="text-graphite-400">0 of {shown}</span> results.
             It re-scores stage 1&apos;s candidates with exact cosine in the same embedding
             space, so it can only separate near-ties &mdash; it is a correctness pass,
             not a second model.
           </>
         ) : (
           <>
-            Stage 2 reordered <span className="text-gray-400">{reordered} of {shown}</span>{' '}
+            Stage 2 reordered <span className="text-graphite-400">{reordered} of {shown}</span>{' '}
             results, by exact cosine over the candidates stage 1 retrieved.
           </>
         )}
       </p>
 
-      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 mt-2 text-xs text-gray-500">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 mt-2 text-xs text-graphite-500">
         {pools && (
           <label className="flex items-center gap-1.5">
             <span>pool</span>
             <select
               value={pool ?? ''}
               onChange={(e) => onPoolChange(e.target.value === '' ? null : Number(e.target.value))}
-              className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5
-                         text-gray-300 font-mono focus:outline-none
-                         focus:border-gray-500 cursor-pointer"
+              className="field px-1.5 py-0.5 text-xs"
               aria-label="Number of candidates stage 1 retrieves"
             >
               {pools.map((option) => (
@@ -120,9 +110,7 @@ export default function PipelineStats({
           <select
             value={topK}
             onChange={(e) => onTopKChange(Number(e.target.value))}
-            className="bg-gray-800 border border-gray-700 rounded px-1.5 py-0.5
-                       text-gray-300 font-mono focus:outline-none
-                       focus:border-gray-500 cursor-pointer"
+            className="field px-1.5 py-0.5 text-xs"
             aria-label="Number of results to show"
           >
             {counts.map((n) => (

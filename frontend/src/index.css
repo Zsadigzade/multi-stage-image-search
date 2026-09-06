@@ -4,27 +4,52 @@
 
 @layer base {
   body {
-    @apply bg-gray-950 text-gray-100 antialiased;
+    @apply bg-ink-950 text-paper antialiased;
+    font-feature-settings: 'tnum' 1;
   }
   *::-webkit-scrollbar { @apply w-1.5; }
-  *::-webkit-scrollbar-track { @apply bg-gray-900; }
-  *::-webkit-scrollbar-thumb { @apply bg-gray-700 rounded-full; }
+  *::-webkit-scrollbar-track { @apply bg-ink-950; }
+  *::-webkit-scrollbar-thumb { @apply bg-ink-700 rounded-full; }
+
+  :focus-visible {
+    @apply outline-none ring-1 ring-paper ring-offset-2 ring-offset-ink-950;
+  }
 }
 
 @layer components {
   .card {
-    @apply bg-gray-900 border border-gray-800 rounded-xl overflow-hidden;
+    @apply bg-ink-900 border border-ink-800 rounded-md overflow-hidden;
+  }
+
+  .btn {
+    @apply border border-ink-700 text-graphite-300 hover:text-paper hover:border-ink-600
+           rounded px-3 py-1.5 transition-colors duration-150;
   }
   .btn-primary {
-    @apply bg-primary-600 hover:bg-primary-500 active:bg-primary-700
-           text-white font-medium rounded-lg px-4 py-2
-           transition-colors duration-150 disabled:opacity-40 disabled:cursor-not-allowed;
+    @apply bg-paper text-ink-950 border-paper font-medium
+           hover:bg-white hover:border-white
+           disabled:opacity-40 disabled:cursor-not-allowed;
   }
   .btn-ghost {
-    @apply bg-transparent hover:bg-gray-800 text-gray-300 hover:text-white
-           rounded-lg px-3 py-1.5 transition-colors duration-150;
+    @apply text-graphite-400 hover:text-paper rounded px-2 py-1
+           transition-colors duration-150;
   }
-  .score-badge {
-    @apply text-xs font-mono px-1.5 py-0.5 rounded-md;
+
+  /* A measured quantity is always monospaced. Prose never is. */
+  .measure {
+    @apply font-mono tabular-nums;
+  }
+
+  .field {
+    @apply bg-ink-900 border border-ink-700 rounded text-graphite-300 font-mono
+           focus:outline-none focus:border-graphite-500 cursor-pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

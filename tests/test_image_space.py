@@ -158,3 +158,20 @@ def test_a_partial_second_space_is_refused_rather_than_half_used():
 
     assert collection is None
     assert "4999" in reason and "5000" in reason
+
+
+def test_stats_does_not_describe_an_image_map_that_cannot_be_made(client, engine):
+    """
+    With no image space loaded every image query answers 503, so no image heatmap
+    exists. /api/stats used to describe one anyway -- model ViT-B/32, method "clip
+    attention" -- naming a map in the one state where it cannot be produced.
+    """
+    engine.active_image_model = None
+    engine.image_space_reason = "LOAD_DINOV2 is off, so no image space was loaded."
+
+    image = client.get("/api/stats").json()["heatmap"]["image"]
+
+    assert image["model"] is None
+    assert image["method"] is None
+    assert image["patch_grid"] is None
+    assert "LOAD_DINOV2" in image["unavailable"]

@@ -46,20 +46,25 @@ async def get_stats():
                 "conditioned_on": "text query",
                 "localisation": HEATMAP_LOCALISATION,
             },
-            "image": _image_heatmap(image_model),
+            "image": _image_heatmap(image_model, engine.image_space_reason if engine else None),
         },
         "score_anchors": SCORE_ANCHORS,
     }
 
 
-def _image_heatmap(image_model: str | None) -> dict:
+def _image_heatmap(image_model: str | None, reason: str | None) -> dict:
     if image_model is None:
+        # With no image space loaded, every image query answers 503, so there is no
+        # image heatmap for this entry to describe. It used to describe one anyway --
+        # model ViT-B/32, method "clip attention" -- naming a map that cannot be
+        # produced in the one state where it cannot be produced. Report the state.
         return {
-            "model": settings.CLIP_RETRIEVAL_MODEL,
-            "method": "clip attention",
-            "patch_grid": list(geometry_for(settings.CLIP_RETRIEVAL_MODEL).grid),
+            "model": None,
+            "method": None,
+            "patch_grid": None,
             "conditioned_on": None,
             "localisation": None,
+            "unavailable": reason or "no image space is loaded, so image queries 503",
         }
     return {
         "model": image_model,

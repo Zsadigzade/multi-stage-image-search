@@ -1,72 +1,90 @@
-import { useState, useCallback } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { getStats } from './services/api'
-import { MODES, describeError, describeQuery, heatmapQueryFor, scaleModeFor, splitQueryTerms } from './lib/search'
-import useImageSearch from './hooks/useImageSearch'
-import { RESULT_COUNTS, POOL_SIZES } from './constants'
-import SearchBar from './components/SearchBar'
-import ResultsGrid from './components/ResultsGrid'
-import SkeletonGrid from './components/SkeletonGrid'
-import PipelineStats from './components/PipelineStats'
-import QueryBreakdown from './components/QueryBreakdown'
-import ImagePreviewModal from './components/ImagePreviewModal'
-import ModeChip from './components/ModeChip'
-import ErrorCard from './components/ErrorCard'
-import EmptyState from './components/EmptyState'
-import ScoreNote from './components/ScoreNote'
-import { Split } from 'lucide-react'
+import { useState, useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getStats } from "./services/api";
+import {
+  MODES,
+  describeError,
+  describeQuery,
+  heatmapQueryFor,
+  scaleModeFor,
+  splitQueryTerms,
+} from "./lib/search";
+import useImageSearch from "./hooks/useImageSearch";
+import { RESULT_COUNTS, POOL_SIZES } from "./constants";
+import SearchBar from "./components/SearchBar";
+import ResultsGrid from "./components/ResultsGrid";
+import SkeletonGrid from "./components/SkeletonGrid";
+import PipelineStats from "./components/PipelineStats";
+import QueryBreakdown from "./components/QueryBreakdown";
+import ImagePreviewModal from "./components/ImagePreviewModal";
+import ModeChip from "./components/ModeChip";
+import ErrorCard from "./components/ErrorCard";
+import EmptyState from "./components/EmptyState";
+import ScoreNote from "./components/ScoreNote";
+import { Split } from "lucide-react";
 
-const IMAGE_SPACE_LABELS = { dinov2: 'DINOv2' }
+const IMAGE_SPACE_LABELS = { dinov2: "DINOv2" };
 
 function retrievalModelFor(mode, stats) {
-  if (mode === MODES.TEXT) return stats?.retrieval_model ?? null
-  return stats?.image_query_model ?? null
+  if (mode === MODES.TEXT) return stats?.retrieval_model ?? null;
+  return stats?.image_query_model ?? null;
 }
 
 export default function App() {
-  const search = useImageSearch()
-  const [previewTarget, setPreviewTarget] = useState(null)
+  const search = useImageSearch();
+  const [previewTarget, setPreviewTarget] = useState(null);
 
   const { data: stats } = useQuery({
-    queryKey: ['stats'],
+    queryKey: ["stats"],
     queryFn: getStats,
     refetchInterval: 30_000,
-  })
+  });
 
-  const { searchMode, textQuery, results, isLoading, isError } = search
+  const { searchMode, textQuery, results, isLoading, isError } = search;
 
-  const openPreview = useCallback((result, index) => {
-    setPreviewTarget({
-      imageId: result.image_id,
-      filename: result.filename,
-      thumbnailUrl: result.thumbnail_url,
-      fullUrl: result.full_url,
-      rank: typeof index === 'number' ? index + 1 : undefined,
-      total: results?.results?.length,
-      retrievalScore: result.retrieval_score,
-      rerankScore: result.rerank_score,
-      query: heatmapQueryFor({ mode: searchMode, textQuery }),
-      queryRef: results?.query_ref ?? null,
-    })
-  }, [searchMode, textQuery, results])
+  const openPreview = useCallback(
+    (result, index) => {
+      setPreviewTarget({
+        imageId: result.image_id,
+        filename: result.filename,
+        thumbnailUrl: result.thumbnail_url,
+        fullUrl: result.full_url,
+        rank: typeof index === "number" ? index + 1 : undefined,
+        total: results?.results?.length,
+        retrievalScore: result.retrieval_score,
+        rerankScore: result.rerank_score,
+        query: heatmapQueryFor({ mode: searchMode, textQuery }),
+        queryRef: results?.query_ref ?? null,
+      });
+    },
+    [searchMode, textQuery, results],
+  );
 
-  const similarFromPreview = useCallback((imageId) => {
-    const result = results?.results?.find((r) => r.image_id === imageId)
-    if (!result) return
-    setPreviewTarget(null)
-    search.searchBySimilarity(result)
-  }, [results, search])
+  const similarFromPreview = useCallback(
+    (imageId) => {
+      const result = results?.results?.find((r) => r.image_id === imageId);
+      if (!result) return;
+      setPreviewTarget(null);
+      search.searchBySimilarity(result);
+    },
+    [results, search],
+  );
 
-  const hasResults = results?.results?.length > 0
-  const showEmpty = search.triggered && !isLoading && !isError && !hasResults
+  const hasResults = results?.results?.length > 0;
+  const showEmpty = search.triggered && !isLoading && !isError && !hasResults;
 
-  const scoreScale = { anchors: stats?.score_anchors ?? null, mode: searchMode }
-  const scoreBand = stats?.score_anchors?.[scaleModeFor(searchMode)] ?? null
-  const imageSpaceLabel = IMAGE_SPACE_LABELS[stats?.image_query_space] ?? 'the image'
+  const scoreScale = {
+    anchors: stats?.score_anchors ?? null,
+    mode: searchMode,
+  };
+  const scoreBand = stats?.score_anchors?.[scaleModeFor(searchMode)] ?? null;
+  const imageSpaceLabel =
+    IMAGE_SPACE_LABELS[stats?.image_query_space] ?? "the image";
 
-  const breakdownTerms = searchMode === MODES.TEXT ? splitQueryTerms(textQuery) : []
-  const described = describeQuery(search.searchState)
-  const failure = isError ? describeError(search.error) : null
+  const breakdownTerms =
+    searchMode === MODES.TEXT ? splitQueryTerms(textQuery) : [];
+  const described = describeQuery(search.searchState);
+  const failure = isError ? describeError(search.error) : null;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -105,6 +123,27 @@ export default function App() {
           />
         )}
 
+        {hasResults && !isLoading && (
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-micro uppercase tracking-wide text-graphite-500">
+                Search results
+              </p>
+              <h1 className="mt-1 text-lg font-medium text-paper">
+                {results.results.length} matches for{" "}
+                <span className="text-graphite-300">{described}</span>
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={search.clear}
+              className="btn-ghost text-xs"
+            >
+              New search
+            </button>
+          </div>
+        )}
+
         {results && !isLoading && (
           <PipelineStats
             results={results}
@@ -117,26 +156,36 @@ export default function App() {
             onPoolChange={search.setPool}
           >
             {scoreBand && (
-              <ScoreNote mode={searchMode} band={scoreBand} imageSpaceLabel={imageSpaceLabel} />
+              <ScoreNote
+                mode={searchMode}
+                band={scoreBand}
+                imageSpaceLabel={imageSpaceLabel}
+              />
             )}
           </PipelineStats>
         )}
 
-        {hasResults && !isLoading && breakdownTerms.length > 1 && !search.showBreakdown && (
-          <button
-            type="button"
-            onClick={() => search.setShowBreakdown(true)}
-            data-testid="breakdown-button"
-            className="mb-5 -ml-2 flex items-center gap-1.5 rounded px-2 py-1.5 text-xs
+        {hasResults &&
+          !isLoading &&
+          breakdownTerms.length > 1 &&
+          !search.showBreakdown && (
+            <button
+              type="button"
+              onClick={() => search.setShowBreakdown(true)}
+              data-testid="breakdown-button"
+              className="mb-5 -ml-2 flex items-center gap-1.5 rounded px-2 py-1.5 text-xs
                        text-graphite-400 hover:bg-ink-900 hover:text-paper
                        transition-colors duration-150"
-          >
-            <Split size={13} />
-            Search each term on its own ({breakdownTerms.join(', ')})
-          </button>
-        )}
+            >
+              <Split size={13} />
+              Search each term on its own ({breakdownTerms.join(", ")})
+            </button>
+          )}
         {hasResults && search.showBreakdown && breakdownTerms.length > 1 && (
-          <QueryBreakdown terms={breakdownTerms} onClose={() => search.setShowBreakdown(false)} />
+          <QueryBreakdown
+            terms={breakdownTerms}
+            onClose={() => search.setShowBreakdown(false)}
+          />
         )}
 
         {failure && <ErrorCard failure={failure} />}
@@ -145,12 +194,19 @@ export default function App() {
 
         {showEmpty && (
           <div className="py-20 text-center text-sm text-graphite-400">
-            Nothing matched {described ? <span className="text-graphite-300">{described}</span> : 'that query'}.
-            Try a single noun, which is what it handles best.
+            Nothing matched{" "}
+            {described ? (
+              <span className="text-graphite-300">{described}</span>
+            ) : (
+              "that query"
+            )}
+            . Try a single noun, which is what it handles best.
           </div>
         )}
 
-        {!search.triggered && <EmptyState onPickExample={search.searchByText} />}
+        {!search.triggered && (
+          <EmptyState onPickExample={search.searchByText} />
+        )}
 
         {hasResults && !isLoading && (
           <ResultsGrid
@@ -173,5 +229,5 @@ export default function App() {
         />
       )}
     </div>
-  )
+  );
 }

@@ -1,12 +1,12 @@
-import { useState } from 'react'
-import { Eye, Search } from 'lucide-react'
-import clsx from 'clsx'
-import { scoreStrength } from '../lib/search'
+import { useState } from "react";
+import { Eye, Maximize2, Search } from "lucide-react";
+import clsx from "clsx";
+import { scoreStrength } from "../lib/search";
 
-const STRONG_MATCH = 0.75
+const STRONG_MATCH = 0.75;
 
 function ScoreBar({ value, stage1, strength }) {
-  const same = Math.abs(value - stage1) < 5e-4
+  const same = Math.abs(value - stage1) < 5e-4;
   return (
     <span
       className="flex items-center gap-2 flex-shrink-0"
@@ -28,11 +28,16 @@ function ScoreBar({ value, stage1, strength }) {
           />
         </span>
       )}
-      <span className={clsx('measure text-micro', same ? 'text-graphite-400' : 'text-paper')}>
+      <span
+        className={clsx(
+          "measure text-micro",
+          same ? "text-graphite-400" : "text-paper",
+        )}
+      >
         {value.toFixed(3)}
       </span>
     </span>
-  )
+  );
 }
 
 /**
@@ -44,24 +49,26 @@ function ScoreBar({ value, stage1, strength }) {
  * now, dimmed until the card is hovered or focused but always rendered, always
  * clickable and always reachable by tab.
  */
-function CardAction({ label, Icon, onClick }) {
+function CardAction({ label, Icon, onClick, text }) {
   return (
     <button
       type="button"
       onClick={(e) => {
-        e.stopPropagation()
-        onClick()
+        e.stopPropagation();
+        onClick();
       }}
       aria-label={label}
       title={label}
-      className="grid h-7 w-7 place-items-center rounded text-graphite-500
-                 opacity-70 transition-[color,opacity,background-color] duration-150
-                 hover:bg-ink-800 hover:text-paper hover:opacity-100
-                 focus-visible:opacity-100 group-hover:opacity-100"
+      className={clsx(
+        "flex h-7 items-center justify-center gap-1 rounded text-graphite-500",
+        text ? "px-2 text-micro" : "w-7",
+        "opacity-70 transition-[color,opacity,background-color] duration-150 hover:bg-ink-800 hover:text-paper hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100",
+      )}
     >
       <Icon size={13} />
+      {text && <span>{text}</span>}
     </button>
-  )
+  );
 }
 
 export default function ImageCard({
@@ -73,26 +80,36 @@ export default function ImageCard({
   onOpenHeatmap,
   onSimilarSearch,
 }) {
-  const [imgError, setImgError] = useState(false)
-  const [loaded, setLoaded] = useState(false)
+  const [imgError, setImgError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
-  const strength = scoreStrength(result.rerank_score, scoreScale?.anchors, scoreScale?.mode)
-  const isTopResult = strength !== null && strength >= STRONG_MATCH
+  const strength = scoreStrength(
+    result.rerank_score,
+    scoreScale?.anchors,
+    scoreScale?.mode,
+  );
+  const isTopResult = strength !== null && strength >= STRONG_MATCH;
 
   return (
     <figure className="group relative">
       <div
         className={clsx(
-          'relative aspect-square overflow-hidden rounded-md bg-ink-900 border',
-          'transition-[border-color,transform] duration-150 group-hover:-translate-y-0.5',
-          isTopResult ? 'border-graphite-400' : 'border-ink-800 group-hover:border-graphite-500'
+          "relative aspect-square overflow-hidden rounded-md bg-ink-900 border",
+          "transition-[border-color,transform] duration-150 group-hover:-translate-y-0.5",
+          isTopResult
+            ? "border-graphite-400"
+            : "border-ink-800 group-hover:border-graphite-500",
         )}
       >
-        {!loaded && !imgError && <div className="absolute inset-0 bg-ink-800 animate-pulse-slow" />}
+        {!loaded && !imgError && (
+          <div className="absolute inset-0 bg-ink-800 animate-pulse-slow" />
+        )}
 
         {imgError ? (
           <div className="absolute inset-0 flex items-center justify-center px-2 text-center">
-            <span className="measure text-micro text-graphite-600">{result.filename}</span>
+            <span className="measure text-micro text-graphite-600">
+              {result.filename}
+            </span>
           </div>
         ) : (
           <img
@@ -100,8 +117,8 @@ export default function ImageCard({
             alt={result.filename}
             loading="lazy"
             className={clsx(
-              'w-full h-full object-cover transition-opacity duration-300',
-              loaded ? 'opacity-100' : 'opacity-0'
+              "w-full h-full object-cover transition-opacity duration-300",
+              loaded ? "opacity-100" : "opacity-0",
             )}
             onLoad={() => setLoaded(true)}
             onError={() => setImgError(true)}
@@ -113,7 +130,7 @@ export default function ImageCard({
           className="absolute left-0 top-0 z-20 rounded-br-md rounded-tl-md bg-ink-950/70
                      px-1.5 py-0.5 measure text-micro text-graphite-300 backdrop-blur-sm"
         >
-          {rank !== undefined ? String(rank).padStart(2, '0') : ''}
+          {rank !== undefined ? String(rank).padStart(2, "0") : ""}
         </span>
 
         <button
@@ -141,6 +158,12 @@ export default function ImageCard({
         />
 
         <span className="ml-auto flex items-center gap-0.5">
+          <CardAction
+            label={`Inspect ${result.filename}`}
+            Icon={Maximize2}
+            text="Inspect"
+            onClick={() => onOpenPreview(result)}
+          />
           {query && (
             <CardAction
               label="Heatmap: show which regions matched"
@@ -156,5 +179,5 @@ export default function ImageCard({
         </span>
       </figcaption>
     </figure>
-  )
+  );
 }

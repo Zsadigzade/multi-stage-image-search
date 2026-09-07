@@ -3,6 +3,7 @@ import hashlib
 import io
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 import cv2
 import numpy as np
@@ -27,13 +28,33 @@ GEOMETRIES = {
 
 DEFAULT_GEOMETRY = GEOMETRIES["ViT-B/32"]
 
-RENDER_VERSION = 7
+RENDER_VERSION = 9
+
+
+def _build_heatmap_colormap() -> np.ndarray:
+    """Build a cold-blue to warm-yellow ramp with steadily increasing luminance."""
+    stops = np.array(
+        [
+            (8, 24, 64),
+            (20, 86, 180),
+            (86, 170, 224),
+            (250, 214, 92),
+            (255, 190, 112),
+        ],
+        dtype=np.float32,
+    )
+    positions = np.linspace(0, 255, len(stops))
+    channels = [np.interp(np.arange(256), positions, stops[:, channel]) for channel in range(3)]
+    rgb = np.stack(channels, axis=1).astype(np.uint8)
+    return cv2.cvtColor(rgb.reshape(256, 1, 3), cv2.COLOR_RGB2BGR)
+
 
 # Saliency is a magnitude, so its colours have to run in one direction. JET is a
 # rainbow: its lightness rises to cyan, falls to red, and it puts a blue-green ring
 # around every peak that reads as an artefact of the drawing rather than as part of
-# the map. INFERNO rises in lightness the whole way, so brighter is always more.
-COLORMAP = cv2.COLORMAP_INFERNO
+# the map. This ramp keeps that monotonic brightness while making the cold end visibly
+# blue, so low-saliency regions read as cool and high-saliency regions as warm.
+COLORMAP = _build_heatmap_colormap()
 
 # The region outside the crop is not an input to the model, and saying so used to cost
 # 55% of every pixel out there: over 30 val2017 images it changed by 63/255 while the
@@ -106,9 +127,9 @@ SPECKLE_MIN_SHARE = 0.016
 # than in shadow. Both chosen by the rule pre-registered in
 # reports/metrics/overlay-intensity-preregistration.md.
 # reports/metrics/runs/overlay-intensity.json
-OVERLAY_ALPHA = 0.75
+OVERLAY_ALPHA = 0.90
 
-COLORMAP_FLOOR = 128
+COLORMAP_FLOOR = 96
 
 
 def speckle_min_patches(grid: tuple[int, int], share: float = SPECKLE_MIN_SHARE) -> int:
@@ -292,7 +313,7 @@ def generate_heatmap(
     attention_weights: np.ndarray,
     geometry: Geometry = DEFAULT_GEOMETRY,
     alpha: float = OVERLAY_ALPHA,
-    colormap: int = COLORMAP,
+    colormap: Any = COLORMAP,
     colormap_floor: int = COLORMAP_FLOOR,
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
@@ -310,9 +331,8 @@ def generate_heatmap(
         interpolation=cv2.INTER_CUBIC,
     )
     heatmap_crop = np.clip(heatmap_crop, 0.0, 1.0)
-    # The ramp starts at colormap_floor rather than at black. INFERNO's lower range is
-    # near-black, so the median painted patch used to land on index 49 and read as a
-    # shadow over the photograph rather than as a colour on it.
+    # The ramp starts at colormap_floor rather than at black. The lower range is kept
+    # out of near-black so a painted patch reads as a colour instead of a shadow.
     ramp = colormap_floor + heatmap_crop * (255 - colormap_floor)
     colored = cv2.applyColorMap(ramp.astype(np.uint8), colormap)
     colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)

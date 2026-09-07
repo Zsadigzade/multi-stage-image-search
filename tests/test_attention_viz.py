@@ -597,6 +597,18 @@ def test_the_colormap_runs_in_one_direction():
     )
 
 
+def test_the_cold_end_of_the_colormap_is_blue_and_the_hot_end_is_warm():
+    import cv2
+    from models.attention_viz import COLORMAP
+
+    ramp = cv2.cvtColor(COLORMAP, cv2.COLOR_BGR2RGB).reshape(-1, 3)
+    cold = ramp[0].astype(int)
+    hot = ramp[-1].astype(int)
+
+    assert cold[2] > cold[0] + 30, "cold saliency should have a visible blue bias"
+    assert hot[0] > hot[2] + 50, "high saliency should move into warm colours"
+
+
 def test_a_map_the_gate_accepted_leaves_a_visible_mark():
     """
     The failure this guards: a DINOv2 map whose peak sits at 1.5 sigma passed

@@ -303,8 +303,10 @@ The overlay's own constants are measured too, and re-derived rather than asserte
 
 ```powershell
 python scripts/calibrate_informative.py --n 400   # the threshold that refuses a map
-python scripts/calibrate_display_floor.py         # the share of the crop it paints
+python scripts/measure_saliency_coverage.py       # the floor, against the COCO boxes
 python scripts/measure_overlay_visibility.py      # the share a reader can see
+python scripts/calibrate_overlay_legibility.py    # the ink the frame is allowed
+python scripts/calibrate_display_floor.py         # superseded; keeps the 2026-08 number
 ```
 
 Full command list in

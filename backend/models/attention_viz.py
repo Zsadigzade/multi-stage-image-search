@@ -64,16 +64,27 @@ MIN_CONCENTRATION = 1.5
 # construction -- so scaling from zero to the maximum paints every patch that is
 # merely above average.
 #
-# The floor is the map's own 92.5th percentile, not a multiple of its standard
-# deviation. Sigma describes a map's shape and the two families have very different
-# shapes: CLIP's gradient x activation reaches about 5 sigma, DINOv2's patch
-# similarity often only 1.5, so one sigma rule left DINOv2 a sliver of dynamic range
-# above the floor and 1.7% of its maps painted under 2% of the crop while the gate had
-# already judged them to localise. A share is the quantity that was wanted all along:
-# the sigma rule painted a mean 6.9% and 7.9% of the crop over the two 1200-map
-# benchmark populations, so 7.5% preserves the ink and removes the collapse.
-# reports/metrics/runs/display-floor.json
-DISPLAY_SHARE = 0.075
+# The floor is half a standard deviation above the map's own mean, and it is adaptive
+# on purpose. It replaced a fixed 92.5th percentile, which was a rank rather than a
+# threshold and therefore kept the same number of patches whatever the map said: 20 of
+# 256 on every DINOv2 map in the benchmark population, standard deviation 0.00000, the
+# same 20 for a giraffe filling the frame and a stop sign filling 2% of it. An overlay
+# that paints a constant area cannot cover an object, and a test asserted that constancy
+# as the requirement, which is why it survived.
+#
+# The tail the percentile was introduced to fix -- 1.7% of DINOv2 maps painting under 2%
+# of the crop under a bare 1.5 sigma rule -- is handled by clamping the resulting share
+# into [2%, 50%] instead, so a degenerate map still gets its floor put back without
+# freezing every other map to the same area. Chosen over four alternatives on Dice
+# against the COCO boxes, tuning split, rule registered first: median Dice 0.19 -> 0.31
+# pooled, DINOv2 object coverage 0.125 -> 0.452, and the painted share now correlates
+# with the object's area at +0.33 and +0.26 where it previously could not correlate at
+# all.
+# reports/metrics/saliency-coverage-preregistration.md
+# reports/metrics/runs/saliency-coverage.json
+DISPLAY_SIGMA = 0.5
+
+DISPLAY_SHARE_CLAMP = (0.02, 0.50)
 
 
 def geometry_for(model_name: str) -> Geometry:
@@ -109,14 +120,31 @@ def is_informative(
     return concentration(attention_weights) >= min_concentration
 
 
-def display_scale(weights: np.ndarray, share: float = DISPLAY_SHARE) -> np.ndarray:
+def display_scale(
+    weights: np.ndarray,
+    sigma: float = DISPLAY_SIGMA,
+    clamp: tuple[float, float] = DISPLAY_SHARE_CLAMP,
+) -> np.ndarray:
     """Map a saliency map onto 0..1 for display, from its own bulk rather than zero.
+
+    How much gets painted follows the map: a picture whose object fills it has more
+    patches above its own mean than one whose object is a speck, and the overlay is
+    meant to show that difference. The clamp only catches the two ends -- a map so flat
+    that nothing would be drawn, and one so diffuse that the drawing would be a wash.
 
     Monotone in the input, so the hottest patch stays the hottest and nothing this
     function does can move a measured localisation figure.
     """
     values = np.asarray(weights, dtype=np.float32)
-    floor = float(np.quantile(values, 1.0 - share))
+    floor = float(values.mean() + sigma * values.std())
+
+    low, high = clamp
+    share = float((values > floor).mean())
+    if share < low:
+        floor = float(np.quantile(values, 1.0 - low))
+    elif share > high:
+        floor = float(np.quantile(values, 1.0 - high))
+
     ceiling = float(values.max())
     if ceiling <= floor:
         return np.zeros_like(values)
@@ -289,7 +317,8 @@ def _render_fingerprint() -> str:
         str(CROP_EDGE_RGB),
         str(TOP_PATCHES),
         str(MIN_CONCENTRATION),
-        str(DISPLAY_SHARE),
+        str(DISPLAY_SIGMA),
+        str(DISPLAY_SHARE_CLAMP),
         # The geometry table itself: changing a grid or a resize changes every overlay
         # drawn for that model without changing a line of the functions below.
         repr(

@@ -442,14 +442,16 @@ def test_a_peak_on_a_noisy_floor_paints_only_the_peak():
 
 
 def test_the_display_floor_is_relative_to_the_map_not_to_zero():
-    from models.attention_viz import DISPLAY_SHARE, display_scale
+    from models.attention_viz import DISPLAY_SHARE_CLAMP, DISPLAY_SIGMA, display_scale
 
     weights = np.concatenate([np.full(48, 0.10), [0.40]])
     scaled = display_scale(weights)
 
     assert scaled.max() == pytest.approx(1.0)
     assert scaled[:48].max() == 0.0, "a flat floor above zero still got colour"
-    assert 0.0 < DISPLAY_SHARE < 1.0
+    assert DISPLAY_SIGMA > 0.0
+    low, high = DISPLAY_SHARE_CLAMP
+    assert 0.0 < low < high < 1.0
 
 
 def test_a_map_with_no_outlier_paints_nothing():
@@ -458,27 +460,59 @@ def test_a_map_with_no_outlier_paints_nothing():
     assert display_scale(np.full(49, 0.3)).max() == 0.0
 
 
-def test_the_painted_share_does_not_depend_on_the_map_s_shape():
+def test_the_painted_share_follows_the_map_instead_of_being_a_constant():
     """
-    The floor used to be 1.5 sigma, which is a statement about a map's shape rather
-    than about how much of it gets drawn. CLIP's maps reach about 5 sigma and
-    DINOv2's often only 1.5, so the same rule left DINOv2 almost no dynamic range
-    above the floor and 1.7% of its maps painted under 2% of the crop while the gate
-    had already called them informative.
+    This test used to assert the opposite, and asserting it is why the defect lasted.
+
+    The floor was a fixed quantile, which is a rank, so it kept the same number of
+    patches whatever the map said: 20 of 256 on every DINOv2 map in the 1200-map
+    benchmark population, standard deviation 0.00000, the same 20 whether the object
+    filled 60% of the frame or 2% of it. An overlay that always paints the same area
+    cannot cover an object, which is the reported symptom -- a small square of colour
+    on a giraffe that fills the picture.
+
+    The rank was adopted to remove a tail where 1.7% of DINOv2 maps painted under 2% of
+    the crop, and it did remove it, by freezing every other map to the same area. The
+    clamp does that job without the freezing, so the share is free to follow the map.
     """
-    from models.attention_viz import DISPLAY_SHARE, display_scale
+    from models.attention_viz import display_scale
 
     rng = np.random.default_rng(3)
-    spiky = np.concatenate([rng.normal(0, 0.01, 240), rng.normal(0, 0.01, 16) + 0.5])
-    shallow = rng.normal(0, 0.1, 256)
-    shallow[np.argsort(shallow)[-16:]] += 0.02
+    background = rng.normal(0.0, 0.05, 256)
 
-    for name, weights in (("spiky", spiky), ("shallow", shallow)):
-        painted = float((display_scale(weights) > 0).mean())
-        assert abs(painted - DISPLAY_SHARE) < 0.02, (
-            f"the {name} map painted {100 * painted:.1f}% of the grid, "
-            f"not the {100 * DISPLAY_SHARE:.1f}% the floor is set to"
-        )
+    wide = background.copy()
+    wide[:96] += 0.30
+    narrow = background.copy()
+    narrow[:8] += 0.30
+
+    wide_share = float((display_scale(wide) > 0).mean())
+    narrow_share = float((display_scale(narrow) > 0).mean())
+
+    assert wide_share > 1.5 * narrow_share, (
+        f"a map with 96 hot patches painted {100 * wide_share:.1f}% and one with 8 "
+        f"painted {100 * narrow_share:.1f}%; the floor is not following the map"
+    )
+
+
+def test_neither_end_of_the_clamp_lets_the_overlay_degenerate():
+    """
+    The two failures the clamp exists for: a map so flat that an adaptive floor draws
+    nothing -- the 1.7% tail that got the fixed rank adopted in the first place -- and
+    a map so diffuse that it would be drawn as a wash over the whole crop.
+    """
+    from models.attention_viz import DISPLAY_SHARE_CLAMP, display_scale
+
+    low, high = DISPLAY_SHARE_CLAMP
+    rng = np.random.default_rng(11)
+
+    nearly_flat = rng.normal(0.0, 1e-6, 256)
+    nearly_flat[0] += 1e-5
+    painted = float((display_scale(nearly_flat) > 0).mean())
+    assert painted >= low * 0.9, f"a nearly flat map painted {100 * painted:.2f}% of the grid"
+
+    two_sided = np.concatenate([np.full(200, 1.0), np.full(56, 0.0)])
+    painted = float((display_scale(two_sided) > 0).mean())
+    assert painted <= high + 1e-6, f"a diffuse map painted {100 * painted:.1f}% of the grid"
 
 
 def test_the_display_scale_stays_monotone():
@@ -571,8 +605,8 @@ def test_a_map_the_gate_accepted_leaves_a_visible_mark():
     family, the overlay marked 3.2% of the crop where the map called 7.8% salient.
     """
     from models.attention_viz import (
-        DISPLAY_SHARE,
         crop_box,
+        display_scale,
         generate_heatmap,
         is_informative,
     )
@@ -593,11 +627,14 @@ def test_a_map_the_gate_accepted_leaves_a_visible_mark():
     inside = out[top:bottom, left:right].astype(int)
     marked = np.abs(inside - np.array([90, 110, 130])).max(axis=2) >= 16
 
-    assert marked.mean() > 0.5 * DISPLAY_SHARE, (
+    # Against the share this map's own floor kept, not against a constant: the floor is
+    # adaptive now, so a fixed reference would pin the wrong thing and go stale.
+    salient = float((display_scale(weights) > 0).mean())
+    assert marked.mean() > 0.5 * salient, (
         f"the overlay visibly marked {100 * marked.mean():.1f}% of the crop for a map "
-        f"calling {100 * DISPLAY_SHARE:.1f}% of it salient"
+        f"calling {100 * salient:.1f}% of it salient"
     )
-    assert marked.mean() < 4 * DISPLAY_SHARE, "the overlay marked far more than the map claims"
+    assert marked.mean() < 4 * salient, "the overlay marked far more than the map claims"
 
 
 def test_the_fingerprint_covers_every_function_the_renderer_calls():

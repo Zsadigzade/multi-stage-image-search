@@ -1,27 +1,27 @@
 {
-  "arm": "C  full ramp, sqrt opacity",
+  "arm": null,
   "families": [
     {
       "arms": {
-        "A  full ramp, linear opacity": 0.0474,
-        "B  ramp from 96, linear opacity": 0.0507,
-        "C  full ramp, sqrt opacity": 0.0959,
-        "D  ramp from 96, sqrt opacity": 0.0955
+        "A  full ramp, linear opacity": 0.0543,
+        "B  ramp from 96, linear opacity": 0.0621,
+        "C  full ramp, sqrt opacity": 0.1226,
+        "D  ramp from 96, sqrt opacity": 0.1262
       },
       "family": "clip gradient x activation, 7x7",
       "n": 200,
-      "salient_share_median": 0.0816
+      "salient_share_median": 0.1224
     },
     {
       "arms": {
-        "A  full ramp, linear opacity": 0.0325,
-        "B  ramp from 96, linear opacity": 0.0361,
-        "C  full ramp, sqrt opacity": 0.079,
-        "D  ramp from 96, sqrt opacity": 0.0747
+        "A  full ramp, linear opacity": 0.0941,
+        "B  ramp from 96, linear opacity": 0.1038,
+        "C  full ramp, sqrt opacity": 0.2387,
+        "D  ramp from 96, sqrt opacity": 0.2267
       },
       "family": "dinov2 patch similarity, 16x16",
       "n": 200,
-      "salient_share_median": 0.0781
+      "salient_share_median": 0.2891
     }
   ],
   "rule": "the simplest arm whose median visible share reaches the salient share on both families",

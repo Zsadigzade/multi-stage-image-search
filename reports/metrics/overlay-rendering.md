@@ -61,9 +61,27 @@ So one sigma rule left DINOv2 almost no dynamic range above its own floor.
 Over the two 1200-map benchmark populations the localisation figures were scored
 from, the sigma rule painted a mean **6.9 %** (CLIP) and **7.9 %** (DINOv2) of the
 crop — but **1.7 % of DINOv2's maps painted under 2 %** of it while the gate had
-already judged them to localise. The floor is now the map's own 92.5th percentile:
-**7.5 %**, the 0.5-point step nearest the pooled mean, so the ink is preserved and
-the collapse is gone.
+already judged them to localise. The floor became the map's own 92.5th percentile:
+**7.5 %**, the 0.5-point step nearest the pooled mean, so the ink was preserved and
+the collapse was gone.
+
+> **Superseded on 2026-09-07.** A percentile is a *rank*, so that floor kept a fixed
+> number of patches whatever the map said — **20 of 256 on every DINOv2 map in the
+> population, standard deviation 0.00000**, the same 20 for a giraffe filling the
+> frame and a stop sign filling 2 % of it. It removed a 1.7 % tail failure by making
+> a 100 % systematic one, and the metric it was judged on could not see the
+> difference, because a constant and a distribution with the same mean score
+> identically on a mean.
+>
+> The floor is now **`mean + 0.5 sigma`**, with the resulting share clamped into
+> **[2 %, 50 %]** so the tail is still caught without freezing every other map.
+> Chosen over four alternatives on Dice against the COCO boxes — a metric that scores
+> all 49 or 256 patches rather than the one the pointing game scores. Held-out split:
+> Dice **0.222 → 0.286** (CLIP) and **0.175 → 0.331** (DINOv2), object coverage
+> **0.132 → 0.500** on DINOv2, and the painted share now correlates with the object's
+> area at **+0.28** and **+0.21** where before it could not correlate at all.
+> `runs/saliency-coverage.json`, registered in
+> `saliency-coverage-preregistration.md`.
 
 ## 3. Opacity suppressed the low end twice, so a correct map drew nothing
 

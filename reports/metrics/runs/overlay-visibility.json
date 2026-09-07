@@ -3,10 +3,15 @@
   "families": [
     {
       "arms": {
-        "A  full ramp, linear opacity": 0.0543,
-        "B  ramp from 96, linear opacity": 0.0621,
-        "C  full ramp, sqrt opacity": 0.1226,
-        "D  ramp from 96, sqrt opacity": 0.1262
+        "lo=0   gamma=0.25": 0.2378,
+        "lo=0   gamma=0.33": 0.1906,
+        "lo=0   gamma=0.5": 0.1226,
+        "lo=128 gamma=0.25": 0.2382,
+        "lo=128 gamma=0.33": 0.188,
+        "lo=128 gamma=0.5": 0.1307,
+        "lo=96  gamma=0.25": 0.2231,
+        "lo=96  gamma=0.33": 0.1754,
+        "lo=96  gamma=0.5": 0.1262
       },
       "family": "clip gradient x activation, 7x7",
       "n": 200,
@@ -14,16 +19,22 @@
     },
     {
       "arms": {
-        "A  full ramp, linear opacity": 0.0941,
-        "B  ramp from 96, linear opacity": 0.1038,
-        "C  full ramp, sqrt opacity": 0.2387,
-        "D  ramp from 96, sqrt opacity": 0.2267
+        "lo=0   gamma=0.25": 0.3176,
+        "lo=0   gamma=0.33": 0.2834,
+        "lo=0   gamma=0.5": 0.211,
+        "lo=128 gamma=0.25": 0.3318,
+        "lo=128 gamma=0.33": 0.2967,
+        "lo=128 gamma=0.5": 0.2256,
+        "lo=96  gamma=0.25": 0.3225,
+        "lo=96  gamma=0.33": 0.2814,
+        "lo=96  gamma=0.5": 0.2057
       },
       "family": "dinov2 patch similarity, 16x16",
       "n": 200,
-      "salient_share_median": 0.2891
+      "salient_share_median": 0.25
     }
   ],
-  "rule": "the simplest arm whose median visible share reaches the salient share on both families",
+  "max_overdraw": 1.25,
+  "rule": "the simplest arm whose median visible share reaches the salient share on both families without exceeding it by more than 25%; simplest is the smallest colormap floor, then the gamma closest to 0.5",
   "visible_delta": 16
 }

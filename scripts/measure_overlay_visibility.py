@@ -30,7 +30,12 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from config import settings  # noqa: E402
-from models.attention_viz import GEOMETRIES, crop_box, display_scale  # noqa: E402
+from models.attention_viz import (  # noqa: E402
+    GEOMETRIES,
+    crop_box,
+    display_scale,
+    drop_speckle,
+)
 
 RUNS = os.path.join(os.path.dirname(__file__), "..", "reports", "metrics", "runs")
 OUT = os.path.join(RUNS, "overlay-visibility.json")
@@ -47,12 +52,20 @@ FAMILIES = [
     ),
 ]
 
+# lo is where the colormap ramp starts, so the low end is not also near-black; gamma is
+# the exponent on the opacity, so the low end is not suppressed twice. lo=0, gamma=0.5
+# is what ships. Registered in reports/metrics/opacity-ramp-preregistration.md.
 ARMS = [
-    ("A  full ramp, linear opacity", 0, 1.0),
-    ("B  ramp from 96, linear opacity", 96, 1.0),
-    ("C  full ramp, sqrt opacity", 0, 0.5),
-    ("D  ramp from 96, sqrt opacity", 96, 0.5),
+    (f"lo={lo:<3} gamma={gamma}", lo, gamma)
+    for lo in (0, 96, 128)
+    for gamma in (0.5, 0.33, 0.25)
 ]
+
+# Smallest lo first, then the gamma closest to the shipped 0.5. Least change from what
+# ships, decided before the numbers rather than after them.
+SIMPLICITY = sorted(ARMS, key=lambda arm: (arm[1], abs(arm[2] - 0.5)))
+
+MAX_OVERDRAW = 1.25
 
 
 def _overlay(photo: np.ndarray, scaled: np.ndarray, grid, geometry, lo: int, gamma: float):
@@ -96,7 +109,10 @@ def main() -> int:
             if not os.path.isfile(path):
                 continue
             photo = np.array(Image.open(path).convert("RGB"))
-            scaled = display_scale(np.asarray(cache[key], dtype=float))
+            # After drop_speckle, because that is what the renderer draws.
+            scaled = drop_speckle(
+                display_scale(np.asarray(cache[key], dtype=float)), (side, side)
+            )
             salient.append(float((scaled > 0).mean()))
             for label, lo, gamma in ARMS:
                 delta = _overlay(photo, scaled, (side, side), geometry, lo, gamma)
@@ -113,18 +129,23 @@ def main() -> int:
             }
         )
 
-    def reaches(row: dict, label: str) -> bool:
-        return row["arms"][label] >= row["salient_share_median"]
+    def within(row: dict, label: str) -> bool:
+        salient = row["salient_share_median"]
+        visible = row["arms"][label]
+        return salient <= visible <= salient * MAX_OVERDRAW
 
     kept = next(
-        (label for label, _, _ in ARMS if all(reaches(row, label) for row in results)),
+        (label for label, _, _ in SIMPLICITY if all(within(row, label) for row in results)),
         None,
     )
 
     payload = {
         "rule": (
-            "the simplest arm whose median visible share reaches the salient share on both families"
+            "the simplest arm whose median visible share reaches the salient share on both "
+            f"families without exceeding it by more than {int((MAX_OVERDRAW - 1) * 100)}%; "
+            "simplest is the smallest colormap floor, then the gamma closest to 0.5"
         ),
+        "max_overdraw": MAX_OVERDRAW,
         "visible_delta": VISIBLE_DELTA,
         "arm": kept,
         "families": results,

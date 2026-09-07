@@ -66,3 +66,54 @@ table, and the sqrt ramp stays.
 applied after all of them, so no argmax can move: `evaluate_heatmap.py` arms 1 and 2 and
 `evaluate_dino_saliency.py` arms a, b, c must rewrite their committed JSON with no change
 to any `hit`, `x` or `y`.
+
+---
+
+# What happened
+
+Run on 2026-09-07, `scripts/measure_overlay_visibility.py --n 200`, results in
+`reports/metrics/runs/overlay-visibility.json`.
+
+Correcting the instrument moved DINOv2's salient share from 0.289 to **0.250**: a fifth
+of what the floor kept was speckle that `drop_speckle` had already been removing, so the
+ramp was being asked to make visible a region the renderer does not draw.
+
+| | salient | γ=0.5 (ships) | γ=0.33 | γ=0.25 |
+|---|---|---|---|---|
+| CLIP 7×7, lo=0 | 0.122 | **0.123** ✓ | 0.191 ✗ over | 0.238 ✗ over |
+| CLIP 7×7, lo=96 | 0.122 | **0.126** ✓ | 0.175 ✗ | 0.223 ✗ |
+| CLIP 7×7, lo=128 | 0.122 | **0.131** ✓ | 0.188 ✗ | 0.238 ✗ |
+| DINOv2 16×16, lo=0 | 0.250 | 0.211 ✗ under | **0.283** ✓ | 0.318 ✗ over |
+| DINOv2 16×16, lo=96 | 0.250 | 0.206 ✗ | **0.281** ✓ | 0.322 ✗ |
+| DINOv2 16×16, lo=128 | 0.250 | 0.226 ✗ | **0.297** ✓ | 0.332 ✗ |
+
+**Nothing is adopted.** Every arm lands inside the band on one family and outside it on
+the other: CLIP wants γ=0.5 at every colormap floor, DINOv2 wants γ=0.33 at every
+colormap floor, and no arm is inside both. The colormap floor barely matters — moving it
+from 0 to 128 changes the visible share by under a point — so the exponent is the whole
+question and one value cannot answer it.
+
+## Why, and it is not new
+
+The reason is already written in `attention_viz.py` and predates this session: **CLIP's
+gradient × activation reaches about 5 σ and DINOv2's patch similarity often only 1.5**.
+`display_scale` normalises each map onto [0, 1] against its own floor and peak, so
+DINOv2's values pile up near 0 where CLIP's spread out. The same exponent therefore lands
+in a different place on each family's distribution. That is a property of the two methods,
+not of any number in this table.
+
+The same shape of fault as the speckle threshold earlier today — one parameter asked to
+serve two families that differ — and it has the same shape of answer: an exponent chosen
+per family, or a mapping that is scale-free because it works on the value's **rank**
+within the painted region rather than on the value.
+
+## What ships
+
+**Nothing changes.** `γ = 0.5, lo = 0` stays, and it makes about **84 %** of DINOv2's
+salient region visible (0.211 against 0.250) and **101 %** of CLIP's. Both are far from
+the failure this measurement was built for, where the overlay marked 3.2 % of the crop
+for a map calling 7.8 % of it salient.
+
+The shortfall is a refinement, and taking it would be the fourth parameter change to the
+renderer in one session. It is written down here with its table so the next session can
+start from the answer rather than the question.

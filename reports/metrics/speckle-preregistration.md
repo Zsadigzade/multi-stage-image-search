@@ -109,3 +109,35 @@ re-register the threshold as a **share of the grid** rather than a patch count -
 would give 2 patches at 16×16 and no removal at 7×7, matching where the benefit and the
 cost actually are -- is a decision for the operator, not one to take while holding the
 table that says which way it comes out.
+
+---
+
+# Re-registration — the threshold in the right units
+
+2026-09-07, operator's decision after reading the table above.
+
+**Full disclosure: the patch-count table above was already visible when this was
+written.** What changes here is the **unit** of the threshold and nothing else. The
+gates, the arms' spacing, the population and the split are carried over unchanged, and
+the units argument is prior to the numbers: a lone patch is 2.0 % of a 7×7 crop and
+0.4 % of a 16×16 one, so an absolute count states two different things about two
+pictures. That is true whatever the table says.
+
+**Threshold:** the smallest island kept is `max(1, round(share x patches))`, so one
+number means the same fraction of the picture on both grids.
+
+**Arms:** `share in {0, 0.008, 0.012, 0.016}`. At 16×16 those are minimum islands of
+1, 2, 3 and 4 patches; at 7×7 they are all 1, i.e. no removal, because a single patch
+there is larger than the threshold. That asymmetry is the point, not a workaround.
+
+**Rule:** adopt the **largest** share -- the most cleanup -- subject to, unchanged:
+
+1. median Dice on the tuning split within **0.01** of no removal, on both families;
+2. **zero** drawn peaks moved, checked on every map in both populations;
+3. the evaluators rewrite their committed JSON with no change to any `hit`, `x` or `y`.
+
+Dice is the budget rather than the objective on purpose. The defect is visual -- many
+small islands read as a mosaic -- and Dice is nearly flat across these arms, so it cannot
+choose between them; it can only say when cleanup has started costing coverage. The
+picture is checked after the rule has spoken, and if it disagrees with the rule that is
+reported rather than quietly acted on.

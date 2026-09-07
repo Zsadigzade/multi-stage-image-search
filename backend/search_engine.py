@@ -1,5 +1,4 @@
 import logging
-import os
 import time
 
 import image_index
@@ -133,35 +132,6 @@ class SearchEngine:
         return image_index.resolve_local_path(
             self.collection, image_id, (settings.IMAGES_DIR, settings.THUMBNAILS_DIR)
         )
-
-    def add_image(self, image_path: str) -> str:
-        from pathlib import Path
-
-        path = Path(image_path)
-        if not path.is_file():
-            raise FileNotFoundError(image_path)
-
-        image = Image.open(path).convert("RGB")
-        embedding = self.retrieval_encoder.encode_image(image)
-        image_id = path.stem
-
-        self.collection.add(
-            ids=[image_id],
-            embeddings=[embedding.tolist()],
-            metadatas=[{"filename": path.name, "filepath": str(path.resolve())}],
-        )
-        self._write_thumbnail(image, path.name)
-        return image_id
-
-    @staticmethod
-    def _write_thumbnail(image: Image.Image, filename: str) -> None:
-        try:
-            thumb_path = os.path.join(settings.THUMBNAILS_DIR, filename)
-            if not os.path.isfile(thumb_path):
-                image.thumbnail(settings.THUMBNAIL_SIZE)
-                image.convert("RGB").save(thumb_path, "JPEG", quality=85)
-        except Exception:
-            logger.warning(f"Could not create a thumbnail for {filename}")
 
     async def search_text(
         self, query: str, top_k: int | None = None, pool: int | None = None

@@ -3,15 +3,15 @@
   "families": [
     {
       "arms": {
-        "lo=0   gamma=0.25": 0.2378,
-        "lo=0   gamma=0.33": 0.1906,
-        "lo=0   gamma=0.5": 0.1226,
-        "lo=128 gamma=0.25": 0.2382,
-        "lo=128 gamma=0.33": 0.188,
-        "lo=128 gamma=0.5": 0.1307,
-        "lo=96  gamma=0.25": 0.2231,
-        "lo=96  gamma=0.33": 0.1754,
-        "lo=96  gamma=0.5": 0.1262
+        "lo=0   gamma=0.25": 0.2942,
+        "lo=0   gamma=0.33": 0.2519,
+        "lo=0   gamma=0.5": 0.1801,
+        "lo=128 gamma=0.25": 0.3099,
+        "lo=128 gamma=0.33": 0.2566,
+        "lo=128 gamma=0.5": 0.1859,
+        "lo=96  gamma=0.25": 0.2951,
+        "lo=96  gamma=0.33": 0.2486,
+        "lo=96  gamma=0.5": 0.1785
       },
       "family": "clip gradient x activation, 7x7",
       "n": 200,
@@ -19,15 +19,15 @@
     },
     {
       "arms": {
-        "lo=0   gamma=0.25": 0.3176,
-        "lo=0   gamma=0.33": 0.2834,
-        "lo=0   gamma=0.5": 0.211,
-        "lo=128 gamma=0.25": 0.3318,
-        "lo=128 gamma=0.33": 0.2967,
-        "lo=128 gamma=0.5": 0.2256,
-        "lo=96  gamma=0.25": 0.3225,
-        "lo=96  gamma=0.33": 0.2814,
-        "lo=96  gamma=0.5": 0.2057
+        "lo=0   gamma=0.25": 0.368,
+        "lo=0   gamma=0.33": 0.3378,
+        "lo=0   gamma=0.5": 0.2818,
+        "lo=128 gamma=0.25": 0.3861,
+        "lo=128 gamma=0.33": 0.3518,
+        "lo=128 gamma=0.5": 0.2942,
+        "lo=96  gamma=0.25": 0.3782,
+        "lo=96  gamma=0.33": 0.345,
+        "lo=96  gamma=0.5": 0.2834
       },
       "family": "dinov2 patch similarity, 16x16",
       "n": 200,

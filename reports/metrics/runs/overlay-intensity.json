@@ -1,0 +1,131 @@
+{
+  "adopted": {
+    "alpha": 0.75,
+    "colormap_floor": 128
+  },
+  "families": [
+    {
+      "arms": {
+        "alpha=0.45 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 12.0,
+          "photo_survival": 0.909
+        },
+        "alpha=0.45 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 4.5,
+          "mark_strength": 12.0,
+          "photo_survival": 0.901
+        },
+        "alpha=0.45 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 1.0,
+          "mark_strength": 11.0,
+          "photo_survival": 0.902
+        },
+        "alpha=0.60 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 15.0,
+          "photo_survival": 0.895
+        },
+        "alpha=0.60 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 6.5,
+          "mark_strength": 15.0,
+          "photo_survival": 0.88
+        },
+        "alpha=0.60 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 2.0,
+          "mark_strength": 14.0,
+          "photo_survival": 0.883
+        },
+        "alpha=0.75 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 18.0,
+          "photo_survival": 0.885
+        },
+        "alpha=0.75 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 8.0,
+          "mark_strength": 19.0,
+          "photo_survival": 0.87
+        },
+        "alpha=0.75 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 3.0,
+          "mark_strength": 17.0,
+          "photo_survival": 0.87
+        }
+      },
+      "family": "clip gradient x activation, 7x7",
+      "n": 120
+    },
+    {
+      "arms": {
+        "alpha=0.45 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 17.0,
+          "photo_survival": 0.875
+        },
+        "alpha=0.45 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 11.0,
+          "mark_strength": 19.0,
+          "photo_survival": 0.869
+        },
+        "alpha=0.45 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 5.0,
+          "mark_strength": 16.0,
+          "photo_survival": 0.867
+        },
+        "alpha=0.60 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 22.0,
+          "photo_survival": 0.854
+        },
+        "alpha=0.60 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 16.0,
+          "mark_strength": 25.0,
+          "photo_survival": 0.838
+        },
+        "alpha=0.60 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 8.5,
+          "mark_strength": 22.0,
+          "photo_survival": 0.84
+        },
+        "alpha=0.75 lo=0": {
+          "background_quiet": 2.0,
+          "colour_lift": 0.0,
+          "mark_strength": 28.0,
+          "photo_survival": 0.836
+        },
+        "alpha=0.75 lo=128": {
+          "background_quiet": 2.0,
+          "colour_lift": 21.0,
+          "mark_strength": 30.0,
+          "photo_survival": 0.82
+        },
+        "alpha=0.75 lo=96": {
+          "background_quiet": 2.0,
+          "colour_lift": 11.0,
+          "mark_strength": 27.0,
+          "photo_survival": 0.817
+        }
+      },
+      "family": "dinov2 patch similarity, 16x16",
+      "n": 120
+    }
+  ],
+  "registration": "reports/metrics/overlay-intensity-preregistration.md",
+  "rule": "the highest median colour lift pooled over both families, subject to photo survival >= 0.5 and background quiet < 16 on both; ties within 1.0 go to the smaller alpha then the smaller colormap floor",
+  "visible_delta": 16
+}

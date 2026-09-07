@@ -102,6 +102,14 @@ DISPLAY_SHARE_CLAMP = (0.02, 0.50)
 # reports/metrics/runs/speckle.json
 SPECKLE_MIN_SHARE = 0.016
 
+# How hard the overlay marks, and where the colormap starts marking in colour rather
+# than in shadow. Both chosen by the rule pre-registered in
+# reports/metrics/overlay-intensity-preregistration.md.
+# reports/metrics/runs/overlay-intensity.json
+OVERLAY_ALPHA = 0.75
+
+COLORMAP_FLOOR = 128
+
 
 def speckle_min_patches(grid: tuple[int, int], share: float = SPECKLE_MIN_SHARE) -> int:
     """The smallest island kept, in patches, for a grid of this size."""
@@ -283,8 +291,9 @@ def generate_heatmap(
     image: Image.Image,
     attention_weights: np.ndarray,
     geometry: Geometry = DEFAULT_GEOMETRY,
-    alpha: float = 0.45,
+    alpha: float = OVERLAY_ALPHA,
     colormap: int = COLORMAP,
+    colormap_floor: int = COLORMAP_FLOOR,
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
     weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
@@ -301,7 +310,11 @@ def generate_heatmap(
         interpolation=cv2.INTER_CUBIC,
     )
     heatmap_crop = np.clip(heatmap_crop, 0.0, 1.0)
-    colored = cv2.applyColorMap((heatmap_crop * 255).astype(np.uint8), colormap)
+    # The ramp starts at colormap_floor rather than at black. INFERNO's lower range is
+    # near-black, so the median painted patch used to land on index 49 and read as a
+    # shadow over the photograph rather than as a colour on it.
+    ramp = colormap_floor + heatmap_crop * (255 - colormap_floor)
+    colored = cv2.applyColorMap(ramp.astype(np.uint8), colormap)
     colored_rgb = cv2.cvtColor(colored, cv2.COLOR_BGR2RGB).astype(np.float32)
 
     # Opacity follows the value. A fixed alpha paints every pixel of the crop
@@ -370,6 +383,8 @@ def _render_fingerprint() -> str:
         str(DISPLAY_SIGMA),
         str(DISPLAY_SHARE_CLAMP),
         str(SPECKLE_MIN_SHARE),
+        str(OVERLAY_ALPHA),
+        str(COLORMAP_FLOOR),
         # The geometry table itself: changing a grid or a resize changes every overlay
         # drawn for that model without changing a line of the functions below.
         repr(
@@ -399,7 +414,7 @@ def generate_heatmap_base64(
     image: Image.Image,
     attention_weights: np.ndarray,
     geometry: Geometry = DEFAULT_GEOMETRY,
-    alpha: float = 0.45,
+    alpha: float = OVERLAY_ALPHA,
 ) -> str:
     return base64.b64encode(generate_heatmap(image, attention_weights, geometry, alpha)).decode(
         "utf-8"

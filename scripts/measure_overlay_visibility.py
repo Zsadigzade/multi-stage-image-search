@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 from config import settings  # noqa: E402
 from models.attention_viz import (  # noqa: E402
     GEOMETRIES,
+    OVERLAY_ALPHA,
     crop_box,
     display_scale,
     drop_speckle,
@@ -79,7 +80,10 @@ def _overlay(photo: np.ndarray, scaled: np.ndarray, grid, geometry, lo: int, gam
     colour = cv2.cvtColor(cv2.applyColorMap(index, cv2.COLORMAP_INFERNO), cv2.COLOR_BGR2RGB).astype(
         np.float32
     )
-    opacity = (0.45 * np.power(field, gamma))[..., None]
+    # The shipped alpha, not a copy of it: this script scored 0.45 for weeks after the
+    # renderer had been measured at something else, and a stale instrument reports on a
+    # renderer that does not exist.
+    opacity = (OVERLAY_ALPHA * np.power(field, gamma))[..., None]
 
     window = photo[top:bottom, left:right].astype(np.float32)
     painted = opacity * colour + (1.0 - opacity) * window

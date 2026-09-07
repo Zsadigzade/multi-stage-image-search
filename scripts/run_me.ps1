@@ -142,6 +142,29 @@ if ($busy) {
 # ---------------------------------------------------------------------------
 
 $venv = Join-Path $Root "backend\.venv"
+
+# Ask an interpreter whether it can import something, without that question being
+# able to kill the script.
+#
+# $ErrorActionPreference is 'Stop' at the top of this file, and in Windows
+# PowerShell redirecting a native command's stderr turns each line into a
+# NativeCommandError -- which under 'Stop' is terminating. So
+#
+#     & $venvPython -c "import torch" 2>$null | Out-Null
+#
+# aborted the whole launcher with a raw traceback the moment torch was absent,
+# which is every first run: exactly the case the next fifteen lines exist to
+# handle. Reproduced 2026-09-07 and fixed here.
+function Test-CanImport ($exe, $module) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $exe -c "import $module" 2>$null | Out-Null
+        return $LASTEXITCODE -eq 0
+    }
+    catch { return $false }
+    finally { $ErrorActionPreference = $previous }
+}
 $venvPython = Join-Path $venv "Scripts\python.exe"
 $uvicorn = Join-Path $venv "Scripts\uvicorn.exe"
 
@@ -160,8 +183,7 @@ if (-not (Test-Path $venvPython)) {
 # The CLIP package depends on torch, and without this index pip resolves the
 # CUDA build instead - multiple gigabytes of GPU libraries on a machine that
 # will never use them.
-& $venvPython -c "import torch" 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) {
+if (-not (Test-CanImport $venvPython 'torch')) {
     Step "Installing PyTorch, CPU build (one time, about 200 MB)..."
     Warn "This is the slow part. Several minutes on a normal connection."
     & $venvPython -m pip install --disable-pip-version-check -q torch torchvision --index-url https://download.pytorch.org/whl/cpu

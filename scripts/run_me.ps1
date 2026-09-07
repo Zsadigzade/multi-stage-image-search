@@ -15,9 +15,17 @@
     wants to look at the app.
 #>
 
+param(
+    # The port was hard-coded here while README's troubleshooting told the reader to
+    # change PORT in backend/.env. Nothing reads settings.PORT -- the container takes
+    # PORT from the environment in its CMD, and this script used its own literal -- so
+    # that instruction moved nothing. Both now work: -Port on the command line, or the
+    # PORT environment variable.
+    [int]$Port = $(if ($env:PORT) { [int]$env:PORT } else { 8000 })
+)
+
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Port = 8000
 $Url = "http://localhost:$Port"
 
 function Step ($msg) { Write-Host "  $msg" -ForegroundColor Cyan }

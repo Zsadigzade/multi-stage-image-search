@@ -226,8 +226,12 @@ the image count. The response names which check failed. There is no CLIP fallbac
 on purpose: answering from a different model under DINOv2's name would serve a
 ranking measured at 72.2 % as though it were the one measured at 80.9 %.
 
-**Port 8000 or 5173 in use.** Often an old backend. Close it, or change `PORT` in
-`backend/.env`.
+**Port 8000 in use.** Usually an old backend still running. Close it, or start
+somewhere else: `RUN_ME.bat -Port 8100`, or set the `PORT` environment variable.
+
+Setting `PORT` in `backend/.env` does **not** move it. Nothing reads `settings.PORT`:
+the container takes `PORT` from the environment in its `CMD`, and the launcher used
+its own literal `8000` until 2026-09-07, so that instruction was inert.
 
 **Broken images in the results.** `data/thumbnails/` is missing or does not match
 the index. Both have to come from the same indexing run.

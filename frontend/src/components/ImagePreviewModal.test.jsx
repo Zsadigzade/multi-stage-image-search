@@ -351,4 +351,38 @@ describe('the heatmap says when it localised nothing', () => {
     expect(text).toContain('small 25% against 1.5% by chance')
     expect(text).not.toContain('18%')
   })
+  it('does not lend the query-conditional hit rates to an unconditional map', async () => {
+    // The fallback map is measured at 51.0% against a 50.4% random-patch control on
+    // large objects. entryFor sent every non-DINOv2 method to the text entry, so the
+    // interface printed 'gradient x activation' and 17.5/59.0/80.5 beside it.
+    getHeatmap.mockResolvedValue({
+      heatmap_base64: FAKE_B64,
+      localised: true,
+      method: 'clip-unconditional',
+      model: 'ViT-B/32',
+    })
+
+    renderModal(TARGET, {
+      ...STATS,
+      heatmap: {
+        ...STATS.heatmap,
+        unconditional: {
+          model: 'ViT-B/32',
+          method: 'attention rollout',
+          patch_grid: [7, 7],
+          conditioned_on: null,
+          localisation: null,
+        },
+      },
+    })
+
+    await waitFor(() => expect(screen.getByTestId('heatmap-method')).toBeTruthy())
+    const panel = screen.getByTestId('heatmap-method').textContent
+
+    expect(panel).toContain('not conditioned on your query')
+    expect(panel).toContain('attention rollout')
+    expect(panel).not.toContain('gradient x activation')
+    expect(screen.queryByTestId('heatmap-localisation')).toBeNull()
+    expect(screen.getByTestId('heatmap-unmeasured')).toBeTruthy()
+  })
 })

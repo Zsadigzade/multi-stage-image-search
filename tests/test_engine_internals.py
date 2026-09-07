@@ -315,3 +315,48 @@ def test_the_source_of_the_map_is_part_of_the_cache_key():
     base = {"image_id": "img7", "query": "", "mtime": 1_700_000_000}
 
     assert cache_key(**base, source="clip") != cache_key(**base, source="dinov2:abc123")
+
+
+class _FailingClip(_FakeClip):
+    def get_query_conditional_attention(self, image, query):
+        raise RuntimeError("no gradients today")
+
+
+def test_a_gradcam_failure_is_not_served_as_the_conditional_map(tmp_path, monkeypatch, photo):
+    """
+    The fallback is the unconditional rollout, measured at 51.0% against a 50.4%
+    random-patch control on large objects -- a random patch. It was returned with
+    method "clip-query-conditional", so the interface attached that method's
+    17.5/59.0/80.5 hit rates to a map measured at chance.
+    """
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    service = _service(cache, monkeypatch)
+    service.encoder = _FailingClip()
+
+    result = service.render("000000000042", photo, "a dog")
+
+    assert result.method == "clip-unconditional", (
+        "a fallback map was reported as the map that was asked for"
+    )
+    assert service.encoder.unconditional == 1
+
+
+def test_a_transient_gradcam_failure_is_not_cached_forever(tmp_path, monkeypatch, photo):
+    """
+    The key is derived from the query, not from what answered it, so caching the
+    substitute makes one bad moment permanent for that image and query.
+    """
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    service = _service(cache, monkeypatch)
+    service.encoder = _FailingClip()
+
+    service.render("000000000042", photo, "a dog")
+    assert list(cache.glob("*.jpg")) == [], "the fallback was cached under the query's key"
+
+    service.encoder = _FakeClip()
+    again = service.render("000000000042", photo, "a dog")
+
+    assert again.method == "clip-query-conditional", "the recovered map was not served"
+    assert len(list(cache.glob("*.jpg"))) == 1

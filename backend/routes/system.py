@@ -46,6 +46,19 @@ async def get_stats():
                 "conditioned_on": "text query",
                 "localisation": HEATMAP_LOCALISATION,
             },
+            # The third method a heatmap response can name. It is served when a
+            # request carries no query at all, and when Grad-CAM fails and the
+            # rollout answers instead. It has its own measurement and it is a bad
+            # one -- 51.0% against a 50.4% random-patch control on large objects --
+            # so it must not borrow the row above, whose localisation the interface
+            # would otherwise print beside it.
+            "unconditional": {
+                "model": settings.CLIP_RETRIEVAL_MODEL,
+                "method": "attention rollout",
+                "patch_grid": list(geometry_for(settings.CLIP_RETRIEVAL_MODEL).grid),
+                "conditioned_on": None,
+                "localisation": None,
+            },
             "image": _image_heatmap(image_model, engine.image_space_reason if engine else None),
         },
         "score_anchors": SCORE_ANCHORS,

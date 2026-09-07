@@ -1,5 +1,6 @@
 const DINO = 'dinov2-patch-similarity'
 const CLIP_CONDITIONAL = 'clip-query-conditional'
+const CLIP_UNCONDITIONAL = 'clip-unconditional'
 
 const COPY = {
   [DINO]:
@@ -12,15 +13,26 @@ const COPY = {
     'up. The overlay is conditioned on the query text, so the same image produces a ' +
     'different map for a different query. It covers only the square crop CLIP was ' +
     'given, so the dimmed bands were never an input.',
+  [CLIP_UNCONDITIONAL]:
+    'This map is not conditioned on your query. It shows where the model attends in ' +
+    'this image on its own, so the same image produces the same map for every search. ' +
+    'It is measured at 51.0% against a 50.4% random-patch control on large objects -- ' +
+    'a random patch -- so read it as a property of the picture, not as an answer.',
   fallback:
     'This map is not conditioned on your query. It shows where the model attends in ' +
     'this image on its own, so the same image produces the same map for every search. ' +
     'Read it as a property of the picture, not as an answer to what you asked.',
 }
 
+// An unconditional map is a different map with its own measurement, and a bad one:
+// 51.0% against a 50.4% random-patch control on large objects. Falling through to the
+// text entry printed the query-conditional method and its 17.5/59.0/80.5 hit rates
+// beside a map that does not depend on the query at all.
 export function entryFor(stats, method) {
   if (!stats?.heatmap) return null
-  return method === DINO ? stats.heatmap.image : stats.heatmap.text
+  if (method === DINO) return stats.heatmap.image
+  if (method === CLIP_UNCONDITIONAL) return stats.heatmap.unconditional ?? null
+  return stats.heatmap.text
 }
 
 function Localisation({ entry }) {

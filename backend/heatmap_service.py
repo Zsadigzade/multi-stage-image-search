@@ -76,7 +76,7 @@ class HeatmapService:
             return cached
 
         t0 = time.time()
-        attention = self._attention(image, query, method, reference)
+        attention, drawn_by = self._attention(image, query, method, reference)
         localised = is_informative(attention)
 
         try:
@@ -88,7 +88,15 @@ class HeatmapService:
             logger.error(f"Heatmap generation failed: {exc}")
             raise
 
-        self._write_cache(paths[localised], b64)
+        if drawn_by == method:
+            self._write_cache(paths[localised], b64)
+        else:
+            # A fallback is not the map that was asked for, and caching it under the
+            # asked-for key makes a transient failure permanent: every later request
+            # for this image and query would be served the substitute, labelled as the
+            # original, with no way to tell. Serve it once, labelled honestly, and let
+            # the next request try again.
+            logger.warning("Serving a %s map in place of %s; not caching it", drawn_by, method)
 
         if self.metrics is not None:
             try:
@@ -96,7 +104,7 @@ class HeatmapService:
             except Exception:
                 logger.debug("Could not record the heatmap metric")
 
-        return self._result(b64, localised, method, model)
+        return self._result(b64, localised, drawn_by, model)
 
     def _plan(self, query: str, reference: np.ndarray | None):
         if reference is not None and self.image_encoder is not None:
@@ -106,14 +114,22 @@ class HeatmapService:
         return self.encoder, CLIP_UNCONDITIONAL, "clip"
 
     def _attention(self, image: Image.Image, query: str, method: str, reference):
+        """Return the map and the method that actually produced it.
+
+        These are not always the same. A Grad-CAM failure falls back to the
+        unconditional rollout, which is a different map measured at a different
+        quality: 51.0% against a 50.4% random-patch control on large objects, against
+        the conditional map's 80.5%. Reporting it as `clip-query-conditional` hands
+        the interface a map measured at chance and the hit rates of one that is not.
+        """
         if method == DINO_PATCH_SIMILARITY:
-            return self.image_encoder.patch_similarity(image, reference)
+            return self.image_encoder.patch_similarity(image, reference), method
         if method == CLIP_CONDITIONAL:
             try:
-                return self.encoder.get_query_conditional_attention(image, query)
+                return self.encoder.get_query_conditional_attention(image, query), method
             except Exception as exc:
                 logger.warning(f"Query-conditional attention failed ({exc}), using image attention")
-        return self.encoder.get_image_attention(image)
+        return self.encoder.get_image_attention(image), CLIP_UNCONDITIONAL
 
     @staticmethod
     def _result(b64: str, localised: bool, method: str, model: str) -> HeatmapResult:

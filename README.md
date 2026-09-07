@@ -6,7 +6,7 @@ an image link as the query instead of text.
 
 CLIP embeddings in ChromaDB answer text queries, DINOv2 answers image ones, exact
 cosine re-scores the candidates, and a query-conditional saliency map draws the
-explanation. It runs on a laptop with no GPU, and a text query takes about 40 ms.
+explanation. It runs on a laptop with no GPU, and a text query takes about 80 ms.
 
 ![Search results](media/results-page.png)
 
@@ -270,7 +270,7 @@ right trade for a public demo, but a lecture hall shares a budget.
 ## Tests
 
 ```powershell
-pytest                                # 287
+pytest                                # 302 (277 fast + 25 slow)
 pytest -m "not slow"                  # the fast suite, a few seconds
 pytest -m slow                        # loads the real model weights
 cd frontend; npx vitest --run         # 106

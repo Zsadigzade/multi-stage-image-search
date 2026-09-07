@@ -2,6 +2,7 @@ import base64
 import hashlib
 import logging
 import os
+import threading
 import time
 
 import numpy as np
@@ -47,6 +48,9 @@ class HeatmapService:
         self.image_encoder = image_encoder
         self.metrics = metrics
         self.writes = 0
+        # A counter increment is a read and a write, and _write_cache now runs in
+        # a worker thread rather than one call at a time on the event loop.
+        self._writes_lock = threading.Lock()
 
     def render(
         self,
@@ -145,8 +149,10 @@ class HeatmapService:
             logger.debug("Failed to write the heatmap cache; continuing without caching")
             return
 
-        self.writes += 1
-        if self.writes % HEATMAP_SWEEP_INTERVAL == 0:
+        with self._writes_lock:
+            self.writes += 1
+            due = self.writes % HEATMAP_SWEEP_INTERVAL == 0
+        if due:
             self.sweep()
 
     @staticmethod

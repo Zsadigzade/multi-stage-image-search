@@ -213,6 +213,15 @@ def generate_heatmap(
     return buf.getvalue()
 
 
+# Everything whose source decides what a cached overlay looks like. `generate_heatmap`
+# calls all of these, directly or through one another, and a test pins that the list
+# covers every module-level function it calls -- the first version of this listed only
+# three of them and left out crop_box, which is where the 92 px misregistration lived.
+# A fingerprint that would not have invalidated the cache for the bug it was built for
+# is not a fingerprint.
+_FINGERPRINTED = (concentration, display_scale, crop_box, _fit_to_grid, generate_heatmap)
+
+
 def _render_fingerprint() -> str:
     """Identify the code and constants that decide what a cached overlay looks like.
 
@@ -229,13 +238,16 @@ def _render_fingerprint() -> str:
         str(TOP_PATCHES),
         str(MIN_CONCENTRATION),
         str(DISPLAY_SHARE),
+        # The geometry table itself: changing a grid or a resize changes every overlay
+        # drawn for that model without changing a line of the functions below.
+        repr(
+            sorted((name, g.grid, g.input_size, g.resize_short) for name, g in GEOMETRIES.items())
+        ),
     ]
     try:
         import inspect
 
-        parts.extend(
-            inspect.getsource(fn) for fn in (concentration, display_scale, generate_heatmap)
-        )
+        parts.extend(inspect.getsource(fn) for fn in _FINGERPRINTED)
     except (OSError, TypeError):
         logger.info("Render source is not readable; the cache key falls back to RENDER_VERSION.")
 

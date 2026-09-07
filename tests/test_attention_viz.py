@@ -600,11 +600,35 @@ def test_a_map_the_gate_accepted_leaves_a_visible_mark():
     assert marked.mean() < 4 * DISPLAY_SHARE, "the overlay marked far more than the map claims"
 
 
-def test_the_fingerprint_covers_the_functions_that_decide_the_picture():
+def test_the_fingerprint_covers_every_function_the_renderer_calls():
+    """
+    The first version of this listed three functions by name and left out crop_box --
+    where the 92 px misregistration lived -- so a fingerprint built to invalidate the
+    cache for that class of bug would not have invalidated it for that bug. Asserting
+    against a hand-written list of names cannot catch that, because the list is the
+    thing that is wrong. This reads what generate_heatmap actually calls.
+    """
+    import ast
     import inspect
 
-    from models import attention_viz
+    from models import attention_viz as av
 
-    source = inspect.getsource(attention_viz._render_fingerprint)
-    for name in ("concentration", "display_scale", "generate_heatmap"):
-        assert name in source, f"{name} can change without changing the cache key"
+    module = ast.parse(inspect.getsource(av))
+    by_name = {node.name: node for node in module.body if isinstance(node, ast.FunctionDef)}
+    fingerprinted = {fn.__name__ for fn in av._FINGERPRINTED}
+
+    reachable, pending = set(), ["generate_heatmap"]
+    while pending:
+        name = pending.pop()
+        if name in reachable or name not in by_name:
+            continue
+        reachable.add(name)
+        for node in ast.walk(by_name[name]):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                pending.append(node.func.id)
+
+    assert "crop_box" in reachable, "the walk found nothing; the test would pass vacuously"
+    missing = reachable - fingerprinted
+    assert not missing, (
+        f"{sorted(missing)} decide what the overlay looks like and are not in the cache fingerprint"
+    )

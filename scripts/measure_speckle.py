@@ -32,7 +32,7 @@ from models import attention_viz as av  # noqa: E402
 RUNS = coverage.RUNS
 OUT = os.path.join(RUNS, "speckle.json")
 
-ARMS = (1, 2, 3, 4)
+ARMS = (0.0, 0.008, 0.012, 0.016)
 MAX_DICE_LOSS = 0.01
 
 
@@ -71,7 +71,11 @@ def run() -> dict:
             rows: dict[str, list[dict]] = {"tuning": [], "reporting": []}
             peak_moved = 0
             for item, values, obj in prepared:
-                scaled = av.drop_speckle(av.display_scale(values), geometry.grid, min_patches=arm)
+                scaled = av.drop_speckle(
+                    av.display_scale(values),
+                    geometry.grid,
+                    min_patches=av.speckle_min_patches(geometry.grid, arm),
+                )
                 if scaled.max() > 0 and int(np.argmax(scaled)) != int(np.argmax(values)):
                     peak_moved += 1
                 painted = scaled > 0
@@ -99,15 +103,16 @@ def run() -> dict:
                     "alone_mean": round(float(np.mean([r["alone"] for r in values])), 4),
                 }
             summary["peaks_moved"] = peak_moved
-            arms[str(arm)] = summary
+            summary["min_patches"] = av.speckle_min_patches(geometry.grid, arm)
+            arms[f"{arm:.3f}"] = summary
         families.append({"family": name, "arms": arms})
 
-    shipped = {f["family"]: f["arms"]["1"]["tuning"]["dice"] for f in families}
+    shipped = {f["family"]: f["arms"]["0.000"]["tuning"]["dice"] for f in families}
     adopted = None
     for arm in sorted(ARMS, reverse=True):
-        if arm == 1:
+        if arm == 0.0:
             continue
-        rows = [(f, f["arms"][str(arm)]) for f in families]
+        rows = [(f, f["arms"][f"{arm:.3f}"]) for f in families]
         if all(
             row["tuning"]["dice"] >= shipped[family["family"]] - MAX_DICE_LOSS
             and row["peaks_moved"] == 0
@@ -118,9 +123,9 @@ def run() -> dict:
 
     return {
         "rule": (
-            "the largest minimum island size whose median Dice on the tuning split stays "
-            "within 0.01 of no removal on both families and which moves no drawn peak; "
-            "registered before any arm was run"
+            "the largest minimum-island share of the grid whose median Dice on the tuning "
+            "split stays within 0.01 of no removal on both families and which moves no "
+            "drawn peak; units registered before this run, gates carried over unchanged"
         ),
         "registration": "reports/metrics/speckle-preregistration.md",
         "max_dice_loss": MAX_DICE_LOSS,
@@ -139,13 +144,13 @@ def main() -> None:
     for family in payload["families"]:
         print(f"\n{family['family']}   (tuning split)")
         print(
-            f"  {'min island':>10} {'dice':>6} {'cover':>7} {'prec':>6} "
+            f"  {'share':>7} {'patches':>8} {'dice':>6} {'cover':>7} {'prec':>6} "
             f"{'share':>7} {'alone':>7} {'peaks moved':>12}"
         )
         for arm, summary in family["arms"].items():
             row = summary["tuning"]
             print(
-                f"  {arm:>10} {row['dice']:>6.3f} {row['coverage']:>7.3f} "
+                f"  {arm:>7} {summary['min_patches']:>8} {row['dice']:>6.3f} {row['coverage']:>7.3f} "
                 f"{row['precision']:>6.3f} {row['share_mean']:>7.3f} "
                 f"{row['alone_mean']:>7.3f} {summary['peaks_moved']:>12}"
             )

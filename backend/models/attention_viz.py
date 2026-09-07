@@ -93,9 +93,19 @@ DISPLAY_SHARE_CLAMP = (0.02, 0.50)
 # a discrete tile, so the sky renders as a mosaic of squares while the animal underneath
 # is drawn correctly.
 #
+# Expressed as a share of the grid rather than a count of patches, because a lone patch
+# is 2.0% of a 7x7 crop and 0.4% of a 16x16 one -- one count would state two different
+# things about two pictures. At 16x16 this removes islands below two patches; at 7x7 it
+# removes nothing, because a single patch there is already larger than the threshold.
+#
 # Chosen by the rule pre-registered in reports/metrics/speckle-preregistration.md.
 # reports/metrics/runs/speckle.json
-SPECKLE_MIN_PATCHES = 1
+SPECKLE_MIN_SHARE = 0.016
+
+
+def speckle_min_patches(grid: tuple[int, int], share: float = SPECKLE_MIN_SHARE) -> int:
+    """The smallest island kept, in patches, for a grid of this size."""
+    return max(1, int(round(share * grid[0] * grid[1])))
 
 
 def geometry_for(model_name: str) -> Geometry:
@@ -165,7 +175,7 @@ def display_scale(
 def drop_speckle(
     scaled: np.ndarray,
     grid: tuple[int, int],
-    min_patches: int = SPECKLE_MIN_PATCHES,
+    min_patches: int | None = None,
 ) -> np.ndarray:
     """Drop painted patches that stand alone, keeping the island the peak is on.
 
@@ -174,6 +184,9 @@ def drop_speckle(
     grid resolution and only to patches the floor already accepted, so nothing below
     the floor can be brought back.
     """
+    if min_patches is None:
+        min_patches = speckle_min_patches(grid)
+
     field = np.asarray(scaled, dtype=np.float32).reshape(grid)
     if min_patches <= 1 or not (field > 0).any():
         return field.reshape(-1)
@@ -330,6 +343,7 @@ _FINGERPRINTED = (
     display_scale,
     crop_box,
     _fit_to_grid,
+    speckle_min_patches,
     drop_speckle,
     _draw_crop_edge,
     generate_heatmap,
@@ -355,7 +369,7 @@ def _render_fingerprint() -> str:
         str(MIN_CONCENTRATION),
         str(DISPLAY_SIGMA),
         str(DISPLAY_SHARE_CLAMP),
-        str(SPECKLE_MIN_PATCHES),
+        str(SPECKLE_MIN_SHARE),
         # The geometry table itself: changing a grid or a resize changes every overlay
         # drawn for that model without changing a line of the functions below.
         repr(

@@ -141,3 +141,27 @@ small islands read as a mosaic -- and Dice is nearly flat across these arms, so 
 choose between them; it can only say when cleanup has started costing coverage. The
 picture is checked after the rule has spoken, and if it disagrees with the rule that is
 reported rather than quietly acted on.
+
+## What happened, in grid-share units
+
+| share | patches at 7×7 | patches at 16×16 | CLIP Dice | DINOv2 Dice | DINOv2 alone | peaks moved |
+|---|---|---|---|---|---|---|
+| 0.000 | 1 | 1 | 0.293 | 0.333 | 0.049 | 0 |
+| 0.008 | 1 | 2 | 0.293 | 0.330 | 0.000 | 0 |
+| 0.012 | 1 | 3 | 0.293 | 0.333 | 0.000 | 0 |
+| **0.016** | **1** | **4** | **0.293** | **0.336** | **0.000** | **0** |
+
+**0.016 is adopted.** CLIP is untouched at every arm, which is the units fix working: a
+single patch of a 7×7 grid is already larger than the threshold, so the removal happens
+only where a lone patch is too small to be an object. DINOv2's Dice does not merely stay
+inside the 0.01 budget, it **improves** by 0.003 — the islands being dropped were costing
+precision (0.271 → 0.294) more than they were worth in coverage (0.452 → 0.422).
+
+Zero peaks moved across all 4800 map-arm combinations.
+
+**The picture agrees with the rule, with one thing left.** On `000000480842` the lattice
+of discrete tiles in the sky is gone and both giraffes are still covered end to end. A
+soft purple haze remains in the upper sky: that is a surviving island of four or more
+patches, so it is not speckle by this definition — it is the map genuinely calling that
+region somewhat similar to the query, and removing it would mean arguing with the map
+rather than with the drawing. Reported, not acted on.

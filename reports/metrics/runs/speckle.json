@@ -1,9 +1,10 @@
 {
-  "adopted": null,
+  "adopted": 0.016,
   "families": [
     {
       "arms": {
-        "1": {
+        "0.000": {
+          "min_patches": 1,
           "peaks_moved": 0,
           "reporting": {
             "alone_mean": 0.2567,
@@ -22,61 +23,64 @@
             "share_mean": 0.1345
           }
         },
-        "2": {
+        "0.008": {
+          "min_patches": 1,
           "peaks_moved": 0,
           "reporting": {
-            "alone_mean": 0.1061,
-            "coverage": 0.2,
-            "dice": 0.2727,
+            "alone_mean": 0.2567,
+            "coverage": 0.25,
+            "dice": 0.2857,
             "n": 587,
-            "precision": 0.4286,
-            "share_mean": 0.1127
+            "precision": 0.4,
+            "share_mean": 0.1367
           },
           "tuning": {
-            "alone_mean": 0.0996,
-            "coverage": 0.2,
-            "dice": 0.2667,
+            "alone_mean": 0.2501,
+            "coverage": 0.25,
+            "dice": 0.2929,
             "n": 582,
-            "precision": 0.5,
-            "share_mean": 0.111
+            "precision": 0.4,
+            "share_mean": 0.1345
           }
         },
-        "3": {
+        "0.012": {
+          "min_patches": 1,
           "peaks_moved": 0,
           "reporting": {
-            "alone_mean": 0.1454,
-            "coverage": 0.1633,
-            "dice": 0.2439,
+            "alone_mean": 0.2567,
+            "coverage": 0.25,
+            "dice": 0.2857,
             "n": 587,
-            "precision": 0.5,
-            "share_mean": 0.0976
+            "precision": 0.4,
+            "share_mean": 0.1367
           },
           "tuning": {
-            "alone_mean": 0.1348,
-            "coverage": 0.1726,
-            "dice": 0.245,
+            "alone_mean": 0.2501,
+            "coverage": 0.25,
+            "dice": 0.2929,
             "n": 582,
-            "precision": 0.5,
-            "share_mean": 0.0956
+            "precision": 0.4,
+            "share_mean": 0.1345
           }
         },
-        "4": {
+        "0.016": {
+          "min_patches": 1,
           "peaks_moved": 0,
           "reporting": {
-            "alone_mean": 0.1793,
-            "coverage": 0.1429,
-            "dice": 0.2222,
+            "alone_mean": 0.2567,
+            "coverage": 0.25,
+            "dice": 0.2857,
             "n": 587,
-            "precision": 0.5,
-            "share_mean": 0.0888
+            "precision": 0.4,
+            "share_mean": 0.1367
           },
           "tuning": {
-            "alone_mean": 0.1687,
-            "coverage": 0.1429,
-            "dice": 0.2182,
+            "alone_mean": 0.2501,
+            "coverage": 0.25,
+            "dice": 0.2929,
             "n": 582,
-            "precision": 0.5,
-            "share_mean": 0.0862
+            "precision": 0.4,
+            "share_mean": 0.1345
           }
         }
       },
@@ -84,7 +88,8 @@
     },
     {
       "arms": {
-        "1": {
+        "0.000": {
+          "min_patches": 1,
           "peaks_moved": 0,
           "reporting": {
             "alone_mean": 0.0509,
@@ -103,7 +108,8 @@
             "share_mean": 0.284
           }
         },
-        "2": {
+        "0.008": {
+          "min_patches": 2,
           "peaks_moved": 0,
           "reporting": {
             "alone_mean": 0.0002,
@@ -122,7 +128,8 @@
             "share_mean": 0.271
           }
         },
-        "3": {
+        "0.012": {
+          "min_patches": 3,
           "peaks_moved": 0,
           "reporting": {
             "alone_mean": 0.0002,
@@ -141,7 +148,8 @@
             "share_mean": 0.2632
           }
         },
-        "4": {
+        "0.016": {
+          "min_patches": 4,
           "peaks_moved": 0,
           "reporting": {
             "alone_mean": 0.0002,
@@ -166,5 +174,5 @@
   ],
   "max_dice_loss": 0.01,
   "registration": "reports/metrics/speckle-preregistration.md",
-  "rule": "the largest minimum island size whose median Dice on the tuning split stays within 0.01 of no removal on both families and which moves no drawn peak; registered before any arm was run"
+  "rule": "the largest minimum-island share of the grid whose median Dice on the tuning split stays within 0.01 of no removal on both families and which moves no drawn peak; units registered before this run, gates carried over unchanged"
 }

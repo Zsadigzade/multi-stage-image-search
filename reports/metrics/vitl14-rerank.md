@@ -114,8 +114,20 @@ pre-registered accuracy rule was ever going to weigh:
   correctness pass, not a reranker" — which is the sort of thing a supervisor should
   hear before reading it changed.
 
-The work to enable it is on the branch `vitl14-rerank`: one flag, the container
-argument, and the documents that say stage 2 is inert. Merging it is a person's call.
+The work to enable it is on the branch `vitl14-rerank`: the container's
+`LOAD_RERANK_MODEL`, and the ViT-L/14 weights baked in beside B/32. Two things that
+branch deliberately leaves undone, and a merger has to finish:
+
+- **the image carries no `images_vitl14` collection.** It is built by
+  `encode_vitl14.py` and `import_vitl14.py` into `data/chroma_db`, which the Dockerfile
+  copies wholesale — so rebuilding after importing is enough, but it has to happen, or
+  the reranker falls back to exact cosine and the image is 890 MB heavier for nothing.
+- **README §8, TECHNICAL_REFERENCE §5 and SUPERVISOR_REPORT_STAGE2 all argue at length
+  that stage 2 is a correctness pass and not a reranker.** That stops being true. One
+  of them is submitted, so rewriting them belongs with the decision to merge rather
+  than ahead of it.
+
+Merging is a person's call.
 
 ## Reproducing
 

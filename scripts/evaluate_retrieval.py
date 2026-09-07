@@ -186,10 +186,25 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
     print(f"\nparity check: {n} queries through SearchEngine.search_text\n")
     engine = SearchEngine()
 
+    # The evaluator emulates exact cosine over the pool, which is what stage 2 does
+    # in its default mode. If the engine is reranking with a different model, the two
+    # sides are computing different things and a mismatch would be misread as a
+    # pipeline bug rather than as this check no longer applying.
+    mode = engine.rerank_mode()
+    if mode != "exact-cosine":
+        raise SystemExit(
+            f"the engine's stage 2 is in {mode!r} mode and this check emulates "
+            "'exact-cosine'. Parity would be comparing two different rankings."
+        )
+
     mismatches = []
     for i in range(min(n, len(queries))):
         raw = query_pool(engine.collection, embeddings[i], pool)
-        mine = rescore(raw)[:10]
+        # With no embedding, rescore returns the raw HNSW order -- stage 1 only --
+        # while the engine returns stage 1 + stage 2. That passed for eight months
+        # because stage 2 reorders 1 query in 5000, so the check could not fail for
+        # the reason it exists: it would have gone green through a broken stage 2.
+        mine = rescore(raw, embeddings[i])[:10]
 
         response = asyncio.run(engine.search_text(queries[i]["text"], top_k=10))
         theirs = [r.image_id for r in response.results]

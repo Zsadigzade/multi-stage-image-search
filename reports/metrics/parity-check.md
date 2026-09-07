@@ -18,6 +18,29 @@ whole pipeline: real numbers, describing code nobody runs.
 
 So the gap is closed rather than noted.
 
+## Corrected 2026-09-07 — the check was comparing two different rankings
+
+`run_parity` called `rescore(raw)` **with no query embedding**, and `rescore` returns
+the raw ChromaDB order unchanged when it has none. So the evaluator side was
+**stage 1 only**, while `SearchEngine.search_text` returns **stage 1 + stage 2**.
+
+It went green anyway, for eight months, because stage 2 reorders roughly one query in
+five thousand. **The check could not fail for the reason it exists**: a stage 2 that
+mangled every ranking would have left this at 50/50, because the evaluator was never
+running stage 2 at all.
+
+Two changes:
+
+- the evaluator now rescores with the query embedding, so both sides do exact cosine
+  over the same pool;
+- and the check refuses to run when `engine.rerank_mode()` is not `exact-cosine`,
+  because the evaluator emulates that one mode. With `images_vitl14` present and
+  `LOAD_RERANK_MODEL` on, the two sides would compute different rankings and a
+  mismatch would read as a pipeline bug rather than as this check no longer applying.
+
+**Shown to fail.** With `rescore` deliberately scrambled below rank 1, the check
+reports the mismatching queries and exits 1. Still 50/50 on the real code.
+
 ## Method
 
 Fifty caption queries are scored by the evaluator, then the same fifty query

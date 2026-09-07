@@ -33,8 +33,9 @@ function Localisation({ entry }) {
     )
   }
 
-  const strata = ['small', 'medium', 'large']
-    .filter((name) => localisation.strata[name])
+  const named = ['small', 'medium', 'large'].filter((name) => localisation.strata[name])
+
+  const strata = named
     .map((name) => {
       const row = localisation.strata[name]
       const hit = (row.hit_rate * 100).toFixed(0)
@@ -43,9 +44,14 @@ function Localisation({ entry }) {
     })
     .join(', ')
 
+  // Counted from the payload, not written here. This line said "1200 COCO objects"
+  // while the figures beside it come from the reporting half, 600. A sentence that
+  // names a sample size is a claim about the measurement it is quoting.
+  const objects = named.reduce((total, name) => total + (localisation.strata[name].n ?? 0), 0)
+
   return (
     <p className="text-micro text-graphite-500" data-testid="heatmap-localisation">
-      Measured over 1200 COCO objects: {strata}.
+      Measured over {objects.toLocaleString()} COCO objects: {strata}.
     </p>
   )
 }

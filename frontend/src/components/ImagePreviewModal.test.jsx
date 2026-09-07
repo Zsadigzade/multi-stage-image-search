@@ -258,6 +258,10 @@ describe('the heatmap says when it localised nothing', () => {
     const text = screen.getByTestId('heatmap-localisation').textContent
     expect(text).toContain('small 18% against 1.5% by chance')
     expect(text).toContain('large 81% against 50.4% by chance')
+    // Counted from the payload. This line hardcoded 1200 while the figures
+    // beside it come from the reporting half of the run.
+    expect(text).toContain('Measured over 400 COCO objects')
+    expect(text).not.toContain('1200')
   })
 
   it('says a map is unmeasured rather than quoting nothing at all', async () => {

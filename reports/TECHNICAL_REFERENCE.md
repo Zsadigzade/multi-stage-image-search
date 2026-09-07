@@ -39,7 +39,8 @@
 ## 1. The claim in one paragraph
 
 You type a description. The system ranks 5 000 MS-COCO images by how well they
-match, on a laptop with no GPU, in about 90 ms. You can then ask *why* it picked
+match, on a laptop with no GPU, in about 80 ms (measured host p50 78.5 ms,
+metrics/container-vs-host-latency.md). You can then ask *why* it picked
 any single result and get a saliency map over that image showing which regions
 drove the match — and that map changes when the query changes, which is the part
 that is easy to fake and was specifically verified. It also accepts an uploaded
@@ -279,8 +280,11 @@ be got wrong by passing the wrong string.
 
 ### Without a query: attention rollout (`get_image_attention`)
 
-Fallback, and used when no query is supplied. It reads CLS-to-patch attention
-from the vision transformer's last layer. **Measured at 51.0 % against a 50.4 %
+Fallback, and used when no query is supplied. It is an attention **rollout**, not a
+single layer: the CLS-to-patch weights are captured from every block, each is added to
+the identity and row-normalised, and the results are multiplied together, so the map
+accounts for how attention propagates through the whole stack. The heading has said
+"rollout" throughout; this paragraph said "last layer" until 2026-09-07. **Measured at 51.0 % against a 50.4 %
 random-patch control on large objects** — it carries almost no information about
 any query, which is why an image query is no longer answered with it.
 
@@ -633,7 +637,7 @@ have named them first.
 | **The corpus is closed-domain** | Measured: the 80 COCO categories occupy a median **1.56 %** of the images each, every other word in the corpus's own captions a median **0.04 %** — a 39× gap — and **83 % of that vocabulary describes fewer than 10 of the 5 000 images**. Ask for something outside the 80 and the ranking degrades to nearest-neighbour, with no threshold that could say "nothing matches" because the score distributions overlap. This is a property of COCO at any size: train2017 is 24× larger and contains **2** images mentioning welding. [corpus-scope.md](metrics/corpus-scope.md). |
 | **Stage 2 is inert** | It reorders essentially nothing at this scale. See [§5](#5-stage-2--re-scoring-and-why-it-is-not-a-reranker). |
 | **Two-term queries are weak** | P@10 15.1 %. A real limitation, measured rather than hidden. |
-| **`data/` is not in the repository** | 94 MB. A fresh clone starts cleanly and every search returns nothing. `RUN_ME.bat` detects this and refuses to start with instructions, so it fails honestly — but a reviewer cloning the repo cannot see it work without obtaining the index separately. **This is the biggest remaining gap.** |
+| **`data/` is not in the repository** | 119 MB (34 MB index, 79 MB thumbnails, 11 MB annotations; 94 MB before the DINOv2 collection was added). A fresh clone starts cleanly and every search returns nothing. `RUN_ME.bat` detects this and refuses to start with instructions, so it fails honestly — but a reviewer cloning the repo cannot see it work without obtaining the index separately. **This is the biggest remaining gap.** |
 | **No live deployment** | The Hugging Face Space does not exist. The Dockerfile, the checklist and the smoke test are all written and the container has been built and verified locally. |
 | **CI is younger than the code** | Moving the submission to GitLab silently disabled the GitHub Actions workflow, which stayed in the tree looking alive; `.gitlab-ci.yml` now runs the same lint, fast-pytest and frontend jobs on push. Everything committed before it was gated only by local runs. |
 | **`data/images` is empty by design** | It held a byte-identical duplicate of the thumbnails. The API degrades both URLs to whichever file exists. Not damage. |

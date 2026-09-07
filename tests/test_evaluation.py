@@ -162,3 +162,42 @@ def test_noise_around_zero_is_not_called_a_win(compare):
     low, high = compare.bootstrap_ci(diffs)
     assert low < 0 < high
     assert compare.verdict(low, high) == "no detectable change"
+
+
+def test_the_precision_ceiling_is_reported_because_the_mean_hides_it():
+    """
+    P@10 divides by 10 whatever |R| is, so a query with fewer than ten relevant
+    images caps below 1.0 and no ranking can reach it. The pair stratum averages 18
+    relevant images -- which reads as "ten exist for essentially every query" -- while
+    40% of its queries have fewer than ten and the stratum's true ceiling is 87.0%.
+    Same shape as the 7.9% Recall@10 ceiling PART1_PROTOCOL section 1 was written
+    around.
+    """
+    precision_ceiling = _load("evaluate_retrieval").precision_ceiling
+
+    assert precision_ceiling([50, 20, 11], 10) == 1.0
+    assert precision_ceiling([5], 10) == 0.5
+    assert precision_ceiling([5, 15], 10) == 0.75
+    assert precision_ceiling([10], 10) == 1.0
+
+
+def test_the_shipped_pair_stratum_cannot_reach_a_hundred_percent():
+    import json
+    import os
+    from collections import defaultdict
+
+    precision_ceiling = _load("evaluate_retrieval").precision_ceiling
+
+    path = os.path.join(os.path.dirname(__file__), "..", "eval", "phrase_queries_v1.json")
+    rows = json.load(open(path, encoding="utf-8"))["queries"]
+    sizes = defaultdict(list)
+    for row in rows:
+        sizes[row["stratum"]].append(len(row["relevant"]))
+
+    pair = precision_ceiling(sizes["pair"], 10)
+    assert pair < 0.9, (
+        f"the pair stratum's P@10 ceiling is {pair:.3f}; the report claimed a perfect "
+        "ranker would score 100%"
+    )
+    assert round(pair, 3) == 0.870
+    assert precision_ceiling(sizes["single"], 10) == 1.0

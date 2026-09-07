@@ -81,10 +81,26 @@ image is *about*. Worth stating in the report: the most common demo query is not
 the best-served one.
 
 **Pair queries are the real weakness.** `dog and couch`, `cup and vase`: P@10
-15.1 %, hit@1 25.4 %. Mean |R| for this stratum is 18, so ten relevant results
-exist for essentially every pair query and a perfect ranker would score P@10 =
-100 %. Scoring 15 % is not a ceiling effect — it is a genuine failure to compose.
-CLIP retrieves images matching one term or the other, and rarely both.
+15.1 %, hit@1 25.4 %.
+
+**Corrected 2026-09-07.** This paragraph previously read *"Mean |R| for this stratum
+is 18, so ten relevant results exist for essentially every pair query and a perfect
+ranker would score P@10 = 100 %."* **The mean was hiding the ceiling.** `PAIR_MIN` is
+5, so the stratum admits queries with as few as five relevant images, and P@10 divides
+by 10 whatever |R| is. **97 of the 240 pair queries — 40.4 % — have fewer than ten
+relevant images**, and the stratum's mean P@10 ceiling is **87.0 %**, not 100 %.
+
+This is the same error the protocol was written to avoid: PART1_PROTOCOL §1 dropped
+Recall@K from this set precisely because the median category's relevant set caps
+Recall@10 at 7.9 %, and then the *mean* of |R| was quoted here as if it bounded the
+per-query cap. A sentence that names a ceiling is a claim that it was computed.
+
+`evaluate_retrieval.py` now prints `p@10 max` beside every stratum, so the number
+cannot be omitted again, and two tests pin it.
+
+**The conclusion does not change.** 15.1 % against a reachable **87.0 %** is still not
+a ceiling effect — it is a genuine failure to compose. CLIP retrieves images matching
+one term or the other, and rarely both.
 
 This is a known property of CLIP's single-vector text embedding rather than a bug
 in this pipeline, but it is now measured on this index rather than assumed, and it

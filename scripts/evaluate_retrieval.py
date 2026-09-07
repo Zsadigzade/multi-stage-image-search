@@ -133,8 +133,24 @@ def print_table(keys, stage1: dict, stage2: dict, label="+ stage 2"):
         print(f"{key:<12}{fmt(stage1[key]):>12}{fmt(stage2[key]):>12}")
 
 
+def precision_ceiling(sizes: list[int], k: int) -> float:
+    """The best P@k a flawless ranker could score on these queries.
+
+    P@k divides by k whatever |R| is, so a query with fewer than k relevant images
+    caps below 1.0 and no ranking can reach it. The mean of |R| hides this: the pair
+    stratum averages 18 relevant images and 40% of its queries have fewer than ten.
+    This is the same shape as the Recall@10 ceiling of 7.9% that PART1_PROTOCOL
+    section 1 was written around; a stratum's headline number is unreadable without it.
+    """
+    return statistics.mean(min(size, k) / k for size in sizes)
+
+
 def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_sizes):
-    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}" + "".join(f"{k:>10}" for k in keys)
+    ceiling_key = next((k for k in keys if k.startswith("p@")), None)
+    ceiling_col = f"{ceiling_key} max" if ceiling_key else ""
+    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}{ceiling_col:>10}" + "".join(
+        f"{k:>10}" for k in keys
+    )
     print(header)
     print("-" * len(header))
     for stratum in sorted(rows_by_stratum):
@@ -142,8 +158,17 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
         means = summarise(rows)
         sizes = relevant_sizes[stratum]
         line = f"{stratum:<10}{len(rows):>5}{statistics.mean(sizes):>10.0f}"
+        if ceiling_key:
+            k = int(ceiling_key.split("@")[1])
+            line += f"{precision_ceiling(sizes, k) * 100:>9.1f}%"
         line += "".join(f"{means[k] * 100:>9.1f}%" for k in keys)
         print(line)
+    if ceiling_key:
+        print()
+        print(
+            f"{ceiling_col} is the best {ceiling_key} a flawless ranker could score: "
+            f"{ceiling_key} divides by {k} however few relevant images a query has."
+        )
 
 
 def run_parity(queries, embeddings, pool, n, template) -> int:

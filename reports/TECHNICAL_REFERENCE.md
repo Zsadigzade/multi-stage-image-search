@@ -388,11 +388,19 @@ formatting accident.
 
 ### Phrases — 318 queries, per stratum
 
-| Stratum | n | mean \|R\| | P@10 | hit@1 |
-|---|---|---|---|---|
-| single noun (`dog`, `pizza`) | 63 | 117 | **86.3 %** | 90.5 % |
-| head category (`person`, `car`) | 15 | 483 | 63.3 % | 73.3 % |
-| pair (`dog and couch`) | 240 | 18 | **15.1 %** | 25.4 % |
+| Stratum | n | mean \|R\| | P@10 ceiling | P@10 | hit@1 |
+|---|---|---|---|---|---|
+| single noun (`dog`, `pizza`) | 63 | 117 | 100 % | **86.3 %** | 90.5 % |
+| head category (`person`, `car`) | 15 | 483 | 100 % | 63.3 % | 73.3 % |
+| pair (`dog and couch`) | 240 | 18 | **87.0 %** | **15.1 %** | 25.4 % |
+
+**The ceiling column is not decoration.** P@10 divides by 10 however few relevant
+images a query has, and `PAIR_MIN` is 5, so **97 of the 240 pair queries — 40.4 % —
+cannot reach 100 %**. The mean \|R\| of 18 hides that completely; this document
+previously quoted it as evidence a perfect ranker would score 100 % on the stratum.
+Corrected 2026-09-07, and `evaluate_retrieval.py` now prints the column so it cannot
+be dropped again. The conclusion is unchanged: 15.1 % against a reachable 87.0 % is a
+failure to compose, not a ceiling effect.
 
 Stage 2 reordered **0 of 318**.
 

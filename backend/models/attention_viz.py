@@ -86,6 +86,17 @@ DISPLAY_SIGMA = 0.5
 
 DISPLAY_SHARE_CLAMP = (0.02, 0.50)
 
+# The smallest island of painted patches the overlay keeps. An adaptive floor covers the
+# object and, on a featureless region, dithers: a flat sky's patch tokens are nearly
+# identical so their similarities sit in a tight band, and wherever that band straddles
+# the map's own mean, half of them cross the floor at random. Each survivor upsamples to
+# a discrete tile, so the sky renders as a mosaic of squares while the animal underneath
+# is drawn correctly.
+#
+# Chosen by the rule pre-registered in reports/metrics/speckle-preregistration.md.
+# reports/metrics/runs/speckle.json
+SPECKLE_MIN_PATCHES = 1
+
 
 def geometry_for(model_name: str) -> Geometry:
     if model_name in GEOMETRIES:
@@ -149,6 +160,30 @@ def display_scale(
     if ceiling <= floor:
         return np.zeros_like(values)
     return np.clip((values - floor) / (ceiling - floor), 0.0, 1.0)
+
+
+def drop_speckle(
+    scaled: np.ndarray,
+    grid: tuple[int, int],
+    min_patches: int = SPECKLE_MIN_PATCHES,
+) -> np.ndarray:
+    """Drop painted patches that stand alone, keeping the island the peak is on.
+
+    The peak's island is kept whatever its size, so the drawn peak cannot move away
+    from the peak the published localisation figures score. Everything here happens at
+    grid resolution and only to patches the floor already accepted, so nothing below
+    the floor can be brought back.
+    """
+    field = np.asarray(scaled, dtype=np.float32).reshape(grid)
+    if min_patches <= 1 or not (field > 0).any():
+        return field.reshape(-1)
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((field > 0).astype(np.uint8), 4)
+    keep = stats[:, cv2.CC_STAT_AREA] >= min_patches
+    keep[0] = False
+    keep[labels.reshape(-1)[int(np.argmax(field))]] = True
+
+    return np.where(keep[labels], field, 0.0).astype(np.float32).reshape(-1)
 
 
 def crop_box(
@@ -240,7 +275,7 @@ def generate_heatmap(
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
     weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
-    weights = display_scale(weights)
+    weights = drop_speckle(display_scale(weights), (grid_h, grid_w))
 
     orig_w, orig_h = image.size
     orig_np = np.array(image.convert("RGB"))
@@ -295,6 +330,7 @@ _FINGERPRINTED = (
     display_scale,
     crop_box,
     _fit_to_grid,
+    drop_speckle,
     _draw_crop_edge,
     generate_heatmap,
 )
@@ -319,6 +355,7 @@ def _render_fingerprint() -> str:
         str(MIN_CONCENTRATION),
         str(DISPLAY_SIGMA),
         str(DISPLAY_SHARE_CLAMP),
+        str(SPECKLE_MIN_PATCHES),
         # The geometry table itself: changing a grid or a resize changes every overlay
         # drawn for that model without changing a line of the functions below.
         repr(

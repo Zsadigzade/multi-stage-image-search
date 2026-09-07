@@ -66,3 +66,46 @@ a defect with the table.
 
 Reported alongside, not part of the rule: S1 before and after, and the painted share, so
 that the cost in ink is visible.
+
+---
+
+# What happened
+
+Run on 2026-09-07, `scripts/measure_speckle.py`, results in
+`reports/metrics/runs/speckle.json`. Tuning split.
+
+| min island | CLIP Dice | CLIP alone | DINOv2 Dice | DINOv2 alone | peaks moved |
+|---|---|---|---|---|---|
+| **1** (no removal) | 0.293 | 0.250 | 0.333 | 0.049 | 0 |
+| 2 | 0.267 | 0.100 | 0.330 | **0.000** | 0 |
+| 3 | 0.245 | 0.135 | 0.333 | **0.000** | 0 |
+| 4 | 0.218 | 0.169 | 0.336 | **0.000** | 0 |
+
+**No arm is adopted, and this time the gate is doing its job rather than being void.**
+S3 holds everywhere -- zero peaks moved in 4800 map-arm combinations, as the
+always-keep-the-peak's-island construction guarantees. The block is S2, and only on CLIP:
+removing lone patches costs it **0.026** of Dice against a budget of 0.010, while it
+costs DINOv2 **0.003** and removes **all** of its speckle.
+
+## Why one number cannot serve both grids
+
+A lone patch is 1/49 of a CLIP map and 1/256 of a DINOv2 map. In picture terms that is
+**2.0 % of the crop against 0.4 %** -- a factor of five. On a 7×7 grid a single patch is
+a legitimate small object; on a 16×16 grid it is below the size of anything the corpus
+labels. The registration set an **absolute patch count across two grids whose patches
+differ five-fold in area**, which is a units error of the same family as the ink-ratio
+threshold set above its own ceiling earlier in this session.
+
+CLIP's `alone` share rising again at K=3 and K=4 (0.100 → 0.135 → 0.169) is the same
+coarseness showing through: with only four to seven patches painted on a 7×7 grid, the
+peak is often alone, its island is kept by construction, and it becomes a larger share of
+the little that survives.
+
+## Not adopted, and not silently re-specified
+
+`SPECKLE_MIN_PATCHES` ships at **1**, a no-op, so the mechanism, its tests and its
+measurement are in the tree and nothing about the drawing has changed. Whether to
+re-register the threshold as a **share of the grid** rather than a patch count -- which
+would give 2 patches at 16×16 and no removal at 7×7, matching where the benefit and the
+cost actually are -- is a decision for the operator, not one to take while holding the
+table that says which way it comes out.

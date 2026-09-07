@@ -810,3 +810,64 @@ def test_the_boundary_stroke_stays_inside_the_crop_it_marks():
     ).astype(int)
     cyan = (beyond[:, 1] > beyond[:, 0] + 40) & (beyond[:, 2] > beyond[:, 0] + 40)
     assert not cyan.any(), "the stroke was painted outside the crop"
+
+
+def test_a_lone_painted_patch_is_dropped_but_a_pair_is_kept():
+    """
+    An adaptive floor dithers on a featureless region: a flat sky's patch tokens are
+    nearly identical, so wherever their similarities straddle the map's own mean, half
+    cross the floor at random. Each survivor upsamples to a discrete tile, which is the
+    mosaic of squares in the sky of 000000480842.
+    """
+    from models.attention_viz import drop_speckle
+
+    field = np.zeros(256, dtype=np.float32)
+    field[5 * 16 + 5] = 1.0
+    field[5 * 16 + 6] = 0.8
+    field[12 * 16 + 3] = 0.4
+
+    kept = drop_speckle(field, (16, 16), min_patches=2)
+
+    assert kept[5 * 16 + 5] == pytest.approx(1.0), "the pair was dropped"
+    assert kept[5 * 16 + 6] == pytest.approx(0.8), "the pair was dropped"
+    assert kept[12 * 16 + 3] == 0.0, "the lone patch survived"
+
+
+def test_the_peak_is_never_dropped_even_standing_alone():
+    """
+    The published localisation figures score the raw map's argmax. A renderer that
+    could drop the peak would make the picture disagree with the number, so the island
+    the peak sits on is kept whatever its size.
+    """
+    from models.attention_viz import drop_speckle
+
+    field = np.zeros(256, dtype=np.float32)
+    field[7 * 16 + 7] = 1.0
+    field[1 * 16 + 1] = 0.5
+    field[1 * 16 + 2] = 0.5
+
+    kept = drop_speckle(field, (16, 16), min_patches=4)
+
+    assert int(np.argmax(kept)) == 7 * 16 + 7, "the drawn peak moved"
+    assert kept[7 * 16 + 7] == pytest.approx(1.0)
+
+
+def test_removing_speckle_can_only_take_ink_away_never_add_it():
+    """It runs on what the floor already accepted, so nothing below the floor returns."""
+    from models.attention_viz import display_scale, drop_speckle
+
+    rng = np.random.default_rng(23)
+    scaled = display_scale(rng.normal(0, 1, 256))
+    kept = drop_speckle(scaled, (16, 16), min_patches=3)
+
+    assert np.all((kept == scaled) | (kept == 0.0))
+    assert kept.sum() <= scaled.sum()
+
+
+def test_no_removal_is_the_identity():
+    from models.attention_viz import display_scale, drop_speckle
+
+    rng = np.random.default_rng(29)
+    scaled = display_scale(rng.normal(0, 1, 49))
+
+    assert np.array_equal(drop_speckle(scaled, (7, 7), min_patches=1), scaled)

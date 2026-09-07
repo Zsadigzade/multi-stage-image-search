@@ -1,0 +1,170 @@
+{
+  "adopted": null,
+  "families": [
+    {
+      "arms": {
+        "1": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.2567,
+            "coverage": 0.25,
+            "dice": 0.2857,
+            "n": 587,
+            "precision": 0.4,
+            "share_mean": 0.1367
+          },
+          "tuning": {
+            "alone_mean": 0.2501,
+            "coverage": 0.25,
+            "dice": 0.2929,
+            "n": 582,
+            "precision": 0.4,
+            "share_mean": 0.1345
+          }
+        },
+        "2": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.1061,
+            "coverage": 0.2,
+            "dice": 0.2727,
+            "n": 587,
+            "precision": 0.4286,
+            "share_mean": 0.1127
+          },
+          "tuning": {
+            "alone_mean": 0.0996,
+            "coverage": 0.2,
+            "dice": 0.2667,
+            "n": 582,
+            "precision": 0.5,
+            "share_mean": 0.111
+          }
+        },
+        "3": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.1454,
+            "coverage": 0.1633,
+            "dice": 0.2439,
+            "n": 587,
+            "precision": 0.5,
+            "share_mean": 0.0976
+          },
+          "tuning": {
+            "alone_mean": 0.1348,
+            "coverage": 0.1726,
+            "dice": 0.245,
+            "n": 582,
+            "precision": 0.5,
+            "share_mean": 0.0956
+          }
+        },
+        "4": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.1793,
+            "coverage": 0.1429,
+            "dice": 0.2222,
+            "n": 587,
+            "precision": 0.5,
+            "share_mean": 0.0888
+          },
+          "tuning": {
+            "alone_mean": 0.1687,
+            "coverage": 0.1429,
+            "dice": 0.2182,
+            "n": 582,
+            "precision": 0.5,
+            "share_mean": 0.0862
+          }
+        }
+      },
+      "family": "clip gradient x activation, 7x7"
+    },
+    {
+      "arms": {
+        "1": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.0509,
+            "coverage": 0.5,
+            "dice": 0.3314,
+            "n": 573,
+            "precision": 0.2651,
+            "share_mean": 0.2856
+          },
+          "tuning": {
+            "alone_mean": 0.0488,
+            "coverage": 0.4519,
+            "dice": 0.3333,
+            "n": 565,
+            "precision": 0.2712,
+            "share_mean": 0.284
+          }
+        },
+        "2": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.0002,
+            "coverage": 0.5,
+            "dice": 0.3232,
+            "n": 573,
+            "precision": 0.2658,
+            "share_mean": 0.2718
+          },
+          "tuning": {
+            "alone_mean": 0.0003,
+            "coverage": 0.4419,
+            "dice": 0.3301,
+            "n": 565,
+            "precision": 0.2833,
+            "share_mean": 0.271
+          }
+        },
+        "3": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.0002,
+            "coverage": 0.4811,
+            "dice": 0.3258,
+            "n": 573,
+            "precision": 0.2692,
+            "share_mean": 0.2637
+          },
+          "tuning": {
+            "alone_mean": 0.0003,
+            "coverage": 0.4314,
+            "dice": 0.3333,
+            "n": 565,
+            "precision": 0.283,
+            "share_mean": 0.2632
+          }
+        },
+        "4": {
+          "peaks_moved": 0,
+          "reporting": {
+            "alone_mean": 0.0002,
+            "coverage": 0.4734,
+            "dice": 0.3333,
+            "n": 573,
+            "precision": 0.2778,
+            "share_mean": 0.2578
+          },
+          "tuning": {
+            "alone_mean": 0.0004,
+            "coverage": 0.4222,
+            "dice": 0.3363,
+            "n": 565,
+            "precision": 0.2941,
+            "share_mean": 0.2584
+          }
+        }
+      },
+      "family": "dinov2 patch similarity, 16x16"
+    }
+  ],
+  "max_dice_loss": 0.01,
+  "registration": "reports/metrics/speckle-preregistration.md",
+  "rule": "the largest minimum island size whose median Dice on the tuning split stays within 0.01 of no removal on both families and which moves no drawn peak; registered before any arm was run"
+}

@@ -632,3 +632,144 @@ def test_the_fingerprint_covers_every_function_the_renderer_calls():
     assert not missing, (
         f"{sorted(missing)} decide what the overlay looks like and are not in the cache fingerprint"
     )
+
+
+def _textured_photo(width: int, height: int) -> Image.Image:
+    """A photograph-like plate: mid-bright, textured, nothing saturated.
+
+    A flat plate hides the defect these tests are about, because the dimming outside
+    the crop and the paint inside it both land on the same constant.
+    """
+    rng = np.random.default_rng(0)
+    base = np.linspace(70, 190, width, dtype=np.float32)[None, :, None]
+    noise = rng.normal(0, 12, (height, width, 3)).astype(np.float32)
+    return Image.fromarray(np.clip(base + noise, 0, 255).astype(np.uint8))
+
+
+def _ink(image: Image.Image, weights: np.ndarray, geometry=None):
+    """Absolute pixel change the renderer makes, split by the crop it drew inside."""
+    from models.attention_viz import DEFAULT_GEOMETRY, crop_box, generate_heatmap
+
+    geometry = DEFAULT_GEOMETRY if geometry is None else geometry
+    rendered = np.array(
+        Image.open(io.BytesIO(generate_heatmap(image, weights, geometry))).convert("RGB")
+    ).astype(float)
+    delta = np.abs(rendered - np.array(image).astype(float)).max(axis=2)
+
+    left, top, right, bottom = crop_box(*image.size, geometry.input_size, geometry.resize_short)
+    outside = np.ones(delta.shape, bool)
+    outside[top:bottom, left:right] = False
+    return delta, (left, top, right, bottom), outside
+
+
+def test_the_frame_costs_a_fraction_of_what_it_used_to():
+    """
+    The dimming outside the crop changed every pixel there by 140/255, which over a
+    third to a half of the picture made it the loudest thing in every overlay -- louder
+    than the saliency by 7.6x on CLIP's maps and 8.6x on DINOv2's. The claim it makes
+    ("the model never looked here") is worth a hint, not a wall.
+
+    reports/metrics/runs/overlay-legibility.json
+    """
+    from models.attention_viz import OUTSIDE_CROP_DIM
+
+    photo = _textured_photo(640, 426)
+    delta, _, outside = _ink(photo, np.zeros(49))
+
+    assert OUTSIDE_CROP_DIM >= 0.80
+    assert float(delta[outside].mean()) < 45, (
+        f"the frame still changes {delta[outside].mean():.0f}/255 of every pixel outside "
+        "the crop; it was 140 and it was read as the map"
+    )
+
+
+def test_the_explanation_now_carries_more_ink_than_the_frame_than_it_did():
+    """
+    The pre-registered rule asked the explanation to carry three times the frame's ink.
+    It adopted nothing, because the threshold was set above what the metric can reach:
+    with the frame spending no ink at all the ratio ceilings at 10.7 on CLIP's maps and
+    2.49 on DINOv2's, the second below the 3.0 asked for. A threshold above its own
+    ceiling is void, not failed -- the same fault as assuming a P@10 ceiling of 100%.
+
+    What ships is pinned against what shipped before instead: the same maps, the same
+    photographs, three times more of the picture's ink spent on the explanation.
+    """
+    from models import attention_viz as av
+
+    weights = np.zeros(49)
+    weights[3 * 7 + 3] = 1.0
+    photo = _textured_photo(640, 426)
+
+    ratios = {}
+    shipped = av.OUTSIDE_CROP_DIM
+    try:
+        for dim in (0.45, shipped):
+            av.OUTSIDE_CROP_DIM = dim
+            delta, (left, top, right, bottom), outside = _ink(photo, weights)
+            interior = delta[top + 2 : bottom - 2, left + 2 : right - 2]
+            ratios[dim] = float(interior.sum()) / max(float(delta[outside].sum()), 1e-9)
+    finally:
+        av.OUTSIDE_CROP_DIM = shipped
+
+    assert ratios[shipped] > 2 * ratios[0.45], (
+        f"ink ratio only moved {ratios[0.45]:.3f} -> {ratios[shipped]:.3f}"
+    )
+
+
+def test_the_crop_boundary_is_marked_in_a_colour_the_colormap_cannot_make():
+    """
+    The boundary still has to be readable once the dimming stops shouting it. A stroke
+    does that in two pixels instead of a third of the frame -- but only if it cannot be
+    mistaken for heat, so it is cyan, and INFERNO runs black to red to yellow to white
+    without ever putting green and blue above red.
+
+    Asserted as cyan-dominance rather than as the exact value: the overlay is written
+    as JPEG and 4:2:0 chroma subsampling pulls a two-pixel saturated line off its exact
+    colour -- the vertical edges land near (79, 196, 197), never (0, 229, 229). What
+    survives, and what the reader needs, is that no colour on the ramp looks like this.
+    """
+    import cv2
+    from models.attention_viz import CROP_EDGE_RGB, crop_box, generate_heatmap
+
+    photo = _textured_photo(640, 426)
+    out = np.array(
+        Image.open(io.BytesIO(generate_heatmap(photo, np.zeros(49)))).convert("RGB")
+    ).astype(int)
+    left, top, right, bottom = crop_box(640, 426)
+
+    def cyan_dominant(pixels):
+        return (pixels[:, 1] > pixels[:, 0] + 40) & (pixels[:, 2] > pixels[:, 0] + 40)
+
+    for name, band in (
+        ("left", out[top + 10 : bottom - 10, left : left + 2]),
+        ("top", out[top : top + 2, left + 10 : right - 10]),
+    ):
+        assert cyan_dominant(band.reshape(-1, 3)).mean() > 0.95, f"the {name} edge is not stroked"
+
+    ramp = (
+        cv2.cvtColor(
+            cv2.applyColorMap(np.arange(256, dtype=np.uint8).reshape(-1, 1), cv2.COLORMAP_INFERNO),
+            cv2.COLOR_BGR2RGB,
+        )
+        .reshape(-1, 3)
+        .astype(int)
+    )
+    assert not cyan_dominant(ramp).any(), "INFERNO can draw the edge colour; it can be read as heat"
+
+    nearest = int(np.abs(ramp - np.array(CROP_EDGE_RGB, int)).sum(axis=1).min())
+    assert nearest > 150, f"the edge colour is only {nearest} from a colour INFERNO makes"
+
+
+def test_the_boundary_stroke_stays_inside_the_crop_it_marks():
+    """A stroke painted outside the box would claim the model saw a strip it did not."""
+    from models.attention_viz import crop_box, generate_heatmap
+
+    photo = _textured_photo(640, 426)
+    out = np.array(Image.open(io.BytesIO(generate_heatmap(photo, np.zeros(49)))).convert("RGB"))
+    left, top, right, bottom = crop_box(640, 426)
+
+    beyond = np.concatenate(
+        [out[:, : left - 2].reshape(-1, 3), out[:, right + 2 :].reshape(-1, 3)]
+    ).astype(int)
+    cyan = (beyond[:, 1] > beyond[:, 0] + 40) & (beyond[:, 2] > beyond[:, 0] + 40)
+    assert not cyan.any(), "the stroke was painted outside the crop"

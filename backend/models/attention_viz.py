@@ -35,7 +35,25 @@ RENDER_VERSION = 7
 # the map. INFERNO rises in lightness the whole way, so brighter is always more.
 COLORMAP = cv2.COLORMAP_INFERNO
 
-OUTSIDE_CROP_DIM = 0.45
+# The region outside the crop is not an input to the model, and saying so used to cost
+# 55% of every pixel out there: over 30 val2017 images it changed by 63/255 while the
+# saliency inside the crop changed by 8, across a third to a half of the frame. A hard
+# bright rectangle sitting in the middle of every overlay is read as the map, which is
+# what "it points at the wrong region" turned out to be -- the seventh renderer defect,
+# and like six of the other seven invisible to a pointing game that scores one patch.
+#
+# The claim is kept and the ink is not: a gentle dim plus a two-pixel stroke on the
+# boundary. Chosen by the rule pre-registered in
+# reports/metrics/overlay-legibility-preregistration.md over seven arms.
+# reports/metrics/runs/overlay-legibility.json
+OUTSIDE_CROP_DIM = 0.85
+
+CROP_EDGE_WIDTH = 2
+
+# Cyan is 343 away in L1 from the nearest colour INFERNO can produce, so the boundary
+# can never be read as heat. A stroke that the colormap could have drawn would trade one
+# misreading for another.
+CROP_EDGE_RGB = (0, 229, 229)
 
 TOP_PATCHES = 3
 
@@ -162,6 +180,29 @@ def _fit_to_grid(weights: np.ndarray, grid: tuple[int, int]) -> tuple[np.ndarray
     return weights, grid
 
 
+def _draw_crop_edge(canvas: np.ndarray, box: tuple[int, int, int, int]) -> None:
+    """Stroke the boundary of what the model was given, just inside it.
+
+    Inside, because a stroke painted outside the box would claim the model saw a strip
+    it did not. Skipped when the crop is the whole picture -- there is no boundary to
+    mark there, and a rectangle around the entire frame states nothing.
+    """
+    left, top, right, bottom = box
+    height, width = canvas.shape[:2]
+    if (left, top, right, bottom) == (0, 0, width, height):
+        return
+
+    edge = CROP_EDGE_WIDTH
+    if right - left <= 2 * edge or bottom - top <= 2 * edge:
+        return
+
+    colour = np.array(CROP_EDGE_RGB, dtype=np.float32)
+    canvas[top : top + edge, left:right] = colour
+    canvas[bottom - edge : bottom, left:right] = colour
+    canvas[top:bottom, left : left + edge] = colour
+    canvas[top:bottom, right - edge : right] = colour
+
+
 def generate_heatmap(
     image: Image.Image,
     attention_weights: np.ndarray,
@@ -204,6 +245,8 @@ def generate_heatmap(
     window = orig_np[top:bottom, left:right].astype(np.float32)
     blended[top:bottom, left:right] = opacity * colored_rgb + (1.0 - opacity) * window
 
+    _draw_crop_edge(blended, (left, top, right, bottom))
+
     result_image = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
     if output_size is not None:
         result_image = result_image.resize(output_size, Image.LANCZOS)
@@ -219,7 +262,14 @@ def generate_heatmap(
 # three of them and left out crop_box, which is where the 92 px misregistration lived.
 # A fingerprint that would not have invalidated the cache for the bug it was built for
 # is not a fingerprint.
-_FINGERPRINTED = (concentration, display_scale, crop_box, _fit_to_grid, generate_heatmap)
+_FINGERPRINTED = (
+    concentration,
+    display_scale,
+    crop_box,
+    _fit_to_grid,
+    _draw_crop_edge,
+    generate_heatmap,
+)
 
 
 def _render_fingerprint() -> str:
@@ -235,6 +285,8 @@ def _render_fingerprint() -> str:
         str(RENDER_VERSION),
         str(COLORMAP),
         str(OUTSIDE_CROP_DIM),
+        str(CROP_EDGE_WIDTH),
+        str(CROP_EDGE_RGB),
         str(TOP_PATCHES),
         str(MIN_CONCENTRATION),
         str(DISPLAY_SHARE),

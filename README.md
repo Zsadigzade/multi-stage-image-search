@@ -210,9 +210,25 @@ python scripts/index_images.py --images C:\path\to\photos
 Much slower without a GPU, which is why COCO goes through Colab.
 
 `data/images/` is empty on purpose. The 5 000 files that used to be there were
-exact copies of the thumbnails — 67 MB for nothing. The folder itself has to stay,
-because the path lookup checks it first and falls back to the thumbnail. Put full
-size originals there and the saliency maps are computed on those instead.
+exact copies of the thumbnails — 67 MB for nothing.
+
+Point `IMAGES_DIR` at your full size originals and the overlay is **drawn** on them
+instead of on the 256 px thumbnail, which is the difference between a blocky
+explanation and a sharp one:
+
+```ini
+# .env
+IMAGES_DIR=data/val2017
+```
+
+The saliency **map** is still computed from the thumbnail, on purpose. Every
+localisation figure this project publishes was measured at that resolution, and a map
+computed from the original is a different map with no measurement behind it. The two
+paths are `get_image_path` (the map) and `get_render_path` (the drawing). If the two
+files disagree in aspect ratio by more than 0.01 the original is refused and the
+thumbnail is drawn on, because the patch grid is laid over the canvas's own crop box
+and a grid over the wrong shape is the misregistration this project has already paid
+for once.
 
 ## Troubleshooting
 

@@ -25,6 +25,11 @@ logger = logging.getLogger(__name__)
 
 HEATMAP_SWEEP_INTERVAL = 50
 
+# Thumbnailing rounds to whole pixels, so a 500x333 original becomes a 256x170 thumbnail
+# and the two aspect ratios differ by 0.004. Anything of that order is sub-patch drift;
+# anything larger means the two files are not the same picture.
+ASPECT_TOLERANCE = 0.01
+
 CLIP_CONDITIONAL = CLIP_QUERY_CONDITIONAL
 DINO_PATCH_SIMILARITY = "dinov2-patch-similarity"
 
@@ -39,8 +44,17 @@ NOT_LOCALISED = (
 )
 
 
-def cache_key(image_id: str, query: str, mtime: float, source: str = "clip") -> str:
-    key = f"{image_id}|{query or ''}|{source}|{int(mtime)}|r{RENDER_FINGERPRINT}"
+# A thumbnail and an original are the same picture at different resolutions, and an
+# overlay drawn on one is not the overlay drawn on the other. The fingerprint covers the
+# renderer's source; the canvas is an input, so it belongs in the key beside the others.
+def cache_key(
+    image_id: str,
+    query: str,
+    mtime: float,
+    source: str = "clip",
+    canvas: tuple[int, int] | None = None,
+) -> str:
+    key = f"{image_id}|{query or ''}|{source}|{int(mtime)}|{canvas or ''}|r{RENDER_FINGERPRINT}"
     return hashlib.sha256(key.encode()).hexdigest()
 
 
@@ -62,8 +76,10 @@ class HeatmapService:
         filepath: str,
         query: str,
         reference: np.ndarray | None = None,
+        render_path: str | None = None,
     ) -> HeatmapResult:
         image = Image.open(filepath).convert("RGB")
+        canvas = self._canvas(image, filepath, render_path)
         try:
             mtime = os.path.getmtime(filepath)
         except OSError:
@@ -73,7 +89,7 @@ class HeatmapService:
         model = encoder.model_name
         geometry = geometry_for(model)
 
-        key_hash = cache_key(image_id, query, mtime, source)
+        key_hash = cache_key(image_id, query, mtime, source, canvas.size)
         paths = {
             True: os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}.jpg"),
             False: os.path.join(settings.HEATMAP_CACHE_DIR, f"{key_hash}-flat.jpg"),
@@ -89,9 +105,9 @@ class HeatmapService:
 
         try:
             if localised:
-                b64 = generate_heatmap_base64(image, attention, geometry)
+                b64 = generate_heatmap_base64(canvas, attention, geometry)
             else:
-                b64 = image_to_base64(image)
+                b64 = image_to_base64(canvas)
         except Exception as exc:
             logger.error(f"Heatmap generation failed: {exc}")
             raise
@@ -113,6 +129,39 @@ class HeatmapService:
                 logger.debug("Could not record the heatmap metric")
 
         return self._result(b64, localised, drawn_by, model)
+
+    @staticmethod
+    def _canvas(image: Image.Image, filepath: str, render_path: str | None) -> Image.Image:
+        """The picture the overlay is drawn on, which need not be the one it was read from.
+
+        The map is computed at the resolution the localisation figures were measured at
+        and drawn at whatever resolution is on disk, so the explanation gets sharper
+        without any published number moving. The patch grid is mapped through the
+        canvas's own crop box, so the two have to be the same shape: thumbnailing rounds,
+        a pixel either way is fine, and anything further falls back rather than draw a
+        grid that does not line up.
+        """
+        if not render_path or render_path == filepath:
+            return image
+        try:
+            canvas = Image.open(render_path).convert("RGB")
+        except OSError:
+            logger.warning("Could not open %s to draw on; using the map's own picture", render_path)
+            return image
+
+        if canvas.size == image.size:
+            return canvas
+        drift = abs(canvas.width / canvas.height - image.width / image.height)
+        if drift > ASPECT_TOLERANCE:
+            logger.warning(
+                "%s is %s and the map was read from %s; aspect differs by %.3f, not drawing on it",
+                render_path,
+                canvas.size,
+                image.size,
+                drift,
+            )
+            return image
+        return canvas
 
     def _plan(self, query: str, reference: np.ndarray | None):
         if reference is not None and self.image_encoder is not None:

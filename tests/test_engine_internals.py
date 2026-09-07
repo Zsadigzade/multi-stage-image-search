@@ -396,3 +396,87 @@ def test_a_transient_gradcam_failure_is_not_cached_forever(tmp_path, monkeypatch
 
     assert again.method == "clip-query-conditional", "the recovered map was not served"
     assert len(list(cache.glob("*.jpg"))) == 1
+
+
+def _decode(result):
+    import base64
+    import io
+
+    from PIL import Image
+
+    return Image.open(io.BytesIO(base64.b64decode(result.image_base64)))
+
+
+def test_the_overlay_is_drawn_on_the_original_and_the_map_read_from_the_thumbnail(
+    tmp_path, monkeypatch, photo
+):
+    """
+    Every localisation figure this project publishes was measured on the 256 px
+    thumbnails, so the map has to keep coming from one. The picture it is drawn on does
+    not: the patch grid is mapped through the canvas's own crop box, so drawing on the
+    original makes the explanation sharper without any measured number being able to
+    move.
+    """
+    from PIL import Image
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    original = tmp_path / "full.jpg"
+    Image.new("RGB", (800, 600), (90, 110, 130)).save(original, "JPEG")
+
+    service = _service(cache, monkeypatch)
+    result = service.render("000000000042", photo, "a dog", render_path=str(original))
+
+    assert _decode(result).size == (800, 600), "the overlay was drawn on the thumbnail"
+    assert service.encoder.conditional == 1
+    assert Image.open(photo).size == (200, 150), "the map's own picture must stay the thumbnail"
+
+
+def test_a_canvas_of_a_different_shape_is_refused(tmp_path, monkeypatch, photo):
+    """
+    The patch grid is laid over the canvas's own crop box. Draw it on a picture of a
+    different shape and it lands somewhere else in the scene -- the misregistration this
+    project has already paid for once, where the error was zero on square images and
+    92 px on landscape.
+    """
+    from PIL import Image
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    portrait = tmp_path / "portrait.jpg"
+    Image.new("RGB", (300, 900), (90, 110, 130)).save(portrait, "JPEG")
+
+    service = _service(cache, monkeypatch)
+    result = service.render("000000000042", photo, "a dog", render_path=str(portrait))
+
+    assert _decode(result).size == (200, 150), "a differently shaped canvas was drawn on"
+
+
+def test_rounding_a_thumbnail_does_not_refuse_the_original(tmp_path, monkeypatch):
+    """500x333 thumbnails to 256x170, which is 0.004 of aspect drift. Sub-patch."""
+    from PIL import Image
+
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    thumb = tmp_path / "000000000042.jpg"
+    Image.new("RGB", (256, 170), (90, 110, 130)).save(thumb, "JPEG")
+    original = tmp_path / "full.jpg"
+    Image.new("RGB", (500, 333), (90, 110, 130)).save(original, "JPEG")
+
+    service = _service(cache, monkeypatch)
+    result = service.render("000000000042", str(thumb), "a dog", render_path=str(original))
+
+    assert _decode(result).size == (500, 333), "rounding drift was treated as a mismatch"
+
+
+def test_the_cache_key_separates_the_two_canvases(tmp_path, monkeypatch, photo):
+    """
+    An overlay drawn on a thumbnail is not the overlay drawn on the original, and the
+    key held only the map's inputs, so one would have been served for the other the
+    moment the originals appeared on disk.
+    """
+    from heatmap_service import cache_key
+
+    base = {"image_id": "img7", "query": "a dog", "mtime": 1_700_000_000}
+
+    assert cache_key(**base, canvas=(200, 150)) != cache_key(**base, canvas=(800, 600))

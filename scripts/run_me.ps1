@@ -200,8 +200,10 @@ if (-not (Test-Path $distIndex)) {
 
 Write-Host ""
 Step "Starting the server..."
-Warn "The first start also downloads the CLIP model (338 MB). It has not"
-Warn "frozen - it just takes a few minutes the first time only."
+Warn "The first start downloads two models: CLIP ViT-B/32 (338 MB) for text"
+Warn "search, and DINOv2 (330 MB) for image search and its saliency maps."
+Warn "About 670 MB in total. It has not frozen - it just takes a few minutes"
+Warn "the first time only."
 Write-Host ""
 
 $server = Start-Process -FilePath $uvicorn `

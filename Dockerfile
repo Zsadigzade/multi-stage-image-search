@@ -89,6 +89,10 @@ WORKDIR $HOME/app
 # start and can outlast the platform's healthcheck grace period.
 RUN python -c "import clip; clip.load('ViT-B/32', device='cpu')"
 
+# The rerank tower, 890 MB. Same argument as above: a cold start on a Space that
+# stops when idle should not begin with a CDN round trip.
+RUN python -c "import clip; clip.load('ViT-L/14', device='cpu')"
+
 # And DINOv2 (~330 MB), for exactly the same reason. It answers every image query
 # and draws every image-query saliency map, and there is no CLIP fallback on those
 # paths by design: if the weights are not here, _load_image_space catches the
@@ -166,7 +170,11 @@ COPY --from=frontend --chown=user:user /build/dist ./frontend/dist
 ENV PORT=7860 \
     TRUST_FORWARDED_FOR=True \
     CORS_ORIGINS=[] \
-    LOAD_RERANK_MODEL=False \
+    # Adopted 2026-09-07 under the rule pre-registered in ab4c677: primary
+    #   endpoint +1.58 pp CI [+0.43, +2.77], caption R@1 +4.88 pp. It costs 1.9 GB
+    #   resident, a 4.8 GB peak while loading, and about 155 ms of ViT-L/14 text
+    #   encoding on every query. reports/metrics/vitl14-rerank.md.
+    LOAD_RERANK_MODEL=True \
     HF_HUB_OFFLINE=1
 
 EXPOSE 7860

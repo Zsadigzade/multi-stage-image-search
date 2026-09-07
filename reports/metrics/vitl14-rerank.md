@@ -127,7 +127,20 @@ branch deliberately leaves undone, and a merger has to finish:
   of them is submitted, so rewriting them belongs with the decision to merge rather
   than ahead of it.
 
-Merging is a person's call.
+**Merged on 2026-09-07**, on the operator's instruction. What that leaves outstanding
+is unchanged and is now live rather than hypothetical:
+
+- ✅ `data/chroma_db` does now carry `images_vitl14` (5 000 embeddings), and the
+  Dockerfile copies it wholesale, so a rebuild picks it up. The image is 890 MB heavier
+  and that weight is no longer wasted.
+- 🔴 **README §8, TECHNICAL_REFERENCE §5 and SUPERVISOR_REPORT_STAGE2 still say stage 2
+  is inert.** In the container it no longer is. One of those documents is submitted.
+  They were not rewritten here, because rewriting a submitted report is a decision of
+  its own.
+- ⚠ On the **host** nothing changes: `backend/.env` carries `LOAD_RERANK_MODEL=False`
+  and it is read after the repository's `.env`, so the local server still runs stage 2
+  as exact cosine. Only the container reranks. That divergence is now deliberate and
+  written down rather than an accident of the working directory.
 
 ## Reproducing
 

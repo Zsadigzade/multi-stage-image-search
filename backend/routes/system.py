@@ -46,6 +46,18 @@ async def get_stats():
                 "conditioned_on": "text query",
                 "localisation": HEATMAP_LOCALISATION,
             },
+            # The second CLIP map, and the one with no measurement at all. It answers
+            # when the backward pass captures no gradient, which returns normally, so
+            # for a long time it was served under the row above and printed that row's
+            # 17.5/59.0/80.5 beside a map nobody has scored. A method with no number
+            # says so; it does not borrow one.
+            "patch_similarity": {
+                "model": settings.CLIP_RETRIEVAL_MODEL,
+                "method": "patch embedding x query embedding",
+                "patch_grid": list(geometry_for(settings.CLIP_RETRIEVAL_MODEL).grid),
+                "conditioned_on": "text query",
+                "localisation": None,
+            },
             # The third method a heatmap response can name. It is served when a
             # request carries no query at all, and when Grad-CAM fails and the
             # rollout answers instead. It has its own measurement and it is a bad

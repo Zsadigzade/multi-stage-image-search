@@ -14,15 +14,23 @@ from models.attention_viz import (
     is_informative,
 )
 from PIL import Image
-from search_types import HeatmapResult
+from search_types import (
+    CLIP_PATCH_SIMILARITY,
+    CLIP_QUERY_CONDITIONAL,
+    CLIP_UNCONDITIONAL,
+    HeatmapResult,
+)
 
 logger = logging.getLogger(__name__)
 
 HEATMAP_SWEEP_INTERVAL = 50
 
-CLIP_CONDITIONAL = "clip-query-conditional"
-CLIP_UNCONDITIONAL = "clip-unconditional"
+CLIP_CONDITIONAL = CLIP_QUERY_CONDITIONAL
 DINO_PATCH_SIMILARITY = "dinov2-patch-similarity"
+
+# The three CLIP maps and the one DINOv2 map, so a caller can tell which of them it is
+# looking at without matching strings.
+METHODS = (CLIP_QUERY_CONDITIONAL, CLIP_PATCH_SIMILARITY, CLIP_UNCONDITIONAL, DINO_PATCH_SIMILARITY)
 
 NOT_LOCALISED = (
     "This query does not localise in this image: no region of it pushed the "
@@ -121,12 +129,18 @@ class HeatmapService:
         quality: 51.0% against a 50.4% random-patch control on large objects, against
         the conditional map's 80.5%. Reporting it as `clip-query-conditional` hands
         the interface a map measured at chance and the hit rates of one that is not.
+
+        Catching the raising path was only half of it. Two of the encoder's three
+        fallbacks return normally, so this saw a successful call and labelled a patch
+        similarity map, or a rollout, as the query-conditional one -- and cached it,
+        because a map labelled as the one that was asked for is a map that gets cached.
+        `explain_query` names what it drew, so all three are now distinguishable here.
         """
         if method == DINO_PATCH_SIMILARITY:
             return self.image_encoder.patch_similarity(image, reference), method
         if method == CLIP_CONDITIONAL:
             try:
-                return self.encoder.get_query_conditional_attention(image, query), method
+                return self.encoder.explain_query(image, query)
             except Exception as exc:
                 logger.warning(f"Query-conditional attention failed ({exc}), using image attention")
         return self.encoder.get_image_attention(image), CLIP_UNCONDITIONAL

@@ -215,13 +215,13 @@ class _FakeClip:
         self.conditional = 0
         self.unconditional = 0
 
-    def get_query_conditional_attention(self, image, query):
+    def explain_query(self, image, query):
         import numpy as np
 
         self.conditional += 1
         weights = np.full(49, 0.01, dtype=np.float32)
         weights[10] = 1.0
-        return weights
+        return weights, "clip-query-conditional"
 
     def get_image_attention(self, image):
         import numpy as np
@@ -318,8 +318,20 @@ def test_the_source_of_the_map_is_part_of_the_cache_key():
 
 
 class _FailingClip(_FakeClip):
-    def get_query_conditional_attention(self, image, query):
+    def explain_query(self, image, query):
         raise RuntimeError("no gradients today")
+
+
+class _SilentlyFallingBackClip(_FakeClip):
+    """Grad-CAM fails without raising, which is two of the encoder's three fallbacks."""
+
+    def explain_query(self, image, query):
+        import numpy as np
+
+        self.conditional += 1
+        weights = np.full(49, 0.01, dtype=np.float32)
+        weights[10] = 1.0
+        return weights, "clip-patch-similarity"
 
 
 def test_a_gradcam_failure_is_not_served_as_the_conditional_map(tmp_path, monkeypatch, photo):
@@ -340,6 +352,30 @@ def test_a_gradcam_failure_is_not_served_as_the_conditional_map(tmp_path, monkey
         "a fallback map was reported as the map that was asked for"
     )
     assert service.encoder.unconditional == 1
+
+
+def test_a_fallback_that_does_not_raise_is_still_not_the_map_that_was_asked_for(
+    tmp_path, monkeypatch, photo
+):
+    """
+    Only one of the encoder's three fallbacks raises. The other two return a normal
+    array -- patch similarity when the backward pass captures no gradient, the rollout
+    when the patch embeddings cannot be read -- so catching exceptions here saw a
+    success and labelled both as the query-conditional map, then cached them under its
+    key. Patch similarity has no measured localisation at all, so the interface printed
+    17.5/59.0/80.5 beside a map nobody has ever scored.
+    """
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    service = _service(cache, monkeypatch)
+    service.encoder = _SilentlyFallingBackClip()
+
+    result = service.render("000000000042", photo, "a dog")
+
+    assert result.method == "clip-patch-similarity", (
+        "a silent fallback was reported as the map that was asked for"
+    )
+    assert list(cache.glob("*.jpg")) == [], "a silent fallback was cached under the query's key"
 
 
 def test_a_transient_gradcam_failure_is_not_cached_forever(tmp_path, monkeypatch, photo):

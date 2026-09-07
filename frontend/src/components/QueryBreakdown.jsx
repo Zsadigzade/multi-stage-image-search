@@ -46,11 +46,23 @@ export default function QueryBreakdown({ terms, onClose }) {
       queryKey: ['breakdown', term, PER_TERM],
       queryFn: () => searchText(term, PER_TERM),
       staleTime: 1000 * 60 * 5,
+      // The panel fires one search per term at once, on top of the main search, into
+      // a 60/min bucket. main.jsx sets a global retry of 1, which would double every
+      // one of them straight back into the limiter that just refused them.
+      retry: false,
     })),
   })
 
   const overlap = overlappingIds(queries.map((q) => q.data?.results))
-  const settled = queries.every((q) => !q.isPending)
+
+  // An errored query is not pending, so `every(q => !q.isPending)` counted a panel
+  // where every term failed as settled -- and overlap is then 0 because nothing came
+  // back, so the footer asserted the compositional gap from zero retrieved rows,
+  // directly under rows reading "failed". A term that legitimately returns nothing
+  // does the same thing without any error at all, so both are checked here.
+  const failed = queries.some((q) => q.isError)
+  const returned = queries.filter((q) => (q.data?.results?.length ?? 0) > 0).length
+  const comparable = queries.every((q) => q.isSuccess) && returned === queries.length
 
   return (
     <section
@@ -82,7 +94,15 @@ export default function QueryBreakdown({ terms, onClose }) {
         ))}
       </div>
 
-      {settled && (
+      {!comparable && (failed || returned < queries.length) && (
+        <p className="mt-3 text-[11px] text-graphite-500" data-testid="breakdown-incomparable">
+          {failed
+            ? 'Some terms could not be searched, so the terms cannot be compared.'
+            : 'Some terms returned nothing, so the terms cannot be compared.'}
+        </p>
+      )}
+
+      {comparable && (
         <p className="mt-3 text-[11px] text-graphite-500" data-testid="breakdown-overlap">
           {overlap.size === 0 ? (
             <>

@@ -105,4 +105,31 @@ describe('QueryBreakdown', () => {
 
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+  it('does not conclude the compositional gap when a term never returned', async () => {
+    // An errored query is not pending, so the panel counted an all-failed state as
+    // settled and printed 'each concept is retrieved well on its own' from zero rows,
+    // directly beneath rows reading 'failed'.
+    searchText.mockRejectedValue(Object.assign(new Error('rate limited'), {
+      response: { status: 429 },
+    }))
+
+    renderBreakdown(['dog', 'couch'])
+
+    await waitFor(() => expect(screen.getByTestId('breakdown-incomparable')).toBeTruthy())
+    expect(screen.queryByTestId('breakdown-overlap')).toBeNull()
+    expect(screen.getByTestId('breakdown-incomparable').textContent).toContain(
+      'cannot be compared',
+    )
+  })
+
+  it('does not conclude the compositional gap when a term returned nothing', async () => {
+    searchText.mockImplementation((term) =>
+      Promise.resolve({ results: term === 'dog' ? [{ image_id: 'a', thumbnail_url: '/a.jpg', rerank_score: 0.3 }] : [] }),
+    )
+
+    renderBreakdown(['dog', 'couch'])
+
+    await waitFor(() => expect(screen.getByTestId('breakdown-incomparable')).toBeTruthy())
+    expect(screen.queryByTestId('breakdown-overlap')).toBeNull()
+  })
 })

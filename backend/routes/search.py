@@ -9,7 +9,7 @@ from api_schemas import (
     check_top_k,
     response_to_out,
 )
-from fastapi import APIRouter, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, File, HTTPException, Query, Request, UploadFile
 from search_engine import MAX_POOL
 from search_types import ImageSpaceUnavailable, UnknownImage
 from starlette.concurrency import run_in_threadpool
@@ -41,6 +41,7 @@ async def search_text(body: TextQuery):
 
 @router.post("/search/image", response_model=SearchResponseOut)
 async def search_image(
+    request: Request,
     file: Annotated[UploadFile, File()],
     top_k: TopKQuery = None,
     pool: PoolQuery = None,
@@ -49,7 +50,12 @@ async def search_image(
     engine = engine_state.require_engine()
     _require_image_space(engine)
 
-    raw = await file.read()
+    # Refuse before consuming. The size limit lived inside load_image_from_bytes, so
+    # `await file.read()` had already materialised the whole body -- any size at all --
+    # before anything checked it. Same family as the URL fetcher that resolved and
+    # fetched before reaching the check that made the request impossible.
+    image_intake.assert_declared_size(request.headers.get("content-length"))
+    raw = await file.read(image_intake.max_upload_bytes() + 1)
     image = await run_in_threadpool(image_intake.load_image_from_bytes, raw)
     response = await engine.search_image(image, top_k=top_k, pool=pool)
 

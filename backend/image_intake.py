@@ -22,13 +22,29 @@ FETCH_DEADLINE_S = 20
 CHUNK = 64 * 1024
 
 
+def max_upload_bytes() -> int:
+    return settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024
+
+
+def assert_declared_size(content_length: str | None) -> None:
+    """Refuse an oversized upload from its header, before a byte of it is read."""
+    if not content_length:
+        return
+    try:
+        declared = int(content_length)
+    except ValueError:
+        return
+    if declared > max_upload_bytes():
+        raise HTTPException(413, "Image too large.")
+
+
 def load_image_from_bytes(data: bytes):
     from PIL import Image
 
     if not data:
         raise HTTPException(400, "Empty image payload.")
 
-    if len(data) > settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024:
+    if len(data) > max_upload_bytes():
         raise HTTPException(413, "Image too large.")
 
     try:
@@ -102,7 +118,7 @@ def _read_within(remote, max_bytes: int, deadline: float) -> bytes:
 
 def fetch_image_bytes(url: str) -> bytes:
     assert_fetchable_url(url)
-    max_bytes = settings.MAX_IMAGE_UPLOAD_MB * 1024 * 1024
+    max_bytes = max_upload_bytes()
     deadline = time.monotonic() + FETCH_DEADLINE_S
 
     try:

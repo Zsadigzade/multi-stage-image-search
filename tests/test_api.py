@@ -400,3 +400,38 @@ def test_the_url_fetch_does_not_run_on_the_event_loop():
     assert "run_in_threadpool(image_intake.fetch_image_bytes" in source, (
         "the blocking fetch is back on the event loop"
     )
+
+
+def test_an_oversized_upload_is_refused_from_its_header(client, engine, monkeypatch):
+    """
+    The limit lived inside load_image_from_bytes, so `await file.read()` had already
+    materialised the whole body before anything checked its size. Same family as the
+    URL fetcher that resolved and fetched before reaching the check that made the
+    request impossible: refuse before you consume.
+    """
+    import image_intake
+
+    consumed = []
+    real = image_intake.load_image_from_bytes
+    monkeypatch.setattr(
+        image_intake,
+        "load_image_from_bytes",
+        lambda data: consumed.append(len(data)) or real(data),
+    )
+
+    resp = client.post(
+        "/api/search/image",
+        files={"file": ("huge.jpg", b"x" * 32, "image/jpeg")},
+        headers={"content-length": str(64 * 1024 * 1024)},
+    )
+
+    assert resp.status_code == 413
+    assert consumed == [], "the body was read before the size was checked"
+
+
+def test_a_declared_size_within_the_limit_is_still_accepted(client, engine, jpeg_bytes):
+    resp = client.post(
+        "/api/search/image",
+        files={"file": ("small.jpg", jpeg_bytes, "image/jpeg")},
+    )
+    assert resp.status_code == 200

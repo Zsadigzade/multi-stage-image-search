@@ -1,4 +1,5 @@
 import logging
+import threading
 from pathlib import Path
 
 import clip
@@ -81,6 +82,14 @@ class CLIPEncoder:
 
         logger.info(f"Loading CLIP {model_name} on {self.device} ...")
         self.model, self.preprocess = clip.load(model_name, device=self.device)
+        # Every path below that explains an image mutates this shared model: two of
+        # them monkeypatch blk.attn.forward or register a hook and remove it in a
+        # finally, and one runs backward() on it. Concurrent callers would restore
+        # each other's patches and read each other's gradients, so they take turns.
+        # Plain forward passes (encode_text, encode_image) are not held here: torch
+        # inference on a shared module is safe and those are the common path.
+        # Re-entrant because the Grad-CAM path falls back into the other two.
+        self._explain_lock = threading.RLock()
         self.model.eval()
         logger.info(f"CLIP {model_name} ready.")
 
@@ -116,35 +125,36 @@ class CLIPEncoder:
         return np.concatenate(all_features, axis=0)
 
     def _collect_attention_weights(self, image: Image.Image) -> list[torch.Tensor]:
-        tensor = self.preprocess(image).unsqueeze(0).to(self.device)
-        blocks = list(self.model.visual.transformer.resblocks)
-        originals = [blk.attn.forward for blk in blocks]
-        attentions: list[torch.Tensor] = []
+        with self._explain_lock:
+            tensor = self.preprocess(image).unsqueeze(0).to(self.device)
+            blocks = list(self.model.visual.transformer.resblocks)
+            originals = [blk.attn.forward for blk in blocks]
+            attentions: list[torch.Tensor] = []
 
-        def _wrap(original):
-            def patched(query, key, value, **kwargs):
-                kwargs["need_weights"] = True
-                try:
-                    out = original(query, key, value, average_attn_weights=True, **kwargs)
-                except TypeError:
-                    out = original(query, key, value, **kwargs)
-                weights = out[1]
-                if weights is not None:
-                    attentions.append(weights.detach().float().cpu()[0])
-                return out
+            def _wrap(original):
+                def patched(query, key, value, **kwargs):
+                    kwargs["need_weights"] = True
+                    try:
+                        out = original(query, key, value, average_attn_weights=True, **kwargs)
+                    except TypeError:
+                        out = original(query, key, value, **kwargs)
+                    weights = out[1]
+                    if weights is not None:
+                        attentions.append(weights.detach().float().cpu()[0])
+                    return out
 
-            return patched
+                return patched
 
-        try:
-            for blk, original in zip(blocks, originals, strict=True):
-                blk.attn.forward = _wrap(original)
-            with torch.no_grad():
-                self.model.encode_image(tensor)
-        finally:
-            for blk, original in zip(blocks, originals, strict=True):
-                blk.attn.forward = original
+            try:
+                for blk, original in zip(blocks, originals, strict=True):
+                    blk.attn.forward = _wrap(original)
+                with torch.no_grad():
+                    self.model.encode_image(tensor)
+            finally:
+                for blk, original in zip(blocks, originals, strict=True):
+                    blk.attn.forward = original
 
-        return attentions
+            return attentions
 
     def get_image_attention(self, image: Image.Image) -> np.ndarray:
         attentions = self._collect_attention_weights(image)
@@ -167,33 +177,34 @@ class CLIPEncoder:
         return rollout[0, 1:].numpy().astype(float)
 
     def _patch_embeddings(self, image: Image.Image) -> torch.Tensor | None:
-        tensor = self.preprocess(image).unsqueeze(0).to(self.device)
-        captured: dict[str, torch.Tensor] = {}
+        with self._explain_lock:
+            tensor = self.preprocess(image).unsqueeze(0).to(self.device)
+            captured: dict[str, torch.Tensor] = {}
 
-        def _hook(module, inputs, output):
-            captured["tokens"] = output
+            def _hook(module, inputs, output):
+                captured["tokens"] = output
 
-        handle = self.model.visual.transformer.register_forward_hook(_hook)
-        try:
+            handle = self.model.visual.transformer.register_forward_hook(_hook)
+            try:
+                with torch.no_grad():
+                    self.model.encode_image(tensor)
+            finally:
+                handle.remove()
+
+            tokens = captured.get("tokens")
+            if tokens is None:
+                return None
+
+            visual = self.model.visual
             with torch.no_grad():
-                self.model.encode_image(tensor)
-        finally:
-            handle.remove()
+                x = tokens.permute(1, 0, 2)
+                x = visual.ln_post(x)
+                if visual.proj is not None:
+                    x = x @ visual.proj
+                x = x[0, 1:]
+                x = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-8)
 
-        tokens = captured.get("tokens")
-        if tokens is None:
-            return None
-
-        visual = self.model.visual
-        with torch.no_grad():
-            x = tokens.permute(1, 0, 2)
-            x = visual.ln_post(x)
-            if visual.proj is not None:
-                x = x @ visual.proj
-            x = x[0, 1:]
-            x = x / x.norm(dim=-1, keepdim=True).clamp_min(1e-8)
-
-        return x.float().cpu()
+            return x.float().cpu()
 
     def get_query_conditional_attention(self, image: Image.Image, query: str) -> np.ndarray:
         return self.explain_query(image, query)[0]
@@ -212,49 +223,54 @@ class CLIPEncoder:
         The unconditional rollout is measured at 51.0% against a 50.4% random-patch
         control on large objects. Reporting it as the map measured at 80.5% is the
         difference between an explanation and a decoration.
+
+        The lock is re-entrant because both fallbacks re-enter it: patch similarity goes
+        through `_patch_embeddings` and the rollout through `get_image_attention`, and
+        all three mutate the same shared model.
         """
-        blocks = self.model.visual.transformer.resblocks
-        layer = max(0, min(len(blocks) - 1, int(len(blocks) * GRADCAM_DEPTH)))
+        with self._explain_lock:
+            blocks = self.model.visual.transformer.resblocks
+            layer = max(0, min(len(blocks) - 1, int(len(blocks) * GRADCAM_DEPTH)))
 
-        image_tensor = self.preprocess(image).unsqueeze(0).to(self.device)
-        text_tokens = clip.tokenize([query], truncate=True).to(self.device)
+            image_tensor = self.preprocess(image).unsqueeze(0).to(self.device)
+            text_tokens = clip.tokenize([query], truncate=True).to(self.device)
 
-        captured: dict[str, torch.Tensor] = {}
+            captured: dict[str, torch.Tensor] = {}
 
-        def _hook(module, inputs, output):
-            output.retain_grad()
-            captured["tokens"] = output
+            def _hook(module, inputs, output):
+                output.retain_grad()
+                captured["tokens"] = output
 
-        handle = blocks[layer].register_forward_hook(_hook)
-        try:
-            self.model.zero_grad(set_to_none=True)
-            with torch.enable_grad():
-                image_features = self.model.encode_image(image_tensor)
-                text_features = self.model.encode_text(text_tokens)
-                image_features = image_features / image_features.norm(dim=-1, keepdim=True)
-                text_features = text_features / text_features.norm(dim=-1, keepdim=True)
-                similarity = (image_features @ text_features.T).squeeze()
-                similarity.backward()
-        except Exception as exc:
-            logger.warning(f"Grad-CAM failed ({exc}); falling back to patch similarity.")
-            return self._explain_by_patch_similarity(image, query)
-        finally:
-            handle.remove()
-            self.model.zero_grad(set_to_none=True)
+            handle = blocks[layer].register_forward_hook(_hook)
+            try:
+                self.model.zero_grad(set_to_none=True)
+                with torch.enable_grad():
+                    image_features = self.model.encode_image(image_tensor)
+                    text_features = self.model.encode_text(text_tokens)
+                    image_features = image_features / image_features.norm(dim=-1, keepdim=True)
+                    text_features = text_features / text_features.norm(dim=-1, keepdim=True)
+                    similarity = (image_features @ text_features.T).squeeze()
+                    similarity.backward()
+            except Exception as exc:
+                logger.warning(f"Grad-CAM failed ({exc}); falling back to patch similarity.")
+                return self._explain_by_patch_similarity(image, query)
+            finally:
+                handle.remove()
+                self.model.zero_grad(set_to_none=True)
 
-        tokens = captured.get("tokens")
-        if tokens is None or tokens.grad is None:
-            logger.warning("No Grad-CAM activations captured; using patch similarity.")
-            return self._explain_by_patch_similarity(image, query)
+            tokens = captured.get("tokens")
+            if tokens is None or tokens.grad is None:
+                logger.warning("No Grad-CAM activations captured; using patch similarity.")
+                return self._explain_by_patch_similarity(image, query)
 
-        cam = (tokens.grad * tokens).sum(dim=-1)[:, 0].detach()
-        cam = cam[1:]
+            cam = (tokens.grad * tokens).sum(dim=-1)[:, 0].detach()
+            cam = cam[1:]
 
-        positive = cam.clamp(min=0)
-        if float(positive.max()) <= 0:
-            positive = cam
+            positive = cam.clamp(min=0)
+            if float(positive.max()) <= 0:
+                positive = cam
 
-        return positive.float().cpu().numpy().astype(float), CLIP_QUERY_CONDITIONAL
+            return positive.float().cpu().numpy().astype(float), CLIP_QUERY_CONDITIONAL
 
     def _patch_similarity(self, image: Image.Image, query: str) -> np.ndarray:
         return self._explain_by_patch_similarity(image, query)[0]

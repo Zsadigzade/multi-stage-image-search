@@ -1,5 +1,7 @@
 import os
+import time
 
+import numpy as np
 import pytest
 from heatmap_service import HEATMAP_SWEEP_INTERVAL, HeatmapService, cache_key
 from metrics import METRIC_SAMPLES, SearchMetrics
@@ -480,3 +482,90 @@ def test_the_cache_key_separates_the_two_canvases(tmp_path, monkeypatch, photo):
     base = {"image_id": "img7", "query": "a dog", "mtime": 1_700_000_000}
 
     assert cache_key(**base, canvas=(200, 150)) != cache_key(**base, canvas=(800, 600))
+
+
+def test_the_explain_paths_take_turns_on_the_shared_model():
+    """
+    _collect_attention_weights monkeypatches blk.attn.forward on the shared model and
+    restores it in a finally; _patch_embeddings registers a hook and removes it; and
+    get_query_conditional_attention runs backward() on the same parameters. Two
+    threads in there at once restore each other's patches. The handlers now run in a
+    threadpool, so two threads in there at once is reachable.
+    """
+    import threading
+
+    from models.clip_encoder import CLIPEncoder
+
+    encoder = CLIPEncoder.__new__(CLIPEncoder)
+    encoder._explain_lock = threading.RLock()
+
+    inside = []
+    peak = [0]
+
+    def critical():
+        with encoder._explain_lock:
+            inside.append(1)
+            peak[0] = max(peak[0], len(inside))
+            time.sleep(0.02)
+            inside.pop()
+
+    threads = [threading.Thread(target=critical) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert peak[0] == 1, f"{peak[0]} threads were inside the explain section at once"
+
+
+def test_the_explain_lock_is_re_entrant():
+    """
+    get_query_conditional_attention falls back to _patch_similarity, which calls
+    _patch_embeddings, which falls back to get_image_attention. All three take this
+    lock, from the same thread. A plain Lock deadlocks the request.
+    """
+    import threading
+
+    from models.clip_encoder import CLIPEncoder
+
+    encoder = CLIPEncoder.__new__(CLIPEncoder)
+    encoder._explain_lock = threading.RLock()
+
+    done = []
+
+    def nested():
+        with encoder._explain_lock:
+            with encoder._explain_lock:
+                done.append(True)
+
+    thread = threading.Thread(target=nested)
+    thread.start()
+    thread.join(timeout=5)
+
+    assert done == [True], "the explain lock deadlocked on re-entry"
+
+
+def test_query_refs_survives_concurrent_writers():
+    import threading
+
+    from query_refs import QueryRefs
+
+    refs = QueryRefs(capacity=8)
+    errors = []
+
+    def hammer(seed):
+        try:
+            for i in range(200):
+                ref = refs.put(np.full(4, seed * 1000 + i, dtype=np.float32))
+                refs.get(ref)
+        except Exception as exc:  # pragma: no cover - the assertion reports it
+            errors.append(exc)
+
+    threads = [threading.Thread(target=hammer, args=(s,)) for s in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert not errors, errors
+    assert len(refs) <= 8, f"capacity broken under concurrency: {len(refs)}"

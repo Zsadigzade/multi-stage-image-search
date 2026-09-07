@@ -18,6 +18,7 @@ from search_types import (
     SearchResult,
     UnknownImage,
 )
+from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,7 @@ class SearchEngine:
         def rank(raw):
             return self._rank_by_text(query, raw, state["query_emb"], resolved_k)
 
-        return self._execute("text", retrieve, rank)
+        return await run_in_threadpool(self._execute, "text", retrieve, rank)
 
     async def search_image(
         self, image: Image.Image, top_k: int | None = None, pool: int | None = None
@@ -196,7 +197,7 @@ class SearchEngine:
         def rank(raw):
             return self._rank_by_image(state["query_emb"], raw, resolved_k)
 
-        return self._execute("image", retrieve, rank, state)
+        return await run_in_threadpool(self._execute, "image", retrieve, rank, state)
 
     async def search_similar(
         self, image_id: str, top_k: int | None = None, pool: int | None = None
@@ -217,7 +218,7 @@ class SearchEngine:
         def rank(raw):
             return self._rank_by_image(state["query_emb"], raw, resolved_k)
 
-        return self._execute("similar", retrieve, rank, state)
+        return await run_in_threadpool(self._execute, "similar", retrieve, rank, state)
 
     def _execute(self, mode: str, retrieve, rank, state: dict | None = None) -> SearchResponse:
         t_start = time.time()

@@ -3,6 +3,7 @@ from typing import Annotated
 
 import engine_state
 from fastapi import APIRouter, HTTPException, Query
+from starlette.concurrency import run_in_threadpool
 
 logger = logging.getLogger(__name__)
 
@@ -26,7 +27,7 @@ async def get_heatmap(
 ):
     engine = engine_state.require_engine()
     try:
-        heatmap = engine.get_heatmap(image_id, query, query_ref=query_ref)
+        heatmap = await run_in_threadpool(engine.get_heatmap, image_id, query, query_ref)
     except FileNotFoundError:
         raise HTTPException(404, f"Image {image_id} not found on disk.") from None
     except Exception as exc:

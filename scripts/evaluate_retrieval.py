@@ -146,10 +146,19 @@ def precision_ceiling(sizes: list[int], k: int) -> float:
 
 
 def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_sizes):
-    ceiling_key = next((k for k in keys if k.startswith("p@")), None)
-    ceiling_col = f"{ceiling_key} max" if ceiling_key else ""
-    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}{ceiling_col:>10}" + "".join(
-        f"{k:>10}" for k in keys
+    # A ceiling beside EVERY p@k, not just the first one. Showing it for p@5 alone
+    # would have printed 100% for all three strata -- PAIR_MIN is 5, so the cap does
+    # not bite until k = 10 -- and hidden the number the column exists to show.
+    ceilings = {key: int(key.split("@")[1]) for key in keys if key.startswith("p@")}
+
+    columns = []
+    for key in keys:
+        if key in ceilings:
+            columns.append((f"{key} max", key))
+        columns.append((key, key))
+
+    header = f"{'stratum':<10}{'n':>5}{'mean |R|':>10}" + "".join(
+        f"{label:>10}" for label, _ in columns
     )
     print(header)
     print("-" * len(header))
@@ -158,16 +167,17 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
         means = summarise(rows)
         sizes = relevant_sizes[stratum]
         line = f"{stratum:<10}{len(rows):>5}{statistics.mean(sizes):>10.0f}"
-        if ceiling_key:
-            k = int(ceiling_key.split("@")[1])
-            line += f"{precision_ceiling(sizes, k) * 100:>9.1f}%"
-        line += "".join(f"{means[k] * 100:>9.1f}%" for k in keys)
+        for label, key in columns:
+            value = (
+                precision_ceiling(sizes, ceilings[key]) if label.endswith(" max") else means[key]
+            )
+            line += f"{value * 100:>9.1f}%"
         print(line)
-    if ceiling_key:
+    if ceilings:
         print()
         print(
-            f"{ceiling_col} is the best {ceiling_key} a flawless ranker could score: "
-            f"{ceiling_key} divides by {k} however few relevant images a query has."
+            "A `p@k max` column is the best p@k a flawless ranker could score on that "
+            "stratum: p@k divides by k however few relevant images a query has."
         )
 
 
@@ -201,9 +211,10 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
     for i in range(min(n, len(queries))):
         raw = query_pool(engine.collection, embeddings[i], pool)
         # With no embedding, rescore returns the raw HNSW order -- stage 1 only --
-        # while the engine returns stage 1 + stage 2. That passed for eight months
-        # because stage 2 reorders 1 query in 5000, so the check could not fail for
-        # the reason it exists: it would have gone green through a broken stage 2.
+        # while the engine returns stage 1 + stage 2. It passed from 2026-08-26 to
+        # 2026-09-07 because stage 2 reorders 1 query in 5000, so the check could not
+        # fail for the reason it exists: it would have gone green through a broken
+        # stage 2.
         mine = rescore(raw, embeddings[i])[:10]
 
         response = asyncio.run(engine.search_text(queries[i]["text"], top_k=10))

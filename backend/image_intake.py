@@ -13,8 +13,11 @@ FETCH_TIMEOUT_S = 10
 
 # urllib's `timeout` is a per-socket-operation timeout, not a deadline: every recv
 # that returns a byte restarts it. A server dripping one byte every 9 s therefore
-# holds the connection open indefinitely under FETCH_TIMEOUT_S = 10. This is the
-# ceiling on the whole fetch.
+# holds the connection open indefinitely under FETCH_TIMEOUT_S = 10.
+#
+# This bounds the whole fetch instead. It is checked between reads, so the true
+# worst case is this plus one socket timeout -- 30 s, not 20. Bounded is the point;
+# unbounded was the bug.
 FETCH_DEADLINE_S = 20
 CHUNK = 64 * 1024
 

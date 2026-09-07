@@ -24,7 +24,7 @@ So the gap is closed rather than noted.
 the raw ChromaDB order unchanged when it has none. So the evaluator side was
 **stage 1 only**, while `SearchEngine.search_text` returns **stage 1 + stage 2**.
 
-It went green anyway, for eight months, because stage 2 reorders roughly one query in
+It went green anyway, from 2026-08-26 to 2026-09-07, because stage 2 reorders roughly one query in
 five thousand. **The check could not fail for the reason it exists**: a stage 2 that
 mangled every ranking would have left this at 50/50, because the evaluator was never
 running stage 2 at all.

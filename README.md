@@ -107,7 +107,7 @@ image. **Never read a hit rate without its control**: 17.5 % is 11× chance and
 80.5 % is 1.6×, so read apart, the ordering inverts.
 
 **5. Ask it for something it cannot do.** Search `a person welding metal`. You still
-get ten images, because the ranking is always relative — there is no threshold below
+get a full page of twenty-four results, because the ranking is always relative — there is no threshold below
 which it returns nothing, and no image in the corpus depicts welding. This is the
 corpus's domain showing, not the ranker failing; the score band under the results is
 what tells you the top score sits where a weak match sits.

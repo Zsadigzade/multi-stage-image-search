@@ -114,8 +114,13 @@ pre-registered accuracy rule was ever going to weigh:
   correctness pass, not a reranker" — which is the sort of thing a supervisor should
   hear before reading it changed.
 
-The work to enable it is on the branch `vitl14-rerank`: one flag, the container
-argument, and the documents that say stage 2 is inert. Merging it is a person's call.
+The work to enable it is on the branch `vitl14-rerank`: the container's
+`LOAD_RERANK_MODEL`, the ViT-L/14 weights baked in beside B/32, and the `images_vitl14`
+collection, which the image does not currently carry. **The documents that say stage 2
+is inert are not rewritten there** -- README §8, TECHNICAL_REFERENCE §5 and
+SUPERVISOR_REPORT_STAGE2 all argue the point at length and one of them is submitted, so
+rewriting them belongs with the decision to merge, not before it. Merging is a person's
+call.
 
 ## Reproducing
 

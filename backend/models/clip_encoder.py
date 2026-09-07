@@ -5,6 +5,7 @@ import clip
 import numpy as np
 import torch
 from PIL import Image
+from search_types import CLIP_PATCH_SIMILARITY, CLIP_QUERY_CONDITIONAL, CLIP_UNCONDITIONAL
 
 logger = logging.getLogger(__name__)
 
@@ -195,6 +196,23 @@ class CLIPEncoder:
         return x.float().cpu()
 
     def get_query_conditional_attention(self, image: Image.Image, query: str) -> np.ndarray:
+        return self.explain_query(image, query)[0]
+
+    def explain_query(self, image: Image.Image, query: str) -> tuple[np.ndarray, str]:
+        """The map, and the method that actually produced it.
+
+        These are not always the same and the difference used to be invisible. Grad-CAM
+        falls back twice here *without raising* -- to patch similarity when the backward
+        pass throws or captures no gradient, and to the unconditional rollout when the
+        patch embeddings cannot be read -- so a caller that only caught the raising path
+        saw a normal return and reported all three as the query-conditional map. The
+        service then cached the substitute under the asked-for key, which makes one
+        transient failure permanent and unfalsifiable.
+
+        The unconditional rollout is measured at 51.0% against a 50.4% random-patch
+        control on large objects. Reporting it as the map measured at 80.5% is the
+        difference between an explanation and a decoration.
+        """
         blocks = self.model.visual.transformer.resblocks
         layer = max(0, min(len(blocks) - 1, int(len(blocks) * GRADCAM_DEPTH)))
 
@@ -219,7 +237,7 @@ class CLIPEncoder:
                 similarity.backward()
         except Exception as exc:
             logger.warning(f"Grad-CAM failed ({exc}); falling back to patch similarity.")
-            return self._patch_similarity(image, query)
+            return self._explain_by_patch_similarity(image, query)
         finally:
             handle.remove()
             self.model.zero_grad(set_to_none=True)
@@ -227,7 +245,7 @@ class CLIPEncoder:
         tokens = captured.get("tokens")
         if tokens is None or tokens.grad is None:
             logger.warning("No Grad-CAM activations captured; using patch similarity.")
-            return self._patch_similarity(image, query)
+            return self._explain_by_patch_similarity(image, query)
 
         cam = (tokens.grad * tokens).sum(dim=-1)[:, 0].detach()
         cam = cam[1:]
@@ -236,13 +254,18 @@ class CLIPEncoder:
         if float(positive.max()) <= 0:
             positive = cam
 
-        return positive.float().cpu().numpy().astype(float)
+        return positive.float().cpu().numpy().astype(float), CLIP_QUERY_CONDITIONAL
 
     def _patch_similarity(self, image: Image.Image, query: str) -> np.ndarray:
+        return self._explain_by_patch_similarity(image, query)[0]
+
+    def _explain_by_patch_similarity(
+        self, image: Image.Image, query: str
+    ) -> tuple[np.ndarray, str]:
         patches = self._patch_embeddings(image)
         if patches is None:
             logger.warning("Could not read patch embeddings; falling back to rollout.")
-            return self.get_image_attention(image)
+            return self.get_image_attention(image), CLIP_UNCONDITIONAL
 
         query_emb = torch.from_numpy(self.encode_text(query)).float()
-        return (patches @ query_emb).numpy().astype(float)
+        return (patches @ query_emb).numpy().astype(float), CLIP_PATCH_SIMILARITY

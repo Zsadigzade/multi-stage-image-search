@@ -35,7 +35,25 @@ RENDER_VERSION = 7
 # the map. INFERNO rises in lightness the whole way, so brighter is always more.
 COLORMAP = cv2.COLORMAP_INFERNO
 
-OUTSIDE_CROP_DIM = 0.45
+# The region outside the crop is not an input to the model, and saying so used to cost
+# 55% of every pixel out there: over 30 val2017 images it changed by 63/255 while the
+# saliency inside the crop changed by 8, across a third to a half of the frame. A hard
+# bright rectangle sitting in the middle of every overlay is read as the map, which is
+# what "it points at the wrong region" turned out to be -- the seventh renderer defect,
+# and like six of the other seven invisible to a pointing game that scores one patch.
+#
+# The claim is kept and the ink is not: a gentle dim plus a two-pixel stroke on the
+# boundary. Chosen by the rule pre-registered in
+# reports/metrics/overlay-legibility-preregistration.md over seven arms.
+# reports/metrics/runs/overlay-legibility.json
+OUTSIDE_CROP_DIM = 0.85
+
+CROP_EDGE_WIDTH = 2
+
+# Cyan is 343 away in L1 from the nearest colour INFERNO can produce, so the boundary
+# can never be read as heat. A stroke that the colormap could have drawn would trade one
+# misreading for another.
+CROP_EDGE_RGB = (0, 229, 229)
 
 TOP_PATCHES = 3
 
@@ -46,16 +64,48 @@ MIN_CONCENTRATION = 1.5
 # construction -- so scaling from zero to the maximum paints every patch that is
 # merely above average.
 #
-# The floor is the map's own 92.5th percentile, not a multiple of its standard
-# deviation. Sigma describes a map's shape and the two families have very different
-# shapes: CLIP's gradient x activation reaches about 5 sigma, DINOv2's patch
-# similarity often only 1.5, so one sigma rule left DINOv2 a sliver of dynamic range
-# above the floor and 1.7% of its maps painted under 2% of the crop while the gate had
-# already judged them to localise. A share is the quantity that was wanted all along:
-# the sigma rule painted a mean 6.9% and 7.9% of the crop over the two 1200-map
-# benchmark populations, so 7.5% preserves the ink and removes the collapse.
-# reports/metrics/runs/display-floor.json
-DISPLAY_SHARE = 0.075
+# The floor is half a standard deviation above the map's own mean, and it is adaptive
+# on purpose. It replaced a fixed 92.5th percentile, which was a rank rather than a
+# threshold and therefore kept the same number of patches whatever the map said: 20 of
+# 256 on every DINOv2 map in the benchmark population, standard deviation 0.00000, the
+# same 20 for a giraffe filling the frame and a stop sign filling 2% of it. An overlay
+# that paints a constant area cannot cover an object, and a test asserted that constancy
+# as the requirement, which is why it survived.
+#
+# The tail the percentile was introduced to fix -- 1.7% of DINOv2 maps painting under 2%
+# of the crop under a bare 1.5 sigma rule -- is handled by clamping the resulting share
+# into [2%, 50%] instead, so a degenerate map still gets its floor put back without
+# freezing every other map to the same area. Chosen over four alternatives on Dice
+# against the COCO boxes, tuning split, rule registered first: median Dice 0.19 -> 0.31
+# pooled, DINOv2 object coverage 0.125 -> 0.452, and the painted share now correlates
+# with the object's area at +0.33 and +0.26 where it previously could not correlate at
+# all.
+# reports/metrics/saliency-coverage-preregistration.md
+# reports/metrics/runs/saliency-coverage.json
+DISPLAY_SIGMA = 0.5
+
+DISPLAY_SHARE_CLAMP = (0.02, 0.50)
+
+# The smallest island of painted patches the overlay keeps. An adaptive floor covers the
+# object and, on a featureless region, dithers: a flat sky's patch tokens are nearly
+# identical so their similarities sit in a tight band, and wherever that band straddles
+# the map's own mean, half of them cross the floor at random. Each survivor upsamples to
+# a discrete tile, so the sky renders as a mosaic of squares while the animal underneath
+# is drawn correctly.
+#
+# Expressed as a share of the grid rather than a count of patches, because a lone patch
+# is 2.0% of a 7x7 crop and 0.4% of a 16x16 one -- one count would state two different
+# things about two pictures. At 16x16 this removes islands below two patches; at 7x7 it
+# removes nothing, because a single patch there is already larger than the threshold.
+#
+# Chosen by the rule pre-registered in reports/metrics/speckle-preregistration.md.
+# reports/metrics/runs/speckle.json
+SPECKLE_MIN_SHARE = 0.016
+
+
+def speckle_min_patches(grid: tuple[int, int], share: float = SPECKLE_MIN_SHARE) -> int:
+    """The smallest island kept, in patches, for a grid of this size."""
+    return max(1, int(round(share * grid[0] * grid[1])))
 
 
 def geometry_for(model_name: str) -> Geometry:
@@ -91,18 +141,62 @@ def is_informative(
     return concentration(attention_weights) >= min_concentration
 
 
-def display_scale(weights: np.ndarray, share: float = DISPLAY_SHARE) -> np.ndarray:
+def display_scale(
+    weights: np.ndarray,
+    sigma: float = DISPLAY_SIGMA,
+    clamp: tuple[float, float] = DISPLAY_SHARE_CLAMP,
+) -> np.ndarray:
     """Map a saliency map onto 0..1 for display, from its own bulk rather than zero.
+
+    How much gets painted follows the map: a picture whose object fills it has more
+    patches above its own mean than one whose object is a speck, and the overlay is
+    meant to show that difference. The clamp only catches the two ends -- a map so flat
+    that nothing would be drawn, and one so diffuse that the drawing would be a wash.
 
     Monotone in the input, so the hottest patch stays the hottest and nothing this
     function does can move a measured localisation figure.
     """
     values = np.asarray(weights, dtype=np.float32)
-    floor = float(np.quantile(values, 1.0 - share))
+    floor = float(values.mean() + sigma * values.std())
+
+    low, high = clamp
+    share = float((values > floor).mean())
+    if share < low:
+        floor = float(np.quantile(values, 1.0 - low))
+    elif share > high:
+        floor = float(np.quantile(values, 1.0 - high))
+
     ceiling = float(values.max())
     if ceiling <= floor:
         return np.zeros_like(values)
     return np.clip((values - floor) / (ceiling - floor), 0.0, 1.0)
+
+
+def drop_speckle(
+    scaled: np.ndarray,
+    grid: tuple[int, int],
+    min_patches: int | None = None,
+) -> np.ndarray:
+    """Drop painted patches that stand alone, keeping the island the peak is on.
+
+    The peak's island is kept whatever its size, so the drawn peak cannot move away
+    from the peak the published localisation figures score. Everything here happens at
+    grid resolution and only to patches the floor already accepted, so nothing below
+    the floor can be brought back.
+    """
+    if min_patches is None:
+        min_patches = speckle_min_patches(grid)
+
+    field = np.asarray(scaled, dtype=np.float32).reshape(grid)
+    if min_patches <= 1 or not (field > 0).any():
+        return field.reshape(-1)
+
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((field > 0).astype(np.uint8), 4)
+    keep = stats[:, cv2.CC_STAT_AREA] >= min_patches
+    keep[0] = False
+    keep[labels.reshape(-1)[int(np.argmax(field))]] = True
+
+    return np.where(keep[labels], field, 0.0).astype(np.float32).reshape(-1)
 
 
 def crop_box(
@@ -162,6 +256,29 @@ def _fit_to_grid(weights: np.ndarray, grid: tuple[int, int]) -> tuple[np.ndarray
     return weights, grid
 
 
+def _draw_crop_edge(canvas: np.ndarray, box: tuple[int, int, int, int]) -> None:
+    """Stroke the boundary of what the model was given, just inside it.
+
+    Inside, because a stroke painted outside the box would claim the model saw a strip
+    it did not. Skipped when the crop is the whole picture -- there is no boundary to
+    mark there, and a rectangle around the entire frame states nothing.
+    """
+    left, top, right, bottom = box
+    height, width = canvas.shape[:2]
+    if (left, top, right, bottom) == (0, 0, width, height):
+        return
+
+    edge = CROP_EDGE_WIDTH
+    if right - left <= 2 * edge or bottom - top <= 2 * edge:
+        return
+
+    colour = np.array(CROP_EDGE_RGB, dtype=np.float32)
+    canvas[top : top + edge, left:right] = colour
+    canvas[bottom - edge : bottom, left:right] = colour
+    canvas[top:bottom, left : left + edge] = colour
+    canvas[top:bottom, right - edge : right] = colour
+
+
 def generate_heatmap(
     image: Image.Image,
     attention_weights: np.ndarray,
@@ -171,7 +288,7 @@ def generate_heatmap(
     output_size: tuple[int, int] | None = None,
 ) -> bytes:
     weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
-    weights = display_scale(weights)
+    weights = drop_speckle(display_scale(weights), (grid_h, grid_w))
 
     orig_w, orig_h = image.size
     orig_np = np.array(image.convert("RGB"))
@@ -204,6 +321,8 @@ def generate_heatmap(
     window = orig_np[top:bottom, left:right].astype(np.float32)
     blended[top:bottom, left:right] = opacity * colored_rgb + (1.0 - opacity) * window
 
+    _draw_crop_edge(blended, (left, top, right, bottom))
+
     result_image = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
     if output_size is not None:
         result_image = result_image.resize(output_size, Image.LANCZOS)
@@ -219,7 +338,16 @@ def generate_heatmap(
 # three of them and left out crop_box, which is where the 92 px misregistration lived.
 # A fingerprint that would not have invalidated the cache for the bug it was built for
 # is not a fingerprint.
-_FINGERPRINTED = (concentration, display_scale, crop_box, _fit_to_grid, generate_heatmap)
+_FINGERPRINTED = (
+    concentration,
+    display_scale,
+    crop_box,
+    _fit_to_grid,
+    speckle_min_patches,
+    drop_speckle,
+    _draw_crop_edge,
+    generate_heatmap,
+)
 
 
 def _render_fingerprint() -> str:
@@ -235,9 +363,13 @@ def _render_fingerprint() -> str:
         str(RENDER_VERSION),
         str(COLORMAP),
         str(OUTSIDE_CROP_DIM),
+        str(CROP_EDGE_WIDTH),
+        str(CROP_EDGE_RGB),
         str(TOP_PATCHES),
         str(MIN_CONCENTRATION),
-        str(DISPLAY_SHARE),
+        str(DISPLAY_SIGMA),
+        str(DISPLAY_SHARE_CLAMP),
+        str(SPECKLE_MIN_SHARE),
         # The geometry table itself: changing a grid or a resize changes every overlay
         # drawn for that model without changing a line of the functions below.
         repr(

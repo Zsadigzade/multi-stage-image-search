@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 sys.path.insert(0, os.path.dirname(__file__))
 import engine_state
 import ratelimit
-from config import settings
+from config import ENV_FILES, settings
 from routes import images_router, search_router, system_router
 from search_engine import SearchEngine
 
@@ -33,6 +33,12 @@ except OSError as exc:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Name the files, because which of them was read used to depend on the working
+    # directory and nothing said so. The two disagree about whether stage 2 reranks.
+    logger.info(
+        "Config from %s",
+        ", ".join(ENV_FILES) if ENV_FILES else "defaults only (no .env found)",
+    )
     logger.info("Loading search engine ...")
     engine = SearchEngine()
     engine_state.set_engine(engine)

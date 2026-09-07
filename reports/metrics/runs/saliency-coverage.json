@@ -1,0 +1,241 @@
+{
+  "adopted": "B mean+0.5sd",
+  "families": [
+    {
+      "arms": {
+        "A former quantile": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1333,
+            "dice": 0.2222,
+            "n": 587,
+            "precision": 0.5,
+            "responsiveness": 0.062,
+            "share_mean": 0.0813,
+            "share_sd": 0.00403
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1312,
+            "dice": 0.2051,
+            "n": 582,
+            "precision": 0.5,
+            "responsiveness": 0.0532,
+            "share_mean": 0.0814,
+            "share_sd": 0.00304
+          }
+        },
+        "B mean+0.5sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.25,
+            "dice": 0.2857,
+            "n": 587,
+            "precision": 0.4,
+            "responsiveness": 0.2763,
+            "share_mean": 0.1367,
+            "share_sd": 0.05841
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.25,
+            "dice": 0.2929,
+            "n": 582,
+            "precision": 0.4,
+            "responsiveness": 0.3252,
+            "share_mean": 0.1345,
+            "share_sd": 0.06273
+          }
+        },
+        "C mean+1.0sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1667,
+            "dice": 0.25,
+            "n": 587,
+            "precision": 0.5,
+            "responsiveness": 0.2409,
+            "share_mean": 0.0941,
+            "share_sd": 0.04011
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1667,
+            "dice": 0.25,
+            "n": 582,
+            "precision": 0.5,
+            "responsiveness": 0.2689,
+            "share_mean": 0.0933,
+            "share_sd": 0.04098
+          }
+        },
+        "D mean+1.5sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.125,
+            "dice": 0.2128,
+            "n": 587,
+            "precision": 0.5,
+            "responsiveness": 0.2148,
+            "share_mean": 0.0687,
+            "share_sd": 0.02857
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.125,
+            "dice": 0.2,
+            "n": 582,
+            "precision": 0.5,
+            "responsiveness": 0.2433,
+            "share_mean": 0.0692,
+            "share_sd": 0.02845
+          }
+        },
+        "E otsu": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1667,
+            "dice": 0.25,
+            "n": 587,
+            "precision": 0.5,
+            "responsiveness": 0.2084,
+            "share_mean": 0.1011,
+            "share_sd": 0.06915
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1667,
+            "dice": 0.2376,
+            "n": 582,
+            "precision": 0.5,
+            "responsiveness": 0.2788,
+            "share_mean": 0.102,
+            "share_sd": 0.07386
+          }
+        }
+      },
+      "family": "clip gradient x activation, 7x7"
+    },
+    {
+      "arms": {
+        "A former quantile": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1316,
+            "dice": 0.1754,
+            "n": 573,
+            "precision": 0.35,
+            "responsiveness": null,
+            "share_mean": 0.0781,
+            "share_sd": 0.0
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.125,
+            "dice": 0.1739,
+            "n": 565,
+            "precision": 0.4,
+            "responsiveness": null,
+            "share_mean": 0.0781,
+            "share_sd": 0.0
+          }
+        },
+        "B mean+0.5sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.5,
+            "dice": 0.3314,
+            "n": 573,
+            "precision": 0.2651,
+            "responsiveness": 0.2134,
+            "share_mean": 0.2856,
+            "share_sd": 0.05722
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.4519,
+            "dice": 0.3333,
+            "n": 565,
+            "precision": 0.2712,
+            "responsiveness": 0.2563,
+            "share_mean": 0.284,
+            "share_sd": 0.05754
+          }
+        },
+        "C mean+1.0sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.2917,
+            "dice": 0.2593,
+            "n": 573,
+            "precision": 0.3235,
+            "responsiveness": 0.2106,
+            "share_mean": 0.1603,
+            "share_sd": 0.03393
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.2692,
+            "dice": 0.2745,
+            "n": 565,
+            "precision": 0.3415,
+            "responsiveness": 0.2213,
+            "share_mean": 0.1607,
+            "share_sd": 0.03544
+          }
+        },
+        "D mean+1.5sd": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.1304,
+            "dice": 0.1779,
+            "n": 573,
+            "precision": 0.381,
+            "responsiveness": 0.0086,
+            "share_mean": 0.0791,
+            "share_sd": 0.02772
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.125,
+            "dice": 0.1622,
+            "n": 565,
+            "precision": 0.4231,
+            "responsiveness": -0.0875,
+            "share_mean": 0.0791,
+            "share_sd": 0.02764
+          }
+        },
+        "E otsu": {
+          "reporting": {
+            "collapse_rate": 0.0,
+            "coverage": 0.6111,
+            "dice": 0.3415,
+            "n": 573,
+            "precision": 0.2571,
+            "responsiveness": 0.1227,
+            "share_mean": 0.3784,
+            "share_sd": 0.12639
+          },
+          "tuning": {
+            "collapse_rate": 0.0,
+            "coverage": 0.57,
+            "dice": 0.3711,
+            "n": 565,
+            "precision": 0.2768,
+            "responsiveness": 0.216,
+            "share_mean": 0.3734,
+            "share_sd": 0.12993
+          }
+        }
+      },
+      "family": "dinov2 patch similarity, 16x16"
+    }
+  ],
+  "registration": "reports/metrics/saliency-coverage-preregistration.md",
+  "rule": "highest median Dice on the tuning split pooled over both families, subject to a collapse rate <= 1.7% and a painted-share/object-area correlation >= 0.20 on both; registered before any arm was run",
+  "share_clamp": [
+    0.02,
+    0.5
+  ]
+}

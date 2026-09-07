@@ -1,4 +1,12 @@
-"""Measure how much of the crop the overlay actually paints, per map.
+"""SUPERSEDED on 2026-09-07 by scripts/measure_saliency_coverage.py.
+
+The constant this chooses no longer exists. A fixed share is a rank, so it kept the
+same number of patches whatever the map said -- 20 of 256 on every DINOv2 map in the
+benchmark population -- and an overlay that paints a constant area cannot cover an
+object. Kept runnable because runs/display-floor.json is a committed number and the
+README undertakes that every committed number can be re-derived.
+
+Measure how much of the crop the overlay actually paints, per map.
 
 The floor the overlay is scaled from was a multiple of the map's own standard
 deviation. That is a statement about a map's shape, not about how much of it gets

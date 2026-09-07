@@ -1,0 +1,105 @@
+{
+  "adopted": null,
+  "families": [
+    {
+      "arms": {
+        "0.45": {
+          "frame_delta_per_pixel": 140.2,
+          "ink_ratio": 0.275,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.065
+        },
+        "0.70": {
+          "frame_delta_per_pixel": 76.5,
+          "ink_ratio": 0.494,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.24
+        },
+        "0.80": {
+          "frame_delta_per_pixel": 51.0,
+          "ink_ratio": 0.729,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.72
+        },
+        "0.85": {
+          "frame_delta_per_pixel": 38.3,
+          "ink_ratio": 0.937,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.865
+        },
+        "0.90": {
+          "frame_delta_per_pixel": 25.5,
+          "ink_ratio": 1.357,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.95
+        },
+        "0.95": {
+          "frame_delta_per_pixel": 12.8,
+          "ink_ratio": 2.39,
+          "painted_share": 0.1688,
+          "peak_dominance": 0.975
+        },
+        "1.00": {
+          "frame_delta_per_pixel": 0.0,
+          "ink_ratio": 12.98,
+          "painted_share": 0.1688,
+          "peak_dominance": 1.0
+        }
+      },
+      "family": "clip gradient x activation, 7x7",
+      "n": 200
+    },
+    {
+      "arms": {
+        "0.45": {
+          "frame_delta_per_pixel": 140.2,
+          "ink_ratio": 0.189,
+          "painted_share": 0.2772,
+          "peak_dominance": 0.0
+        },
+        "0.70": {
+          "frame_delta_per_pixel": 76.5,
+          "ink_ratio": 0.335,
+          "painted_share": 0.2772,
+          "peak_dominance": 0.115
+        },
+        "0.80": {
+          "frame_delta_per_pixel": 51.0,
+          "ink_ratio": 0.489,
+          "painted_share": 0.2771,
+          "peak_dominance": 0.575
+        },
+        "0.85": {
+          "frame_delta_per_pixel": 38.3,
+          "ink_ratio": 0.63,
+          "painted_share": 0.2769,
+          "peak_dominance": 0.795
+        },
+        "0.90": {
+          "frame_delta_per_pixel": 25.5,
+          "ink_ratio": 0.89,
+          "painted_share": 0.2773,
+          "peak_dominance": 0.945
+        },
+        "0.95": {
+          "frame_delta_per_pixel": 12.8,
+          "ink_ratio": 1.497,
+          "painted_share": 0.277,
+          "peak_dominance": 0.98
+        },
+        "1.00": {
+          "frame_delta_per_pixel": 0.0,
+          "ink_ratio": 5.656,
+          "painted_share": 0.2772,
+          "peak_dominance": 0.995
+        }
+      },
+      "family": "dinov2 patch similarity, 16x16",
+      "n": 200
+    }
+  ],
+  "registration": "reports/metrics/overlay-legibility-preregistration.md",
+  "rule": "the largest outside-crop multiplier whose ink ratio reaches 3.0, whose peak dominance reaches 0.95 and whose painted share stays inside [0.05, 0.15], on both shipped families; registered before any arm was run",
+  "seed": 42,
+  "visible_delta": 16
+}

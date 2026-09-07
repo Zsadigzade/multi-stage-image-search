@@ -1,5 +1,13 @@
 from dataclasses import dataclass, field
 
+# The three maps a CLIP heatmap response can name. They live here rather than beside
+# the encoder or beside the service because both have to agree on them and neither
+# should import the other: the encoder is the only thing that knows which map it drew,
+# and the service is the only thing that decides whether to cache it.
+CLIP_QUERY_CONDITIONAL = "clip-query-conditional"
+CLIP_PATCH_SIMILARITY = "clip-patch-similarity"
+CLIP_UNCONDITIONAL = "clip-unconditional"
+
 
 class UnknownImage(LookupError):
     pass

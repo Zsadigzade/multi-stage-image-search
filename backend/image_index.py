@@ -92,7 +92,16 @@ def drop_candidate(raw: dict, image_id: str) -> dict:
     }
 
 
-def resolve_local_path(collection, image_id: str) -> str | None:
+def resolve_local_path(
+    collection, image_id: str, directories: tuple[str, ...] | None = None
+) -> str | None:
+    """Where this image is on disk, searching `directories` in order.
+
+    The order is the caller's choice because the two callers want opposite things. A
+    saliency map has to be computed from the resolution every published localisation
+    figure was measured at, which is the thumbnail; the overlay should be drawn on the
+    best picture available, which is the original.
+    """
     try:
         result = collection.get(ids=[image_id], include=["metadatas"])
         if not result["metadatas"]:
@@ -101,7 +110,7 @@ def resolve_local_path(collection, image_id: str) -> str | None:
         filename = meta.get("filename", "")
 
         if filename:
-            for directory in (settings.IMAGES_DIR, settings.THUMBNAILS_DIR):
+            for directory in directories or (settings.IMAGES_DIR, settings.THUMBNAILS_DIR):
                 candidate = os.path.join(directory, filename)
                 if os.path.isfile(candidate):
                     return candidate

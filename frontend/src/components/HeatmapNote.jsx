@@ -1,5 +1,6 @@
 const DINO = 'dinov2-patch-similarity'
 const CLIP_CONDITIONAL = 'clip-query-conditional'
+const CLIP_PATCH_SIMILARITY = 'clip-patch-similarity'
 const CLIP_UNCONDITIONAL = 'clip-unconditional'
 
 const COPY = {
@@ -13,6 +14,11 @@ const COPY = {
     'up. The overlay is conditioned on the query text, so the same image produces a ' +
     'different map for a different query. It covers only the square crop CLIP was ' +
     'given, so the dimmed bands were never an input.',
+  [CLIP_PATCH_SIMILARITY]:
+    'Grad-CAM could not read a gradient for this image, so this map is the plain ' +
+    "similarity between each patch's embedding and your query's. It is still " +
+    'conditioned on what you typed, but it is not the method the hit rates below were ' +
+    'measured on, and it has no measurement of its own.',
   [CLIP_UNCONDITIONAL]:
     'This map is not conditioned on your query. It shows where the model attends in ' +
     'this image on its own, so the same image produces the same map for every search. ' +
@@ -31,6 +37,7 @@ const COPY = {
 export function entryFor(stats, method) {
   if (!stats?.heatmap) return null
   if (method === DINO) return stats.heatmap.image
+  if (method === CLIP_PATCH_SIMILARITY) return stats.heatmap.patch_similarity ?? null
   if (method === CLIP_UNCONDITIONAL) return stats.heatmap.unconditional ?? null
   return stats.heatmap.text
 }

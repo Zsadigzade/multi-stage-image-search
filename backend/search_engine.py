@@ -116,7 +116,22 @@ class SearchEngine:
         return self.collection.count()
 
     def get_image_path(self, image_id: str) -> str | None:
-        return image_index.resolve_local_path(self.collection, image_id)
+        """The picture a saliency map is computed from: the thumbnail, deliberately.
+
+        Every localisation figure this project publishes was measured on the 256 px
+        thumbnails. A map computed from the original is a different map with no
+        measurement behind it, so this prefers the thumbnail even when the original is
+        on disk, and `get_render_path` is what reaches for the original.
+        """
+        return image_index.resolve_local_path(
+            self.collection, image_id, (settings.THUMBNAILS_DIR, settings.IMAGES_DIR)
+        )
+
+    def get_render_path(self, image_id: str) -> str | None:
+        """The picture the overlay is drawn on: the original when it is on disk."""
+        return image_index.resolve_local_path(
+            self.collection, image_id, (settings.IMAGES_DIR, settings.THUMBNAILS_DIR)
+        )
 
     def add_image(self, image_path: str) -> str:
         from pathlib import Path
@@ -243,7 +258,11 @@ class SearchEngine:
         if not filepath:
             raise FileNotFoundError(f"Image not found locally: {image_id}")
         return self.heatmaps.render(
-            image_id, filepath, query, reference=self.query_refs.get(query_ref)
+            image_id,
+            filepath,
+            query,
+            reference=self.query_refs.get(query_ref),
+            render_path=self.get_render_path(image_id),
         )
 
     def assert_image_space(self) -> None:

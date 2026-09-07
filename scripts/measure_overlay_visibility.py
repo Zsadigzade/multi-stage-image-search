@@ -56,9 +56,7 @@ FAMILIES = [
 # the exponent on the opacity, so the low end is not suppressed twice. lo=0, gamma=0.5
 # is what ships. Registered in reports/metrics/opacity-ramp-preregistration.md.
 ARMS = [
-    (f"lo={lo:<3} gamma={gamma}", lo, gamma)
-    for lo in (0, 96, 128)
-    for gamma in (0.5, 0.33, 0.25)
+    (f"lo={lo:<3} gamma={gamma}", lo, gamma) for lo in (0, 96, 128) for gamma in (0.5, 0.33, 0.25)
 ]
 
 # Smallest lo first, then the gamma closest to the shipped 0.5. Least change from what
@@ -110,9 +108,7 @@ def main() -> int:
                 continue
             photo = np.array(Image.open(path).convert("RGB"))
             # After drop_speckle, because that is what the renderer draws.
-            scaled = drop_speckle(
-                display_scale(np.asarray(cache[key], dtype=float)), (side, side)
-            )
+            scaled = drop_speckle(display_scale(np.asarray(cache[key], dtype=float)), (side, side))
             salient.append(float((scaled > 0).mean()))
             for label, lo, gamma in ARMS:
                 delta = _overlay(photo, scaled, (side, side), geometry, lo, gamma)

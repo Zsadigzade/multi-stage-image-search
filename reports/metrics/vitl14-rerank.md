@@ -1,107 +1,135 @@
-# ViT-L/14 reranking — status: NOT YET MEASURED
+# ViT-L/14 reranking — measured 2026-09-07. The rule says adopt.
 
-**There is no result in this file.** The pipeline to produce one is built and
-tested; the measurement needs a Colab GPU session that has not been run. Nothing
-below should be read as evidence that ViT-L/14 reranking helps or does not help.
+*Protocol: [PART1_PROTOCOL.md](PART1_PROTOCOL.md) §6, pre-registered in `ab4c677` on
+2026-08-25, before the collection existed. Not renegotiated. Artifacts:
+`runs/phrase-vitl14.json`, `runs/phrase-baseline-for-vitl14.json`,
+`runs/caption-vitl14.json`, `runs/caption-baseline-for-vitl14.json`.*
 
-Protocol: [PART1_PROTOCOL.md](PART1_PROTOCOL.md) §6.
+**This file previously said "status: NOT YET MEASURED".** The measurement needed a GPU
+session that never happened; it was run instead on this laptop's CPU, over the
+re-downloaded val2017 originals that §6's confound control requires, in about
+2 hours 20 minutes at 1.55 s/image.
 
-## What is settled
+---
 
-**Stage 2 today is inert.** Three independent measurements agree:
+## The decision rule, quoted before the numbers
 
-| Measurement | Queries | Top-10 reorders |
-|---|---|---|
-| Caption baseline, all 5000 | 5000 | 1 |
-| Phrase benchmark | 318 | 0 |
-| Part 3's deployed-container capture | 8 queries / 40 results | 0 (scores equal to 4 dp) |
+> - **Primary endpoint:** phrase-set P@10 (`single` + `pair` strata).
+> - **Secondary:** caption R@1 and R@10.
+> - ViT-L/14 reranking is adopted **only if** the paired CI on the primary lies
+>   entirely above 0 **and** no secondary CI lies entirely below 0.
 
-Stage 2 re-scores ViT-B/32 candidates with exact cosine in the same 512-D space
-ChromaDB already searched. It corrects approximate-nearest-neighbour near-ties, and
-on this index the HNSW order is essentially exact already, so it corrects almost
-nothing. It is a correctness pass, not a reranker.
+## Primary endpoint
 
-**The ceiling says the experiment is worth running.** This was checked first,
-deliberately, because it costs nothing and could have closed the question for free:
+P@10 over the 303 `single` and `pair` queries. Paired bootstrap, 10 000 resamples.
 
-- recall@50 — the candidate pool ceiling — is **89.0 %**
-- recall@1 is **30.4 %**
-- so the correct image is *in the pool* for 89 % of queries but ranked first for
-  30 %
+| | baseline | + ViT-L/14 | paired delta | 95 % CI |
+|---|---|---|---|---|
+| **P@10, single + pair** | 29.90 % | **31.49 %** | **+1.58 pp** | **[+0.43, +2.77]** |
 
-A perfect reranker over this pool could win up to **58.6 pp of R@1**. Had R@1 sat
-near R@50, no reranker could have helped and the answer would have been settled
-here without a GPU. It does not, so the experiment proceeds.
+**Entirely above zero.** Condition one is met.
 
-That headroom is an upper bound on what is *possible*, not a prediction. It is
-equally consistent with ViT-L/14 winning nothing.
+## Secondary endpoints
 
-## What is built
+5 000 caption queries, seed 42, same index.
 
-| Piece | Status |
+| | baseline | + ViT-L/14 | paired delta | 95 % CI |
+|---|---|---|---|---|
+| **R@1** | 30.4 % | **35.3 %** | **+4.88 pp** | [+3.64, +6.16] |
+| **R@10** | 65.9 % | **70.5 %** | **+4.58 pp** | [+3.44, +5.72] |
+| MRR | 0.4212 | **0.4707** | +4.97 pp | [+4.04, +5.94] |
+| R@50 | 89.1 % | 89.0 % | −0.10 pp | [−0.22, +0.02] |
+
+Neither secondary CI lies below zero. **Condition two is met.**
+
+**R@50 not moving is the check that the arm is wired correctly.** Reranking reorders a
+pool; it cannot change what is in it. A rerank that moved the pool ceiling would be
+reaching outside the 50 candidates and the result would be unreadable.
+
+## Verdict
+
+**Adopted under the rule.** Both conditions hold, and this is recorded before any
+discussion of what it costs, because the rule was written to decide on accuracy alone.
+
+## Per stratum — and where the win is *not*
+
+| stratum | n | P@10 ceiling | baseline | + ViT-L/14 | delta | 95 % CI |
+|---|---|---|---|---|---|---|
+| single noun | 63 | 100 % | 86.3 % | **89.8 %** | +3.49 pp | [+0.48, +6.67] |
+| head category | 15 | 100 % | 63.3 % | **78.0 %** | +14.67 pp | [+5.33, +23.33] |
+| pair | 240 | 87.0 % | 15.1 % | 16.2 % | +1.08 pp | **[−0.13, +2.29]** |
+
+**On pair queries — the workload this project calls its real weakness — there is no
+detectable change.** The CI spans zero. The gain is concentrated on single nouns, head
+categories and captions: on queries CLIP already handled, ViT-L/14 handles them better;
+on the compositional failure, a bigger encoder of the same shape does not help. That is
+consistent with the diagnosis already on record, that the pair gap is a property of a
+single-vector text embedding rather than of capacity.
+
+## Stage 2 is now a reranker, and can be called one
+
+| | reorders in the top 10 |
 |---|---|
-| `notebooks/03_colab_index_vitl14.ipynb` | written, not run |
-| `scripts/import_vitl14.py` | written, validates ids/dim/norms before writing |
-| `scripts/evaluate_retrieval.py --rerank vit-l14` | written, fails with a clear message while the collection is absent |
-| `scripts/compare_runs.py` | written and tested; paired bootstrap CI |
+| exact cosine (what ships) | 1 of 5 000 captions, 0 of 318 phrases |
+| ViT-L/14 | **5 000 of 5 000**, **318 of 318** |
 
-Two design choices worth recording, because both prevent a specific failure:
+## What it costs
 
-**The notebook re-downloads the val2017 originals.** `data/images/` is empty; only
-256 px thumbnails survive locally. Encoding ViT-L/14 from thumbnails while ViT-B/32
-was encoded from full-resolution originals would confound the comparison
-permanently — a null result would be unreadable, because a weak reranker and a
-downscaled input look identical in the numbers.
+**RAM: +1.9 GB resident, +3.0 GB peak.** Measured on the same machine, one process per
+configuration, working set read after the engine finished loading:
 
-**The export is an `.npz`, not a ChromaDB directory.** `data/chroma_db` holds the
-live `images` collection. A Drive zip extracted over it would destroy the index the
-entire project depends on, and none of it is in git. `import_vitl14.py` adds a
-second collection beside the first and refuses to run if the id sets do not match
-exactly.
+| | working set | peak |
+|---|---|---|
+| `LOAD_RERANK_MODEL=False` | 1 359 MB | 1 771 MB |
+| `LOAD_RERANK_MODEL=True` | **3 280 MB** | **4 798 MB** |
 
-## Decision rule — fixed in advance, restated here
+**Latency: about +155 ms per query, not the +0.2 ms the evaluator reports.** The
+rescoring itself is 0.2 ms mean, 0.4 ms p95 — a dot product over 50 stored vectors. But
+the evaluator batch-encodes all 5 000 queries once, up front, and the product cannot:
+every search must encode its query with ViT-L/14's text tower as well as B/32's.
+Measured back to back on the same loaded machine:
 
-Committed in `ab4c677`, before any number existed:
+| text encode | mean | median | p95 |
+|---|---|---|---|
+| ViT-B/32 | 59.9 ms | 60.3 ms | 77.1 ms |
+| **ViT-L/14** | **155.6 ms** | 151.3 ms | 189.4 ms |
 
-- **Primary endpoint:** phrase-set P@10, `single` + `pair` strata.
-- **Secondary:** caption R@1 and R@10.
-- Adopted **only if** the paired bootstrap CI on the primary lies entirely above 0
-  **and** no secondary CI lies entirely below 0.
-- Adopted or not, this file records the added RAM, the added per-query latency, and
-  whatever recall the cost bought. The evaluator already prints the latency.
-- Any other outcome is a **negative result**: the collection stays buildable,
-  `LOAD_RERANK_MODEL` stays effectively off, and stage 2 keeps being described as a
-  correctness pass.
-- No iterating until a number moves. Not enabled because it is "close".
+Both figures are inflated by other work on this machine; the **2.6×** ratio is the
+comparison to trust. A text query measured at a host p50 of 78.5 ms would land near
+**235 ms**. The README's "about 80 ms" would stop being true.
 
-A single primary endpoint is stated because adopting on "either benchmark improves"
-is a two-endpoint fishing setup that doubles the false-positive rate.
+**Image size: +890 MB** of weights baked in, on top of 4.3 GB.
 
-## To finish this
+## What has not been done, and why
 
-1. Run `notebooks/03_colab_index_vitl14.ipynb` on a T4 (about 8 min, ~15 MB out).
-2. Download `vitl14_val2017.npz` from Drive → `ImageSearch`.
-3. Locally:
+**`LOAD_RERANK_MODEL` is still `False` and the container is unchanged.** The rule
+decides the finding, and the finding is that reranking works. Turning it on in the
+shipped configuration is a separate decision, with three things in it that no
+pre-registered accuracy rule was ever going to weigh:
 
+- the deploy target is a **free** Hugging Face Space, and this is +1.9 GB resident with
+  a 4.8 GB peak during load;
+- it roughly **triples** the headline query latency;
+- it rewrites the central claim of a report currently under review — "stage 2 is a
+  correctness pass, not a reranker" — which is the sort of thing a supervisor should
+  hear before reading it changed.
+
+The work to enable it is on the branch `vitl14-rerank`: one flag, the container
+argument, and the documents that say stage 2 is inert. Merging it is a person's call.
+
+## Reproducing
+
+```powershell
+python scripts/encode_vitl14.py                      # ~2 h 20 min on CPU, from data/val2017/
+python scripts/import_vitl14.py data/vitl14_val2017.npz
+python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json --save-scores runs/phrase-baseline-for-vitl14.json
+python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json --rerank vit-l14 --save-scores runs/phrase-vitl14.json
+python scripts/compare_runs.py runs/phrase-baseline-for-vitl14.json runs/phrase-vitl14.json --by-stratum
+python scripts/evaluate_retrieval.py --n 5000 --save-scores runs/caption-baseline-for-vitl14.json
+python scripts/evaluate_retrieval.py --n 5000 --rerank vit-l14 --save-scores runs/caption-vitl14.json
+python scripts/compare_runs.py runs/caption-baseline-for-vitl14.json runs/caption-vitl14.json
 ```
-python scripts/import_vitl14.py <path>/vitl14_val2017.npz
-python scripts/evaluate_retrieval.py --queries eval/phrase_queries_v1.json \
-    --rerank vit-l14 --save-scores reports/metrics/runs/phrase-vitl14.json
-python scripts/compare_runs.py reports/metrics/runs/phrase-off.json \
-    reports/metrics/runs/phrase-vitl14.json --by-stratum
-```
 
-Step 3 downloads `ViT-L-14.pt` (~890 MB) on first run for the query side. Only the
-text tower runs locally; the image embeddings come from the notebook.
-
-4. Repeat with the caption set for the secondary endpoint.
-5. Replace this file with the outcome, positive or negative, and check the startup
-   log actually reads `Reranker ready (ViT-L/14 cross-space scoring)` rather than
-   assuming the mode switched.
-
-## Until then
-
-Stage 2 is a correctness pass. It must not be called a reranker anywhere in the
-report, the README, or the API — including `/api/stats`, which currently advertises
-`"rerank_model": "ViT-L/14"` for a model that is not loaded (raised to Part 2 in
-`reports/handoff/for-part-2-stats-rerank-model.md`, removed from the tree on 2026-09-01, last present at `9c8554c`).
+`images_vitl14` holds 5 000 × 768 unit vectors; `import_vitl14.py` refuses ids that do
+not match the `images` collection, a dimension that is not 768, and vectors that are not
+L2-normalised.

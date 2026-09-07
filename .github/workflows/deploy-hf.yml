@@ -1,3 +1,19 @@
+# ============================================================================
+# DEAD AS OF 2026-09-01. This file cannot run, for two independent reasons, and
+# it is kept only because the Space it describes may still be created.
+#
+#   1. GitHub is no longer a remote. `origin` is GitLab (the submission repo),
+#      so nothing here is ever pushed to a GitHub Actions runner. This is the
+#      trap .gitlab-ci.yml warns about, one directory away from the warning:
+#      removing a remote silently disables the CI attached to it and leaves the
+#      workflow file in the tree looking alive.
+#   2. It triggers on `workflow_run` of a workflow named "CI", and
+#      `.github/workflows/ci.yml` was deleted in the same change. Even on
+#      GitHub it would never fire.
+#
+# The line below saying GitHub is the source of truth is what it meant when it
+# was written; it has not been true since 2026-08-28.
+# ============================================================================
 # Push the app to a Hugging Face Docker Space.
 #
 # GitHub stays the source of truth for code. The Space repo additionally holds

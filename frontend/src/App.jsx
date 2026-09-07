@@ -72,7 +72,9 @@ export default function App() {
     <div className="min-h-screen flex flex-col">
       <header className="sticky top-0 z-30 bg-ink-950/95 backdrop-blur border-b border-ink-800 px-4 py-3">
         <div className="max-w-6xl mx-auto flex items-center gap-5">
-          <span className="flex-shrink-0 text-sm text-paper">image search</span>
+          <span className="flex-shrink-0 text-sm font-medium tracking-tight text-paper">
+            image search
+          </span>
 
           <div className="flex-1 max-w-2xl">
             <SearchBar
@@ -113,7 +115,11 @@ export default function App() {
             pool={search.pool}
             pools={POOL_SIZES}
             onPoolChange={search.setPool}
-          />
+          >
+            {scoreBand && (
+              <ScoreNote mode={searchMode} band={scoreBand} imageSpaceLabel={imageSpaceLabel} />
+            )}
+          </PipelineStats>
         )}
 
         {hasResults && !isLoading && breakdownTerms.length > 1 && !search.showBreakdown && (
@@ -121,8 +127,9 @@ export default function App() {
             type="button"
             onClick={() => search.setShowBreakdown(true)}
             data-testid="breakdown-button"
-            className="mb-5 flex items-center gap-1.5 text-xs text-graphite-400
-                       hover:text-paper transition-colors"
+            className="mb-5 -ml-2 flex items-center gap-1.5 rounded px-2 py-1.5 text-xs
+                       text-graphite-400 hover:bg-ink-900 hover:text-paper
+                       transition-colors duration-150"
           >
             <Split size={13} />
             Search each term on its own ({breakdownTerms.join(', ')})
@@ -137,17 +144,13 @@ export default function App() {
         {isLoading && <SkeletonGrid count={search.topK} />}
 
         {showEmpty && (
-          <div className="py-20 text-center text-sm text-graphite-500">
+          <div className="py-20 text-center text-sm text-graphite-400">
             Nothing matched {described ? <span className="text-graphite-300">{described}</span> : 'that query'}.
             Try a single noun, which is what it handles best.
           </div>
         )}
 
         {!search.triggered && <EmptyState onPickExample={search.searchByText} />}
-
-        {hasResults && !isLoading && scoreBand && (
-          <ScoreNote mode={searchMode} band={scoreBand} imageSpaceLabel={imageSpaceLabel} />
-        )}
 
         {hasResults && !isLoading && (
           <ResultsGrid

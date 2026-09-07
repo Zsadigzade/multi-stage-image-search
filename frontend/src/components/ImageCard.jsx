@@ -18,13 +18,13 @@ function ScoreBar({ value, stage1, strength }) {
     >
       {strength !== null && (
         <span
-          className="relative block h-0.5 w-8 bg-ink-600"
+          className="relative block h-1 w-12 rounded-full bg-ink-600 overflow-hidden"
           role="img"
           aria-label={`${Math.round(strength * 100)} per cent of the measured range for this query type`}
         >
           <span
-            className="absolute inset-y-0 left-0 bg-paper"
-            style={{ width: `${Math.max(4, Math.round(strength * 100))}%` }}
+            className="absolute inset-y-0 left-0 rounded-full bg-paper"
+            style={{ width: `${Math.max(8, Math.round(strength * 100))}%` }}
           />
         </span>
       )}
@@ -32,6 +32,35 @@ function ScoreBar({ value, stage1, strength }) {
         {value.toFixed(3)}
       </span>
     </span>
+  )
+}
+
+/**
+ * An action that is always there.
+ *
+ * These two used to live in an overlay that appeared on hover, so on the page as it
+ * shipped there was nothing to say the heatmap existed until the pointer happened to
+ * cross a photograph -- and nothing at all on a touch screen. They sit in the caption
+ * now, dimmed until the card is hovered or focused but always rendered, always
+ * clickable and always reachable by tab.
+ */
+function CardAction({ label, Icon, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+      aria-label={label}
+      title={label}
+      className="grid h-7 w-7 place-items-center rounded text-graphite-500
+                 opacity-70 transition-[color,opacity,background-color] duration-150
+                 hover:bg-ink-800 hover:text-paper hover:opacity-100
+                 focus-visible:opacity-100 group-hover:opacity-100"
+    >
+      <Icon size={13} />
+    </button>
   )
 }
 
@@ -54,7 +83,8 @@ export default function ImageCard({
     <figure className="group relative">
       <div
         className={clsx(
-          'relative aspect-square overflow-hidden bg-ink-900 border transition-colors duration-150',
+          'relative aspect-square overflow-hidden rounded-md bg-ink-900 border',
+          'transition-[border-color,transform] duration-150 group-hover:-translate-y-0.5',
           isTopResult ? 'border-graphite-400' : 'border-ink-800 group-hover:border-graphite-500'
         )}
       >
@@ -62,7 +92,7 @@ export default function ImageCard({
 
         {imgError ? (
           <div className="absolute inset-0 flex items-center justify-center px-2 text-center">
-            <span className="measure text-micro text-ink-600">{result.filename}</span>
+            <span className="measure text-micro text-graphite-600">{result.filename}</span>
           </div>
         ) : (
           <img
@@ -78,10 +108,18 @@ export default function ImageCard({
           />
         )}
 
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-0 z-20 rounded-br-md rounded-tl-md bg-ink-950/70
+                     px-1.5 py-0.5 measure text-micro text-graphite-300 backdrop-blur-sm"
+        >
+          {rank !== undefined ? String(rank).padStart(2, '0') : ''}
+        </span>
+
         <button
           type="button"
           onClick={() => onOpenPreview(result)}
-          className="absolute inset-0 z-10 cursor-zoom-in"
+          className="absolute inset-0 z-10 cursor-zoom-in rounded-md"
           aria-label={`Preview ${result.filename}`}
         />
 
@@ -92,44 +130,30 @@ export default function ImageCard({
             className="absolute inset-x-0 bottom-0 z-20 h-0.5 bg-paper"
           />
         )}
-
-        <div
-          className="absolute inset-0 z-20 flex items-end justify-center gap-2 pb-3 bg-ink-950/0
-                     opacity-0 pointer-events-none transition-opacity duration-150
-                     group-hover:opacity-100 group-hover:bg-ink-950/70
-                     focus-within:opacity-100 focus-within:bg-ink-950/70
-                     [&>button]:pointer-events-auto"
-        >
-          {query && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onOpenHeatmap(result) }}
-              className="btn flex items-center gap-1.5 bg-ink-950/80 text-micro"
-              title="Show which regions matched"
-            >
-              <Eye size={12} />
-              Heatmap
-            </button>
-          )}
-          <button
-            onClick={(e) => { e.stopPropagation(); onSimilarSearch(result) }}
-            className="btn flex items-center gap-1.5 bg-ink-950/80 text-micro"
-            title="Search with this photo as the query"
-          >
-            <Search size={12} />
-            Similar
-          </button>
-        </div>
       </div>
 
-      <figcaption className="flex items-baseline justify-between gap-2 pt-1.5">
-        <span className="measure text-micro text-graphite-500" aria-label={`Rank ${rank}`}>
-          {rank !== undefined ? String(rank).padStart(2, '0') : ''}
-        </span>
+      <figcaption className="flex items-center gap-2 pt-2">
+        <span className="sr-only">Rank {rank}</span>
         <ScoreBar
           value={result.rerank_score}
           stage1={result.retrieval_score}
           strength={strength}
         />
+
+        <span className="ml-auto flex items-center gap-0.5">
+          {query && (
+            <CardAction
+              label="Heatmap: show which regions matched"
+              Icon={Eye}
+              onClick={() => onOpenHeatmap(result)}
+            />
+          )}
+          <CardAction
+            label="Similar: search with this photo as the query"
+            Icon={Search}
+            onClick={() => onSimilarSearch(result)}
+          />
+        </span>
       </figcaption>
     </figure>
   )

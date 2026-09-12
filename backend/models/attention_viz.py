@@ -71,10 +71,27 @@ OUTSIDE_CROP_DIM = 0.85
 
 CROP_EDGE_WIDTH = 2
 
-# Cyan is 343 away in L1 from the nearest colour INFERNO can produce, so the boundary
-# can never be read as heat. A stroke that the colormap could have drawn would trade one
-# misreading for another.
-CROP_EDGE_RGB = (0, 229, 229)
+# The stroke must be a colour the colormap cannot draw, or it trades one misreading for
+# another. Cyan satisfied that against INFERNO -- 343 away in L1 -- and stopped
+# satisfying it the moment INFERNO was replaced by the blue-to-yellow ramp above, whose
+# cold half runs through (86, 170, 224). Measured against the ramp actually in use, cyan
+# is 151 away and its nearest neighbour is that light blue, so the crop boundary and the
+# low end of the map became the same colour on screen.
+#
+# Twelfth renderer defect, and the same shape as the others: a constant that was correct
+# when written, justified against something that later changed underneath it.
+#
+# Two criteria, because the first one alone picked a worse colour than the one it
+# replaced. L1 distance over the ramp entries the renderer can actually paint (index
+# >= COLORMAP_FLOOR) says magenta 333, green 382, cyan 151 -- so magenta looks like the
+# answer. It is not: "reads as heat" is not symmetric across channels. Magenta's red is
+# 255, the same as the warm end of the ramp, so anything that locates the hot region by
+# red -- which is what a reader does, and what the localisation tests do -- scores the
+# crop boundary as the hottest thing in the frame. Three tests failed on exactly that.
+#
+# So the stroke must be far from the ramp *and* dark in red. Green is 0 in red and 382
+# from anything paintable; cyan was 0 in red and only 151 away.
+CROP_EDGE_RGB = (0, 255, 0)
 
 TOP_PATCHES = 3
 

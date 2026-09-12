@@ -769,16 +769,25 @@ def test_the_crop_boundary_is_marked_in_a_colour_the_colormap_cannot_make():
     """
     The boundary still has to be readable once the dimming stops shouting it. A stroke
     does that in two pixels instead of a third of the frame -- but only if it cannot be
-    mistaken for heat, so it is cyan, and INFERNO runs black to red to yellow to white
-    without ever putting green and blue above red.
+    mistaken for heat.
 
-    Asserted as cyan-dominance rather than as the exact value: the overlay is written
-    as JPEG and 4:2:0 chroma subsampling pulls a two-pixel saturated line off its exact
-    colour -- the vertical edges land near (79, 196, 197), never (0, 229, 229). What
-    survives, and what the reader needs, is that no colour on the ramp looks like this.
+    This test used to read `cv2.COLORMAP_INFERNO`, and went on reading it after the
+    renderer replaced INFERNO with the blue-to-yellow ramp in `attention_viz`. So it was
+    measuring the stroke against a colormap that no longer drew anything: cyan is 343
+    from INFERNO and **151** from the ramp actually in use, whose cold half runs through
+    (86, 170, 224). The crop boundary and the low end of the map had become the same
+    colour on screen and this assertion did not notice. It reads `COLORMAP` now, so the
+    thing asserted and the thing drawn cannot drift apart again.
+
+    Written against `CROP_EDGE_RGB` rather than one named colour, for the same reason.
+    The predicate is the stroke's own channel ordering -- every channel the stroke sets
+    high must beat every channel it sets low -- because the overlay is written as JPEG
+    and 4:2:0 chroma subsampling pulls a two-pixel saturated line a long way off its
+    exact value. A vertical edge of pure (0, 255, 0) renders at about (77, 202, 76). The
+    ordering survives that; the value does not.
     """
     import cv2
-    from models.attention_viz import CROP_EDGE_RGB, crop_box, generate_heatmap
+    from models.attention_viz import COLORMAP, CROP_EDGE_RGB, crop_box, generate_heatmap
 
     photo = _textured_photo(640, 426)
     out = np.array(
@@ -786,32 +795,33 @@ def test_the_crop_boundary_is_marked_in_a_colour_the_colormap_cannot_make():
     ).astype(int)
     left, top, right, bottom = crop_box(640, 426)
 
-    def cyan_dominant(pixels):
-        return (pixels[:, 1] > pixels[:, 0] + 40) & (pixels[:, 2] > pixels[:, 0] + 40)
+    high = [c for c in range(3) if CROP_EDGE_RGB[c] >= 128]
+    low = [c for c in range(3) if CROP_EDGE_RGB[c] < 128]
+    assert high and low, "a stroke colour with no dark channel cannot be told from the ramp"
+
+    def stroke_like(pixels):
+        keep = np.ones(len(pixels), dtype=bool)
+        for h in high:
+            for lo in low:
+                keep &= pixels[:, h] > pixels[:, lo] + 40
+        return keep
 
     for name, band in (
         ("left", out[top + 10 : bottom - 10, left : left + 2]),
         ("top", out[top : top + 2, left + 10 : right - 10]),
     ):
-        assert cyan_dominant(band.reshape(-1, 3)).mean() > 0.95, f"the {name} edge is not stroked"
+        assert stroke_like(band.reshape(-1, 3)).mean() > 0.95, f"the {name} edge is not stroked"
 
-    ramp = (
-        cv2.cvtColor(
-            cv2.applyColorMap(np.arange(256, dtype=np.uint8).reshape(-1, 1), cv2.COLORMAP_INFERNO),
-            cv2.COLOR_BGR2RGB,
-        )
-        .reshape(-1, 3)
-        .astype(int)
-    )
-    assert not cyan_dominant(ramp).any(), "INFERNO can draw the edge colour; it can be read as heat"
+    ramp = cv2.cvtColor(COLORMAP, cv2.COLOR_BGR2RGB).reshape(-1, 3).astype(int)
+    assert not stroke_like(ramp).any(), "the colormap can draw the edge colour; it reads as heat"
 
     nearest = int(np.abs(ramp - np.array(CROP_EDGE_RGB, int)).sum(axis=1).min())
-    assert nearest > 150, f"the edge colour is only {nearest} from a colour INFERNO makes"
+    assert nearest > 250, f"the edge colour is only {nearest} from a colour the ramp makes"
 
 
 def test_the_boundary_stroke_stays_inside_the_crop_it_marks():
     """A stroke painted outside the box would claim the model saw a strip it did not."""
-    from models.attention_viz import crop_box, generate_heatmap
+    from models.attention_viz import CROP_EDGE_RGB, crop_box, generate_heatmap
 
     photo = _textured_photo(640, 426)
     out = np.array(Image.open(io.BytesIO(generate_heatmap(photo, np.zeros(49)))).convert("RGB"))
@@ -820,8 +830,13 @@ def test_the_boundary_stroke_stays_inside_the_crop_it_marks():
     beyond = np.concatenate(
         [out[:, : left - 2].reshape(-1, 3), out[:, right + 2 :].reshape(-1, 3)]
     ).astype(int)
-    cyan = (beyond[:, 1] > beyond[:, 0] + 40) & (beyond[:, 2] > beyond[:, 0] + 40)
-    assert not cyan.any(), "the stroke was painted outside the crop"
+    high = [c for c in range(3) if CROP_EDGE_RGB[c] >= 128]
+    low = [c for c in range(3) if CROP_EDGE_RGB[c] < 128]
+    stroke_like = np.ones(len(beyond), dtype=bool)
+    for h in high:
+        for lo in low:
+            stroke_like &= beyond[:, h] > beyond[:, lo] + 40
+    assert not stroke_like.any(), "the stroke was painted outside the crop"
 
 
 def test_a_lone_painted_patch_is_dropped_but_a_pair_is_kept():

@@ -15,7 +15,7 @@
         <mxCell id="browser" value="Browser&#xa;React 18 + Vite + Tailwind + TanStack Query" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="46" y="116" width="940" height="104" as="geometry" />
         </mxCell>
-        <mxCell id="b1" value="SearchBar&#xa;text / upload / URL" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
+        <mxCell id="b1" value="SearchBar&#xa;text / upload / URL / camera" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
           <mxGeometry x="68" y="152" width="168" height="44" as="geometry" />
         </mxCell>
         <mxCell id="b2" value="ResultsGrid&#xa;ImageCard" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#3D6EA8;strokeColor=#3D6EA8;fillColor=#F2F6FB;" vertex="1" parent="1">
@@ -53,7 +53,7 @@
         <mxCell id="r1" value="/api/search/text&#xa;query, top_k, pool" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="242" y="380" width="172" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="r2" value="/api/search/image&#xa;upload, never indexed" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+        <mxCell id="r2" value="/api/search/image + URL&#xa;upload, never indexed" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="428" y="380" width="172" height="44" as="geometry" />
         </mxCell>
         <mxCell id="r3" value="/api/similar/{id}&#xa;stored embedding" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
@@ -62,7 +62,7 @@
         <mxCell id="r4" value="/api/images/{id}/heatmap — query-conditional" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="68" y="436" width="292" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="r5" value="/api/stats — what is LOADED, not configured" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+        <mxCell id="r5" value="/api/stats + /health + /metrics&#xa;loaded models and readiness" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="374" y="436" width="292" height="44" as="geometry" />
         </mxCell>
         <mxCell id="r6" value="/media/thumbnails — StaticFiles" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
@@ -78,7 +78,7 @@
         <mxCell id="s2" value="Stage 2  re-scoring&#xa;&#xa;exact cosine over the candidates&#xa;SAME ViT-B/32 space&#xa;correctness pass, not a reranker&#xa;&#xa;0 reorders in 318 phrase queries" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#C07A2B;fillColor=#FBF5EE;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
           <mxGeometry x="370" y="594" width="288" height="176" as="geometry" />
         </mxCell>
-        <mxCell id="s3" value="Stage 3  explanation&#xa;&#xa;gradient × activation, ViT @75 %&#xa;7×7 grid mapped through the&#xa;CENTRE CROP, not the whole image&#xa;&#xa;on demand, cached per render version" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#48865C;fillColor=#F3F8F4;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
+        <mxCell id="s3" value="Stage 3  explanation&#xa;&#xa;text → CLIP gradient × activation&#xa;image → DINOv2 patch similarity&#xa;7×7 / 16×16 grids respect each crop&#xa;&#xa;on demand, cached per render version" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontColor=#2F2B28;strokeColor=#48865C;fillColor=#F3F8F4;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
           <mxGeometry x="672" y="594" width="288" height="176" as="geometry" />
         </mxCell>
         <mxCell id="e3" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#2F2B28;" edge="1" parent="1" source="api" target="engine">
@@ -103,7 +103,7 @@
         <mxCell id="d3" value="thumbnails&#xa;5 000 × 256 px" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="524" y="878" width="214" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="d4" value="heatmap cache&#xa;keyed by RENDER_VERSION" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
+        <mxCell id="d4" value="heatmap cache&#xa;keyed by render fingerprint" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#6D5B93;strokeColor=#6D5B93;fillColor=#F5F3F8;" vertex="1" parent="1">
           <mxGeometry x="752" y="878" width="214" height="44" as="geometry" />
         </mxCell>
         <mxCell id="e6" style="edgeStyle=none;sketch=1;jiggle=2;html=1;strokeColor=#6D5B93;" edge="1" parent="1" source="s1" target="d1">
@@ -136,7 +136,7 @@
         <mxCell id="evalb" value="Offline — evaluation&#xa;measured outside the app" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#B4553F;strokeColor=#B4553F;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="1026" y="556" width="488" height="260" as="geometry" />
         </mxCell>
-        <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses&#xa;&#xa;evaluate_image_search.py — image-to-image, per space" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
+        <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_image_search.py — image-to-image, per space&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
           <mxGeometry x="1056" y="590" width="428" height="140" as="geometry" />
         </mxCell>
         <mxCell id="evnote" value="50 queries re-run through the real SearchEngine:&#xa;the benchmark is not the product" style="text;html=1;align=center;fontFamily=Architects Daughter;fontSize=11;fontColor=#B4553F;" vertex="1" parent="1">
@@ -149,14 +149,14 @@
         <mxCell id="p1" value="node:build&#xa;npm run build → dist" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
           <mxGeometry x="1052" y="878" width="138" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="p2" value="python:deps&#xa;venv + CLIP weights" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
+        <mxCell id="p2" value="python:deps&#xa;CPU models + weights" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
           <mxGeometry x="1202" y="878" width="138" height="44" as="geometry" />
         </mxCell>
         <mxCell id="p3" value="runtime&#xa;uvicorn, index baked in" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#2F2B28;fillColor=#F4F3F1;" vertex="1" parent="1">
           <mxGeometry x="1352" y="878" width="138" height="44" as="geometry" />
         </mxCell>
 
-        <mxCell id="notes" value="·  Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.&#xa;·  /api/stats reports the model that was LOADED and the saliency that actually runs. A config value is a plan; a loaded model is a fact.&#xa;·  The heatmap grid describes CLIP's centre crop. Stretching it over the whole image displaced it by 92 px on a 640×426 photo." style="text;html=1;align=left;fontFamily=Architects Daughter;fontSize=12;fontColor=#8A8178;" vertex="1" parent="1">
+        <mxCell id="notes" value="·  Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.&#xa;·  /api/stats reports the model that was LOADED and the saliency that actually runs. A config value is a plan; a loaded model is a fact.&#xa;·  Text heatmaps use CLIP's centre crop; image heatmaps use DINOv2's 16×16 crop. Stretching either grid over the whole image misregisters the explanation." style="text;html=1;align=left;fontFamily=Architects Daughter;fontSize=12;fontColor=#8A8178;" vertex="1" parent="1">
           <mxGeometry x="46" y="1010" width="1468" height="80" as="geometry" />
         </mxCell>
       </root>

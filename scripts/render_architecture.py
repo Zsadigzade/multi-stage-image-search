@@ -144,7 +144,7 @@ RX, RW = 1026, 488
 band(LX, 116, LW, 104, "Browser", BLUE, "React 18 + Vite + Tailwind + TanStack Query")
 for i, (lab, sub) in enumerate(
     [
-        ("SearchBar", "text / upload / URL"),
+        ("SearchBar", "text / upload / URL / camera"),
         ("ResultsGrid", "ImageCard"),
         ("PreviewModal", "heatmap on demand"),
         ("PipelineStats", "per-stage ms"),
@@ -165,7 +165,7 @@ chip(LX + 22, 380, 150, "rate limiter", RED, "30 / min / IP")
 for i, (lab, sub) in enumerate(
     [
         ("/api/search/text", "query, top_k, pool"),
-        ("/api/search/image", "upload, never indexed"),
+        ("/api/search/image + URL", "upload, never indexed"),
         ("/api/similar/{id}", "stored embedding"),
     ]
 ):
@@ -173,7 +173,7 @@ for i, (lab, sub) in enumerate(
 for i, (lab, sub) in enumerate(
     [
         ("/api/images/{id}/heatmap", "query-conditional"),
-        ("/api/stats", "what is LOADED, not configured"),
+        ("/api/stats + /health + /metrics", "loaded models and readiness"),
         ("/media/thumbnails", "StaticFiles"),
     ]
 ):
@@ -207,9 +207,9 @@ stages = [
         GREEN,
         "Stage 3  explanation",
         [
-            "gradient x activation, ViT @75 %",
-            "7x7 grid mapped through the",
-            "CENTRE CROP, not the whole image",
+            "text -> CLIP gradient x activation",
+            "image -> DINOv2 patch similarity",
+            "7x7 / 16x16 grids respect each crop",
             "on demand, cached per render version",
         ],
     ),
@@ -237,7 +237,7 @@ for i, (lab, sub) in enumerate(
         ("images", "5 000 x 512-D, CLIP"),
         ("images_dinov2_b14", "5 000 x 768-D, DINOv2"),
         ("thumbnails", "5 000 x 256 px"),
-        ("heatmap cache", "keyed by RENDER_VERSION"),
+        ("heatmap cache", "keyed by render fingerprint"),
     ]
 ):
     chip(LX + 22 + i * 228, 878, 214, lab, PURPLE, sub)
@@ -267,11 +267,12 @@ band(RX, 600, RW, 230, "Offline — evaluation", RED, "measured outside the app"
 evals = [
     ("evaluate_retrieval.py", "captions: R@k, MRR"),
     ("build_query_set.py", "318 phrase queries, stratified"),
+    ("evaluate_image_search.py", "image-to-image, per space"),
     ("evaluate_heatmap.py", "pointing game, 1 200 objects"),
     ("diagnose_heatmap_category.py", "why one category misses"),
 ]
 for i, (lab, sub) in enumerate(evals):
-    y = 628 + i * 38
+    y = 628 + i * 30
     text(RX + 30, y + 18, lab, 13, INK, font=MONO)
     text(RX + RW - 30, y + 18, sub, 11, MUTED, "end")
     rough_line(RX + 30, y + 28, RX + RW - 30, y + 28, MUTED, 0.9, passes=1, opacity=0.5)
@@ -282,7 +283,7 @@ band(RX, 840, RW, 122, "Deployment", INK, "Dockerfile, three stages")
 for i, (lab, sub) in enumerate(
     [
         ("node:build", "npm run build -> dist"),
-        ("python:deps", "venv + CLIP weights"),
+        ("python:deps", "CPU models + weights"),
         ("runtime", "uvicorn, index baked in"),
     ]
 ):
@@ -292,7 +293,7 @@ rough_line(46, 1000, W - 46, 1000, MUTED, 1.1, passes=1, opacity=0.5)
 notes = [
     "Uploads are queries, never corpus — an index that grows when someone searches invalidates every accuracy number measured from it.",
     "/api/stats reports the model that was LOADED and the saliency that actually runs. A config value is a plan; a loaded model is a fact.",
-    "The heatmap grid describes CLIP's centre crop. Stretching it over the whole image displaced it by 92 px on a 640x426 photo.",
+    "Text heatmaps use CLIP's centre crop; image heatmaps use DINOv2's 16x16 crop. Stretching either grid over the whole image misregisters the explanation.",
 ]
 for i, n in enumerate(notes):
     text(46, 1030 + i * 24, "·  " + n, 12.5, MUTED)

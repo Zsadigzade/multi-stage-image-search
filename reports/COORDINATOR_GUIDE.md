@@ -46,8 +46,13 @@ query -> embedding -> ChromaDB retrieval -> exact cosine re-score -> results
 
 ## Likely questions
 
-**Is stage 2 a reranker?** Not by default. It is exact cosine re-scoring in the
-same embedding space. It corrects approximate ordering among retrieved images.
+**Is stage 2 a reranker?** Not in the demo you are watching. On the laptop it is
+exact cosine re-scoring in the same embedding space — it corrects approximate
+ordering among retrieved images and nothing more: 1 reorder in 5,000 caption
+queries. The Docker image turns on a second model, ViT-L/14, which *is* a
+reranker; it was adopted under a rule fixed before the number existed (P@10
++1.58 pp, CI [+0.43, +2.77]) and is off here because it costs +155 ms per query
+and 1.9 GB of RAM. `/api/stats` names whichever is actually loaded.
 
 **Why does an unsupported query still return results?** Nearest-neighbour
 search always ranks the available corpus. There is no calibrated “no match”

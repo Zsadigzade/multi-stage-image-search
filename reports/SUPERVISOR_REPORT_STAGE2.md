@@ -26,12 +26,63 @@
 > |---|---|
 > | Image queries ranked by CLIP, P@10 **72.2 %** | **DINOv2 ViT-B/14**, P@10 **80.9 %**, +8.7 pp CI [+6.6, +10.8] — `metrics/dinov2-image-search.md` |
 > | One saliency mechanism, CLIP | **Three**, chosen by query type; an image query is explained by the model that ranked it, +27.5 pp over what it replaced — `metrics/dino-saliency.md` |
-> | 42 vitest, 213 pytest | 106 vitest, 287 pytest |
+> | 42 vitest, 213 pytest | 109 vitest, 329 pytest |
 > | Candidate pool fixed at 50 | A request parameter, default 50, capped at 200 |
 >
 > Also measured since, and not covered here at all: **the corpus is closed-domain** —
 > `metrics/corpus-scope.md`. [`TECHNICAL_REFERENCE.md`](TECHNICAL_REFERENCE.md) is the
 > living document and is current.
+
+---
+
+> ### Second addendum — added 2026-09-12, body still unchanged
+>
+> Two claims in the body have since become false rather than merely superseded.
+> They are corrected here and left standing there, so the record of what was
+> believed on 2026-08-26 survives intact.
+>
+> **1. §3.1 and §9 say the ViT-L/14 collection was never built and the
+> pre-registered rule therefore took its fallback. Both were true when written and
+> neither is true now.** The collection was built on this laptop's CPU on
+> 2026-09-07 — 5 000 vectors, about 2 h 20 min at 1.55 s/image — and the arm was
+> measured against the rule quoted verbatim in §3.1, which was **not** renegotiated.
+>
+> | Endpoint | baseline | + ViT-L/14 | paired delta | 95 % CI |
+> |---|---|---|---|---|
+> | **P@10, single + pair** (primary) | 29.90 % | **31.49 %** | **+1.58 pp** | **[+0.43, +2.77]** |
+> | caption R@1 | 30.4 % | **35.3 %** | +4.88 pp | [+3.64, +6.16] |
+> | caption R@10 | 65.9 % | **70.5 %** | +4.58 pp | [+3.44, +5.72] |
+> | caption R@50 | 89.1 % | 89.0 % | −0.10 pp | [−0.22, +0.02] |
+>
+> The primary CI lies entirely above zero and no secondary CI lies below it, so
+> **the rule adopts it.** R@50 not moving is the check that a reranker only
+> reorders its own pool. **The pair stratum on its own does not move** (CI spans
+> zero): a larger encoder of the same shape does not fix composition.
+>
+> **Where it is switched on is a separate decision from whether the rule adopted
+> it, and the two came out differently.** It costs +1.9 GB resident, a 4.8 GB peak
+> while loading, and **+155 ms of ViT-L/14 text encoding on every query** against
+> ViT-B/32's 59.9 ms. So:
+>
+> | Where | `LOAD_RERANK_MODEL` | Stage 2 is |
+> |---|---|---|
+> | Docker image (`Dockerfile`) | `True` | a real reranker — ViT-L/14, reorders 5000/5000 caption and 318/318 phrase queries |
+> | Laptop default (`backend/.env`, `RUN_ME.bat`) | `False` | a correctness pass — exact cosine in the same ViT-B/32 space, 1 reorder in 5 000 |
+>
+> **So every sentence in this report calling stage 2 a correctness pass is still
+> true of the configuration it was measured in, and false of the container.**
+> `/api/stats` reports the loaded model, never the configured one, so the running
+> system always says which of the two it is. `metrics/vitl14-rerank.md`.
+>
+> **2. §9 says image-to-image retrieval "has never been measured against a
+> protocol".** It has: `metrics/DINOV2_PROTOCOL.md` and
+> `metrics/dinov2-image-search.md`, registered in `2bb7485` before the first
+> DINOv2 vector existed.
+>
+> Also since, and not covered here at all: **eleven defects have been found in the
+> heatmap *renderer*, none in the saliency map** — `metrics/overlay-rendering.md`.
+> Every transform involved is monotone, so **no localisation figure in this report
+> moved.**
 
 ---
 
@@ -299,6 +350,12 @@ remains open. `reports/metrics/vitl14-rerank.md` carries the status in place of 
 result, and says in its first line that nothing in it should be read as evidence
 either way.
 
+> 🔴 **No longer true — measured 2026-09-07, on CPU rather than a GPU session.**
+> The rule above was judged unchanged and **adopts** the arm: primary P@10
+> +1.58 pp, CI [+0.43, +2.77]. It is enabled in the container and off on the
+> laptop, for a reason that is about cost and not about the rule. See the second
+> addendum at the top of this report and `reports/metrics/vitl14-rerank.md`.
+
 What *is* settled without the GPU session: stage 2 is inert today (1 reorder in
 5 000 caption queries, 0 in 318 phrase queries, 0 across the deployed capture's 40
 results), and the pool ceiling says the experiment is worth running — the correct
@@ -555,7 +612,7 @@ number is exactly when a plausible one gets invented.
 | Marker | Source | Resolution |
 |---|---|---|
 | prompt template effect | `reports/metrics/prompt-template.md` | **Measured.** No improvement on the primary endpoint; single template regressed single-noun P@5 by 3.17 pp, CI clear of zero. Default ships `off`. |
-| ViT-L/14 rerank outcome | `reports/metrics/vitl14-rerank.md` | **Fallback taken.** The collection was not built — it needs a GPU session that has not run. Stage 2 remains a correctness pass and the question remains open. |
+| ViT-L/14 rerank outcome | `reports/metrics/vitl14-rerank.md` | **Fallback taken.** The collection was not built — it needs a GPU session that has not run. Stage 2 remains a correctness pass and the question remains open. 🔴 **Reopened and closed 2026-09-07:** built on CPU, measured, **rule adopts it** (+1.58 pp, CI [+0.43, +2.77]). On in the container, off on the laptop. Second addendum, top of this report. |
 | clean interleaved container-vs-host latency | `reports/metrics/container-vs-host-latency.md` | **Measured.** Paired delta −2.8 ms, 95 % CI [−14.2, +8.6]; no detectable containerisation cost. |
 | `/api/stats` rerank_model fix | `backend/app.py` | **Fixed.** Reports the loaded model or `null`, with `rerank_mode` alongside; two tests assert both states; verified over HTTP in the container. |
 | final test count | `pytest --collect-only` | **184** — 169 fast, 15 model-backed, plus 42 vitest. |
@@ -565,6 +622,11 @@ Also pending, not a number: image-to-image retrieval
 protocol. Part 1 §1.6 defines one. If it does not land, this report should say
 plainly that the image-query modes are unmeasured, since they are demonstrable
 but unquantified.
+
+> ✅ **It landed.** `metrics/DINOV2_PROTOCOL.md` was registered in `2bb7485` before
+> the first DINOv2 vector existed; `metrics/dinov2-image-search.md` carries the
+> result. 500 queries, P@10 **80.9 %** against CLIP's **72.2 %** and a **3.9 %**
+> random control. The image-query modes are no longer unquantified.
 
 ---
 

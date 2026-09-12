@@ -211,10 +211,16 @@ ones, so both must be present or neither.
   collection, and the caller falls back to exact cosine. A partial rerank would mix two
   incomparable score scales in one ranking.
 
-**Likely question — "so is this a reranker?"** No. In `exact-cosine` mode it re-scores
-ANN output in the *same* space, so it can only fix near-ties. Measured: 1 reorder in 5 000
-caption queries, 0 in 318 phrase queries. The docs, the code and `/api/stats` all call it
-a correctness pass.
+**Likely question — "so is this a reranker?"** It depends which mode is loaded, and the
+honest answer names both. In `exact-cosine` mode — the laptop default, and what every
+published number was measured under — it re-scores ANN output in the *same* space, so it
+can only fix near-ties: 1 reorder in 5 000 caption queries, 0 in 318 phrase queries. That
+is a correctness pass and is described as one. In `vit-l14` mode, which the Docker image
+turns on, it is a genuine second model in a 768-D space and reorders **5000/5000** caption
+and **318/318** phrase queries; it was adopted 2026-09-07 under a rule pre-registered in
+`ab4c677` (P@10 +1.58 pp, CI [+0.43, +2.77]) and is off by default because it costs
++155 ms per query and 1.9 GB resident. `/api/stats` reports the loaded model, so the
+running system says which of the two it is rather than repeating the config.
 
 ---
 

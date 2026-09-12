@@ -65,8 +65,14 @@ image query ─> DINOv2 ──────────┘              │
 
 - Text retrieval: CLIP ViT-B/32, 512-dimensional unit vectors.
 - Image retrieval: DINOv2 ViT-B/14, its own indexed collection.
-- Stage 2: exact cosine over retrieved candidates; it is a correctness pass,
-  not a second model in the default configuration.
+- Stage 2 is two different things, and which one you get depends on where it
+  runs. On the laptop (`RUN_ME.bat`, `backend/.env`) it is exact cosine in the
+  same ViT-B/32 space — a **correctness pass**, 1 reorder in 5,000 caption
+  queries. In the Docker image it is **ViT-L/14 reranking**, adopted 2026-09-07
+  under a rule registered before the number existed (P@10 +1.58 pp, CI
+  [+0.43, +2.77]); it is off by default because it costs +155 ms per query and
+  1.9 GB of RAM. `/api/stats` always reports the model that is loaded, never the
+  one that is configured, so the running system tells you which it is.
 - Explanation: CLIP gradient-times-activation for text, DINOv2 patch similarity
   for image queries.
 - Storage: persistent ChromaDB with cosine distance.

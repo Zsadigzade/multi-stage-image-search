@@ -123,6 +123,14 @@ ceiling, and the paired comparisons are unaffected.
 cropping, not an empty map, and not the renderer. See
 [heatmap-refrigerator.md](heatmap-refrigerator.md).
 
+**Two more, found the same way.** `chair`/medium (4/23, p = 0.000) and `person`/large
+(74/107, p = 0.001) both miss their band for reasons unrelated to refrigerator's — chair
+because CLIP's representation is entangled with the person sitting in it, person/large for
+three separate causes including one that is a grid-quantisation artefact on the metric, not
+the map. A fourth attempt at fixing the map algorithmically (subtracting the
+query-independent baseline saliency) was measured and lost. See
+[heatmap-chair-person.md](heatmap-chair-person.md).
+
 ## Two other things fixed alongside
 
 **A map with nothing positive is no longer rendered.** Min-max normalisation over

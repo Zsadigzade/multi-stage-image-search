@@ -6,10 +6,10 @@ import sys
 MEDIA = os.path.join(os.path.dirname(__file__), "..", "media")
 
 VIEWPORT = {"width": 1280, "height": 900}
-QUERY = "a dog on grass"
+QUERY = "a red double decker bus"
 
 
-def main(base: str) -> int:
+def main(base: str, query: str = QUERY) -> int:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -23,7 +23,7 @@ def main(base: str) -> int:
         page = browser.new_page(viewport=VIEWPORT, device_scale_factor=2)
         page.goto(base, wait_until="networkidle")
 
-        page.fill("input[type='text']", QUERY)
+        page.fill("input[type='text']", query)
         page.keyboard.press("Enter")
         page.wait_for_selector("[data-testid='pipeline-stats']", timeout=60_000)
         page.wait_for_timeout(1500)
@@ -43,4 +43,9 @@ def main(base: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"))
+    sys.exit(
+        main(
+            sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000",
+            sys.argv[2] if len(sys.argv) > 2 else QUERY,
+        )
+    )

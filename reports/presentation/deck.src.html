@@ -386,7 +386,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 1 ................................................................. -->
 <section class="slide title-slide" id="s1">
-  <div class="rail"><span>Multi-Stage Image Search</span><span class="stage">01 / 16</span></div>
+  <div class="rail"><span>Multi-Stage Image Search</span><span class="stage">01 / 18</span></div>
   <div>
     <h1>Find a photo by describing it, then see why the model picked it</h1>
     <p class="lead" style="margin-top:18px">You type words. The system searches 5000 photos and
@@ -420,7 +420,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 2 ................................................................. -->
 <section class="slide" id="s2">
-  <div class="rail"><span>What it is</span><span class="stage">02 / 16</span></div>
+  <div class="rail"><span>What it is</span><span class="stage">02 / 18</span></div>
   <h2>What the app looks like</h2>
   <div class="cols wide-left">
     <figure>
@@ -454,7 +454,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 3 ................................................................. -->
 <section class="slide" id="s3">
-  <div class="rail"><span>The problem</span><span class="stage">03 / 16</span></div>
+  <div class="rail"><span>The problem</span><span class="stage">03 / 18</span></div>
   <h2>Why normal search does not work for photos</h2>
   <div class="cols">
     <div>
@@ -480,7 +480,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 4 ................................................................. -->
 <section class="slide" id="s4">
-  <div class="rail"><span>Theory &middot; CLIP</span><span class="stage">04 / 16</span></div>
+  <div class="rail"><span>Theory &middot; CLIP</span><span class="stage">04 / 18</span></div>
   <h2>How CLIP works</h2>
   <div class="cols">
     <div>
@@ -518,7 +518,7 @@ nav.jump button:hover { border-color: var(--accent); color: var(--accent); }
 
 <!-- 5 ................................................................. -->
 <section class="slide" id="s5">
-  <div class="rail"><span>Architecture</span><span class="stage">05 / 16</span></div>
+  <div class="rail"><span>Architecture</span><span class="stage">05 / 18</span></div>
   <h2>The three stages</h2>
   <div class="pipeline">
     <div class="stage-card">
@@ -572,7 +572,7 @@ React             the web page you actually use</div>
 
 <!-- 6 ................................................................. -->
 <section class="slide" id="s6">
-  <div class="rail"><span>Stage 1</span><span class="stage">06 / 16</span></div>
+  <div class="rail"><span>Stage 1</span><span class="stage">06 / 18</span></div>
   <h2>Stage 1: the fast search</h2>
   <div class="cols">
     <div>
@@ -611,7 +611,7 @@ React             the web page you actually use</div>
 
 <!-- 7 ................................................................. -->
 <section class="slide" id="s7">
-  <div class="rail"><span>Results &middot; captions</span><span class="stage">07 / 16</span></div>
+  <div class="rail"><span>Results &middot; captions</span><span class="stage">07 / 18</span></div>
   <h2>Test 1: search with a full sentence</h2>
   <div class="cols wide-left">
     <div>
@@ -693,7 +693,7 @@ React             the web page you actually use</div>
 
 <!-- 8 ................................................................. -->
 <section class="slide" id="s8">
-  <div class="rail"><span>Results &middot; short phrases</span><span class="stage">08 / 16</span></div>
+  <div class="rail"><span>Results &middot; short phrases</span><span class="stage">08 / 18</span></div>
   <h2>Test 2: search the way people really type</h2>
   <div class="cols wide-left">
     <div>
@@ -754,22 +754,31 @@ React             the web page you actually use</div>
 
 <!-- 9 ................................................................ -->
 <section class="slide" id="s9">
-  <div class="rail"><span>Results &middot; photo search</span><span class="stage">09 / 16</span></div>
+  <div class="rail"><span>Results &middot; photo search</span><span class="stage">09 / 18</span></div>
   <h2>Test 3: searching with a photo instead of words</h2>
   <div class="cols">
     <div>
       <div class="figure-row">
         <div class="figure">
-          <div class="value">72.2&thinsp;%</div>
+          <div class="value">80.9&thinsp;%</div>
           <div class="label">of the top 10 share a real object with the photo you searched with</div>
-          <div class="control">random order gives 3.9&thinsp;%, so this is 18 times better</div>
+          <div class="control">random order gives 3.9&thinsp;%, so this is 21 times better</div>
         </div>
       </div>
-      <p style="margin-top:16px"><strong>The 3.9&thinsp;% matters as much as the 72.2&thinsp;%.</strong>
-      On its own, 72&thinsp;% could just mean all the photos are similar to each other. Comparing it
+      <p style="margin-top:16px"><strong>The 3.9&thinsp;% matters as much as the 80.9&thinsp;%.</strong>
+      On its own, 81&thinsp;% could just mean all the photos are similar to each other. Comparing it
       against random order shows that they are not.</p>
-      <p style="margin-top:12px">This is the easiest job for CLIP. Both sides are photos, made by the
-      same network, so there is no gap between text and images to cross.</p>
+      <p style="margin-top:12px"><strong>Photo search does not use CLIP. It uses a second model,
+      DINOv2.</strong> I swapped it in after measuring both on the same 500 searches, with the same
+      exclusions, changing only which model made the numbers: <strong>80.9&thinsp;% against CLIP's
+      72.2&thinsp;%</strong>, a gap of <strong>8.7 points</strong> that stays clear of zero when you
+      resample the searches (95&thinsp;% range +6.6 to +10.8). I wrote down the rule for keeping or
+      rejecting it before the first DINOv2 number existed.</p>
+      <div class="callout" style="margin-top:14px"><strong>The two scores are not the same
+      quantity.</strong> Two unrelated COCO photos score <strong>0.467</strong> in CLIP's picture
+      space and <strong>0.013</strong> in DINOv2's. CLIP's image vectors all share a large common
+      part, so everything looks a bit like everything. That is why the &ldquo;how similar&rdquo;
+      number shown in the app had to be re-measured in the space that now answers these searches.</div>
     </div>
     <div>
       <h3>Three things I had to be careful about</h3>
@@ -786,9 +795,87 @@ React             the web page you actually use</div>
   </div>
 </section>
 
+<!-- 9b ............................................................... -->
+<section class="slide" id="s9b">
+  <div class="rail"><span>Results &middot; explaining a photo search</span><span class="stage">10 / 18</span></div>
+  <h2>The old explanation for photo search was luck, and nobody could see it</h2>
+  <div class="cols wide-left">
+    <div>
+      <svg class="chart" viewBox="0 0 640 280" role="img" aria-labelledby="c3bt">
+        <title id="c3bt">Pointing-game hit rate for photo searches by object size: chance, the old CLIP map, and DINOv2</title>
+        <line class="axis-line" x1="150" y1="30" x2="150" y2="220"></line>
+        <g>
+          <text class="ax-label" x="142" y="46"  text-anchor="end">small objects</text>
+          <rect class="bar-control" x="150" y="34" width="7"   height="14" rx="3"><title>chance 1.5%</title></rect>
+          <rect class="bar-before"  x="150" y="52" width="25"  height="14" rx="3"><title>old CLIP map 5.5%</title></rect>
+          <rect class="bar-after"   x="150" y="70" width="116" height="14" rx="3"><title>DINOv2 25.0%</title></rect>
+          <text class="val-label" x="275" y="82">25.0&thinsp;%</text>
+          <text class="ax-label" x="163" y="46">1.5</text>
+        </g>
+        <g>
+          <text class="ax-label" x="142" y="118" text-anchor="end">medium objects</text>
+          <rect class="bar-control" x="150" y="106" width="50"  height="14" rx="3"><title>chance 10.8%</title></rect>
+          <rect class="bar-before"  x="150" y="124" width="76"  height="14" rx="3"><title>old CLIP map 16.5%</title></rect>
+          <rect class="bar-after"   x="150" y="142" width="227" height="14" rx="3"><title>DINOv2 49.0%</title></rect>
+          <text class="val-label" x="386" y="154">49.0&thinsp;%</text>
+          <text class="ax-label" x="206" y="118">10.8</text>
+        </g>
+        <g>
+          <text class="ax-label" x="142" y="190" text-anchor="end">large objects</text>
+          <rect class="bar-control" x="150" y="178" width="233" height="14" rx="3"><title>chance 50.4%</title></rect>
+          <rect class="bar-before"  x="150" y="196" width="236" height="14" rx="3"><title>old CLIP map 51.0%</title></rect>
+          <rect class="bar-after"   x="150" y="214" width="377" height="14" rx="3"><title>DINOv2 81.5%</title></rect>
+          <text class="val-label" x="536" y="226">81.5&thinsp;%</text>
+          <text class="ax-label" x="389" y="190">50.4</text>
+        </g>
+        <text class="ax-label" x="150" y="20">how often the hottest patch lands on the right object</text>
+        <text class="ax-label" x="150" y="258">0</text>
+        <text class="ax-label" x="614" y="258" text-anchor="end">100&thinsp;%</text>
+      </svg>
+      <div class="legend" style="margin-top:6px">
+        <span><i class="swatch" style="background:var(--control)"></i> pure luck</span>
+        <span><i class="swatch" style="background:var(--before)"></i> the old CLIP map</span>
+        <span><i class="swatch" style="background:var(--accent)"></i> DINOv2, conditioned on your photo</span>
+      </div>
+      <details class="data"><summary>Data &mdash; reports/metrics/dino-saliency.md</summary>
+      <div class="scroll-x"><table>
+        <thead><tr><th>object size</th><th class="n">luck</th><th class="n">old CLIP map</th><th class="n">DINOv2</th></tr></thead>
+        <tbody>
+          <tr><td>small, under 5&thinsp;% of the photo</td><td class="n">1.5</td><td class="n">5.5</td><td class="n win">25.0</td></tr>
+          <tr><td>medium, 5&ndash;20&thinsp;%</td><td class="n">10.8</td><td class="n">16.5</td><td class="n win">49.0</td></tr>
+          <tr><td>large, over 20&thinsp;%</td><td class="n">50.4</td><td class="n">51.0</td><td class="n win">81.5</td></tr>
+        </tbody>
+      </table></div></details>
+    </div>
+    <div>
+      <h3>Read the middle bar against luck</h3>
+      <p>On large objects the old map scored <strong>51.0&thinsp;%</strong> and pure luck scores
+      <strong>50.4&thinsp;%</strong>. That is not a weak explanation. <strong>That is a randomly
+      chosen patch</strong>, and it looked like a real answer on every slide it ever appeared on.</p>
+      <p style="margin-top:12px">It was the wrong kind of map twice over: it did not depend on what
+      you searched with, and it came from CLIP while <em>DINOv2</em> was the model that had actually
+      ranked the result.</p>
+      <h3 style="margin-top:16px">And in the app there was no map at all</h3>
+      <p>One function returned <code>null</code> for every search that was not text, so the request
+      was never sent. The feature was missing from the interface and passing its tests at the same
+      time, because the tests asked the API and the API was fine.</p>
+      <h3 style="margin-top:16px">The rule now</h3>
+      <p><strong>The model that ranked a result is the model that explains it.</strong> DINOv2
+      compares each of its <strong>16&times;16</strong> patches against your query photo &mdash; 256
+      patches instead of CLIP's 49. Improvement over what it replaced:
+      <strong>+27.5 points</strong>, 95&thinsp;% range +23.2 to +31.8.</p>
+      <div class="callout" style="margin-top:14px"><strong>Do not compare these to the text
+      numbers.</strong> The text heatmap scores 17.5 / 59.0 / 80.5&thinsp;% &mdash; two slides on
+      &mdash; and it answers &ldquo;which parts match these <em>words</em>&rdquo;. These answer
+      &ldquo;which parts match this <em>photo</em>&rdquo;. Same test, same 1200 objects, different
+      question.</div>
+    </div>
+  </div>
+</section>
+
 <!-- 10 ................................................................ -->
 <section class="slide" id="s10">
-  <div class="rail"><span>Stage 3 &middot; how it works</span><span class="stage">10 / 16</span></div>
+  <div class="rail"><span>Stage 3 &middot; how it works</span><span class="stage">11 / 18</span></div>
   <h2>How the heatmap is made</h2>
   <div class="cols wide-left">
     <div>
@@ -825,7 +912,7 @@ for each patch:  add up (gradient x activation)
 
 <!-- 11 ................................................................ -->
 <section class="slide" id="s11">
-  <div class="rail"><span>Stage 3 &middot; the bug</span><span class="stage">11 / 16</span></div>
+  <div class="rail"><span>Stage 3 &middot; the bug</span><span class="stage">12 / 18</span></div>
   <h2>The heatmap was in the wrong place, and only measuring found it</h2>
   <div class="cols wide-left">
     <div>
@@ -899,9 +986,48 @@ for each patch:  add up (gradient x activation)
   </div>
 </section>
 
+<!-- 11b .............................................................. -->
+<section class="slide" id="s11b">
+  <div class="rail"><span>Stage 3 &middot; the drawing</span><span class="stage">13 / 18</span></div>
+  <h2>Then twelve more faults, and not one of them was in the map</h2>
+  <div class="cols wide-left">
+    <div>
+      <p>After the position was fixed, people kept telling me the heatmap was wrong. Every single
+      time, <strong>the map was right and the picture of it was wrong.</strong> The hottest patch has
+      been in the right place for the whole life of this project.</p>
+      <div class="scroll-x"><table style="margin-top:14px">
+        <thead><tr><th>what I was told</th><th>what was actually wrong</th></tr></thead>
+        <tbody>
+          <tr><td>&ldquo;it points at the wrong region&rdquo;</td><td>I dimmed everything outside the square CLIP sees. That grey band changed the picture by <strong>63 of 255</strong> while the heatmap itself changed it by <strong>8</strong>. A hard-edged bright rectangle <em>has the shape an explanation has</em>, so people read the frame as the answer.</td></tr>
+          <tr><td>&ldquo;it does not cover the object&rdquo;</td><td>The cut-off was a percentile, and a percentile is a <em>ranking</em>. So it painted <strong>exactly 20 patches out of 256, on every photo</strong> &mdash; same for a giraffe filling the frame and a stop sign filling 2&thinsp;% of it. Spread across 1200 maps: <strong>zero variation</strong>.</td></tr>
+          <tr><td>&ldquo;squares of colour in the sky&rdquo;</td><td>A flat sky&rsquo;s patches are nearly identical, so half of them cross any cut-off at random. Each one becomes a 25-pixel tile.</td></tr>
+          <tr><td>&ldquo;the colours are barely visible&rdquo;</td><td>The colour scale started at black, so turning the colour up <strong>added shadow, not colour</strong>. Measured colour lift: <strong>exactly 0.0</strong>.</td></tr>
+          <tr><td>nobody told me &mdash; I found this one preparing this slide</td><td>The outline marking the square CLIP sees was cyan, chosen because it was 343 away from anything the old colour scale could draw. <strong>The colour scale was later replaced and the outline was not.</strong> Against the scale actually in use it is <strong>151</strong> away, and its nearest neighbour is the light blue the scale paints at the low end &mdash; so the boundary and the map became the same colour. The test that guards this was still measuring the <em>old</em> scale, so it passed throughout.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="callout" style="margin-top:14px"><strong>The test I was using could not see any of
+      them.</strong> It scores <em>one</em> patch out of 49 or 256 and says nothing about the other
+      255. Worse, one of my own tests had written the second fault down <em>as a requirement</em>:
+      it asserted that the painted area must not depend on the shape of the map, and the last row
+      above passed for weeks while measuring a colour scale the code no longer used. Every fix here
+      is order-preserving, so <strong>no measured number in this deck moved.</strong></div>
+    </div>
+    <div>
+      <figure>
+        <img src="{{IMAGE:media/heatmap-crop-geometry.png}}" alt="Heatmap on a giraffe photo, with a cyan rectangle marking the square region CLIP was given and the giraffe's head and feet falling outside it">
+        <figcaption>The green box is the square CLIP was actually given. <strong>The head and the
+        feet are outside it</strong> &mdash; the model never saw them, and it still ranked this
+        photo first. The box has to be a colour the heat scale cannot produce, or it becomes another
+        thing to misread: green is <strong>382 away</strong> from the nearest colour the scale can
+        paint, and it has no red in it at all.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
 <!-- 12 ................................................................ -->
 <section class="slide" id="s12">
-  <div class="rail"><span>Method</span><span class="stage">12 / 16</span></div>
+  <div class="rail"><span>Method</span><span class="stage">14 / 18</span></div>
   <h2>I tried the textbook method and it lost</h2>
   <div class="cols">
     <div>
@@ -939,7 +1065,7 @@ for each patch:  add up (gradient x activation)
 
 <!-- 13 ................................................................ -->
 <section class="slide" id="s13">
-  <div class="rail"><span>Being honest in the app</span><span class="stage">13 / 16</span></div>
+  <div class="rail"><span>Being honest in the app</span><span class="stage">15 / 18</span></div>
   <h2>The score is not a percentage</h2>
   <div class="cols wide-left">
     <div>
@@ -1008,7 +1134,7 @@ for each patch:  add up (gradient x activation)
 
 <!-- 14 ................................................................ -->
 <section class="slide" id="s14">
-  <div class="rail"><span>Making it reliable</span><span class="stage">14 / 16</span></div>
+  <div class="rail"><span>Making it reliable</span><span class="stage">16 / 18</span></div>
   <h2>What stops it breaking quietly</h2>
   <div class="cols-3">
     <div>
@@ -1066,7 +1192,7 @@ for each patch:  add up (gradient x activation)
 
 <!-- 15 ................................................................ -->
 <section class="slide" id="s15">
-  <div class="rail"><span>Limits</span><span class="stage">15 / 16</span></div>
+  <div class="rail"><span>Limits</span><span class="stage">17 / 18</span></div>
   <h2>What it does not do</h2>
   <p class="lead">I would rather say these myself than have you find them.</p>
   <div class="scroll-x">
@@ -1096,7 +1222,7 @@ for each patch:  add up (gradient x activation)
 
 <!-- 16 ................................................................ -->
 <section class="slide" id="s16">
-  <div class="rail"><span>Reference</span><span class="stage">16 / 16</span></div>
+  <div class="rail"><span>Reference</span><span class="stage">18 / 18</span></div>
   <h2>Where everything is</h2>
   <div class="cols">
     <div>
@@ -1134,7 +1260,7 @@ pytest -m "not slow"  &amp;&amp;  npm --prefix frontend test</div>
 
 <nav class="jump" aria-label="Slide navigation">
   <button type="button" id="prev" aria-label="Previous slide">&larr;</button>
-  <span id="counter" aria-live="polite">1 / 16</span>
+  <span id="counter" aria-live="polite">1 / 18</span>
   <button type="button" id="next" aria-label="Next slide">&rarr;</button>
 </nav>
 

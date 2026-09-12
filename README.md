@@ -39,11 +39,32 @@ Open `http://localhost:5173`. Vite proxies `/api` and `/media` to the backend.
 
 ## Quick demo
 
-1. Search `a red double decker bus`.
-2. Click a result and toggle its heatmap.
-3. Search `a bus on a city street` and compare the same image's map.
-4. Upload a photo and inspect visually similar results.
+1. Search `a red double decker bus`. Result 1 is `000000001584`.
+2. Click it and toggle its heatmap.
+3. Search `a vintage red bus`. The same image is result 1 again, so you can open
+   it and compare the two maps of one photo. The shift is real but modest: the
+   two overlays differ by about 11 grey levels per pixel on average.
+4. Upload a photo and inspect visually similar results. This path is DINOv2, not
+   CLIP, and its heatmap is DINOv2's too, on a 16x16 grid instead of 7x7.
 5. Try `a person welding metal` to show the closed-domain limitation.
+
+The heatmap endpoint takes any query for any image, and retrieval does not gate
+it, so the sharpest contrast is available from the command line even though no
+search returns that image:
+
+```powershell
+curl "http://localhost:8000/api/images/000000001584/heatmap?query=the%20wheels%20of%20a%20bus"
+```
+
+That moves the map about 17 grey levels against the `a red double decker bus`
+map, against 11 for the in-UI pairing above.
+
+Two warnings about picking your own pair on the day. A query that only *narrows*
+another one barely moves the map: `a dog catching a frisbee` and `a frisbee`
+return the same photo at rank 1 and their overlays differ by **0.15**, which
+reads live as "the heatmap ignores the query". And a contrasting query usually
+does not retrieve the image at all, because retrieval ranks the whole photo and
+the dominant object wins. Check a pair before presenting it.
 
 The UI exposes retrieval time, candidate pool, result count, model, score, and
 the explanation method used for each query.

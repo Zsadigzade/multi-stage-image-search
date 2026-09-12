@@ -209,11 +209,15 @@ changing the order.
 
 ---
 
-## D. Stage 2, and the negative result
+## D. Stage 2, and the result that went the other way
 
 **D1. What does stage 2 do?**
-Re-scores stage 1's candidates with exact cosine in the same ViT-B/32 space, correcting
-near-ties the approximate index ordered wrongly.
+It depends which build you are looking at, and the honest answer names both. On the
+laptop it re-scores stage 1's candidates with exact cosine in the same ViT-B/32 space,
+correcting near-ties the approximate index ordered wrongly. In the Docker image it runs
+ViT-L/14 over its own 768-D collection, which is a real reranker. `LOAD_RERANK_MODEL`
+decides, `backend/.env` sets it `False` and the `Dockerfile` sets it `True`, and
+`/api/stats` reports the model that is loaded rather than the one configured.
 
 **D2. Does it change anything?**
 Almost never, and that is measured: 1 reordered top-10 in 5 000 caption queries, **0 in
@@ -224,17 +228,43 @@ search.
 It costs 0.3 ms against ~50 ms; it becomes load-bearing as the index grows and HNSW's
 approximation starts costing recall; and it is the seam a real reranker plugs into.
 
-**D4. What would a real reranker be?**
-Cross-modal scoring in a stronger space — here, ViT-L/14 with its own 768-D image index.
-The code path exists and is tested; the model is deliberately not loaded, because a 600 MB
-model with nothing to compare against is occupied RAM. Its acceptance rule was
-pre-registered in commit `ab4c677`.
+**D4. What would a real reranker be, and did you build it?**
+Scoring in a stronger space — ViT-L/14 with its own 768-D image index. It was built on
+2026-09-07, on this laptop's CPU rather than the GPU session that never happened: 5 000
+vectors, 2 h 20 min at 1.55 s/image. Its acceptance rule was pre-registered in `ab4c677`
+before the collection existed and was not renegotiated afterwards.
 
-**D5. How much could a reranker win?**
+**D5. What did it measure, and did the rule take it?**
+It took it. Primary endpoint, phrase-set P@10 over `single` + `pair`: 29.90 % → **31.49 %**,
+paired **+1.58 pp, CI [+0.43, +2.77]** — entirely above zero. Secondaries: caption R@1
+30.4 → **35.3 %**, R@10 65.9 → **70.5 %**, neither CI below zero. R@50 unmoved at 89.0 %,
+which is the check that a reranker only reorders its own pool rather than reaching outside
+it. It reorders 5000/5000 caption and 318/318 phrase queries, against exact cosine's 1
+and 0.
+
+**D5a. So why is it off on the laptop?**
+Because the rule weighed accuracy and the cost is a separate question. It adds **+155 ms
+of ViT-L/14 text encoding to every query** against ViT-B/32's 59.9 ms, 1.9 GB resident and
+a 4.8 GB peak while loading. Adopting a result and shipping it are two decisions; this is
+the second one, made on cost, and recorded rather than hidden.
+
+**D5b. Careful with its latency figure.**
+`evaluate_retrieval --rerank vit-l14` reports 0.2 ms per query. That is the dot product
+only — the script encodes all 5 000 queries once, up front, and the product cannot. A
+latency number from a benchmark is a claim about the benchmark until you check what it
+amortised.
+
+**D5c. What did it not fix?**
+The pair stratum. Its CI spans zero there, so `dog and couch` is no better with a larger
+encoder. A bigger tower of the same shape does not fix composition — that needs a model
+that does not squash the whole query into one vector.
+
+**D6. How much headroom is there in principle?**
 At the current pool, 89.4 % of correct answers are inside the candidate set while R@1 is
-30.6 % — about **59 points** of R@1 headroom, rising to ~68 at a 200-candidate pool.
+30.6 % — about **59 points** of R@1 headroom, rising to ~68 at a 200-candidate pool. The
+ViT-L/14 arm converted about 5 of those points.
 
-**D6. Why not a true cross-encoder that reads image and text together?**
+**D7. Why not a true cross-encoder that reads image and text together?**
 Because it must score every candidate at query time — 50 forward passes of a large model
 per search, on a CPU. That is the correct architecture for quality and the wrong one for
 this deployment; the two-tower design is what makes the index precomputable.

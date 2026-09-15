@@ -86,6 +86,32 @@
 
 ---
 
+> ### Third addendum — added 2026-09-15, body still unchanged
+>
+> **1. The header's "not yet publicly deployed", and §5's Hugging Face plan, are
+> superseded.** Free Hugging Face Docker Spaces now require a paid plan (the API
+> answers 402), so the plan in this report cannot be carried out as written. The
+> permanent demo is instead **https://zsadigzade.github.io/image-search-demo/**, a
+> static build of the same interface that runs CLIP and DINOv2 in the visitor's
+> browser. Each part was measured against this backend under a rule committed before
+> the measurement: text search matches its top result on 318/318 phrases; the text
+> heatmap is the same method computed from a precomputed per-image basis, its overlay
+> within 0.1 grey levels of the backend's; image search matches the top result on
+> 98.5 % of 200 queries after a first run failed its rule on image resizing.
+> `metrics/BROWSER_TEXT_ENCODER_PROTOCOL.md`, `metrics/BROWSER_IMAGE_ENCODER_PROTOCOL.md`.
+>
+> **2. The container's result bars were wrong with ViT-L/14 loaded.** Its scores were
+> scaled by the ViT-B/32 band and every bar read zero; the second addendum's container
+> row was never run in a built image until 2026-09-15. ViT-L/14 now has its own measured
+> band (`metrics/runs/score-anchors.json`). No figure in this report depended on the bars.
+>
+> Also since, and not covered here at all: the renderer's speckle rule (2026-09-07) was
+> measured with eight-connected components, not the four-connected ones its registration
+> names — an OpenCV argument slip shared by the measurement and the renderer, so the two
+> agree and only the word was wrong. `metrics/speckle-preregistration.md` addendum.
+
+---
+
 ## Executive summary
 
 Stage 1 built a system and asserted it worked. Stage 2 measured it, and the

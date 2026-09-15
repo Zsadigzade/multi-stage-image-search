@@ -53,3 +53,26 @@ whether the backend's processor has drifted since indexing.
 The bars sit below the text encoder's (0.97) because two independent resize
 implementations cannot be expected to agree to the last pixel, and above the level at
 which a visitor would see a different result list: 0.95 is at most one of ten changed.
+
+## Addendum, 2026-09-15 — run 1 failed the first clause, and why
+
+Run 1 (`runs/browser-image-encoder-run1-library-resize.json`) adopted nothing. fp32 and
+fp16 were indistinguishable — top-1 88 %, top-10 overlap 0.936, median embedding cosine
+0.992 — and the 8-bit export was unusable (overlap 0.086, cosine 0.12). By the rule's
+first clause the browser's preprocessing did not reproduce the backend's, so nothing
+shipped.
+
+The explanation, found before any change: split by thumbnail, the 9 queries whose
+shortest side is already 256 px — which need no resize — agree at median cosine 0.99985
+and 100 % top-1; the 191 that are resized carry all of the disagreement. The backend's
+processor is torchvision's uint8 bicubic resize with antialiasing and a truncating
+centre crop (reproducing its pixel_values to 2e-7); transformers.js resizes with its
+own code. PIL's bicubic is not a substitute: off by up to two grey levels on 56 of 60
+thumbnails. A fixed-point emulation of torchvision's kernel matched with zero differing
+values.
+
+The one change for run 2: the browser feeds DINOv2 pixel values from
+`frontend/src/lib/dinoPreprocess.js`, a port of that kernel held to the processor's
+exact crop by checksum fixtures, and decodes images without EXIF rotation or colour
+conversion, as `Image.open(...).convert("RGB")` does. Arms, queries, measures and bars
+are unchanged.

@@ -1,0 +1,45 @@
+{
+ "protocol": "reports/metrics/BROWSER_IMAGE_ENCODER_PROTOCOL.md",
+ "repo": "Xenova/dinov2-base",
+ "library": "@huggingface/transformers 3.8.1, wasm",
+ "seed": 42,
+ "queries": 200,
+ "map_pairs": 50,
+ "baseline_vs_stored_cosine": {
+  "min": 0.9999998807907104,
+  "median": 1.0
+ },
+ "results": {
+  "quantized": {
+   "top1_agreement": 0.035,
+   "top10_overlap": 0.086,
+   "embedding_cosine_min": -0.04792965279766781,
+   "embedding_cosine_median": 0.11547043939388849,
+   "map_pearson_median": 0.14315113627865342,
+   "map_peak_agreement": 0.0,
+   "ms_per_image": 2731.210275000036
+  },
+  "fp16": {
+   "top1_agreement": 0.88,
+   "top10_overlap": 0.9355000000000001,
+   "embedding_cosine_min": 0.9597451426164749,
+   "embedding_cosine_median": 0.991793842713908,
+   "map_pearson_median": 0.9818877229248973,
+   "map_peak_agreement": 0.56,
+   "ms_per_image": 1033.398574999869
+  },
+  "fp32": {
+   "top1_agreement": 0.88,
+   "top10_overlap": 0.9355000000000001,
+   "embedding_cosine_min": 0.959805652846335,
+   "embedding_cosine_median": 0.9917780237296361,
+   "map_pearson_median": 0.981871046521951,
+   "map_peak_agreement": 0.56,
+   "ms_per_image": 844.7895499999821
+  }
+ },
+ "adopted": {
+  "search": null,
+  "heatmap": null
+ }
+}

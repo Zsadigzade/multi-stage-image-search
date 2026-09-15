@@ -31,6 +31,7 @@ data/images
 data/embeddings
 data/heatmap_cache
 data/annotations_raw
+data/pages
 data/_orphan_uploads_*
 data/*_backup_*
 data/*_imported_*

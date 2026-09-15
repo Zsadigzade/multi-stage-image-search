@@ -1,8 +1,26 @@
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
-  plugins: [react()],
+// `vite build --mode pages` builds the static demo: the same UI, with services/api
+// swapped for a version that searches in the browser. Every other build talks to
+// the FastAPI backend and never imports the browser engine.
+function browserBackend() {
+  const replacement = path.resolve(__dirname, 'src/services/pagesApi.js')
+  return {
+    name: 'browser-backend',
+    enforce: 'pre',
+    async resolveId(source, importer) {
+      if (!importer || !/(^|\/)services\/api(\.js)?$/.test(source)) return null
+      return replacement
+    },
+  }
+}
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), ...(mode === 'pages' ? [browserBackend()] : [])],
+  base: mode === 'pages' ? process.env.PAGES_BASE ?? '/multi-stage-image-search/' : '/',
+  build: mode === 'pages' ? { outDir: 'dist-pages' } : {},
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.js'],
@@ -25,4 +43,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

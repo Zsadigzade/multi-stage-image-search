@@ -28,6 +28,8 @@ data/chroma_db/
 data/embeddings/
 data/heatmap_cache/
 data/annotations_raw/
+data/pages/
+frontend/dist-pages/
 # The re-downloaded val2017 originals (789 MB). The protocol's confound control
 # requires ViT-L/14 and any rebuilt image index to be encoded from these rather than
 # from the 256 px thumbnails, so they have to exist on disk; they must never be

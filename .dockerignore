@@ -1,6 +1,5 @@
-# Everything the image does not need. Note what is NOT here: data/chroma_db and
-# data/thumbnails are deliberately included — the index is baked into the image
-# so the container has no runtime dependency on external storage.
+# data/chroma_db and data/thumbnails are deliberately NOT excluded: the index is
+# baked into the image so the container has no dependency on external storage.
 
 .git
 .github
@@ -43,13 +42,9 @@ reports
 notebooks
 media
 
-# ...except the measured results the running app serves. /api/stats reports the score
-# anchors and the heatmap localisation figures, and the UI draws its result bars and
-# its "X% against a Y% control" line from them. Without these the container answers
-# null -- honestly, but the features quietly disappear from the deployed demo. There
-# is one localisation file per query modality and both are needed: shipping only the
-# text one leaves an image query's map quoting no hit rate while a text query's quotes
-# its own. A few KB of JSON each.
+# ...except the measured results the app serves: score anchors and both heatmap
+# localisation files (one per query modality — shipping only the text one leaves
+# image queries quoting no hit rate). A few KB of JSON each.
 !reports/metrics/runs/score-anchors.json
 !reports/metrics/runs/heatmap-localisation.json
 !reports/metrics/runs/dino-saliency-localisation.json

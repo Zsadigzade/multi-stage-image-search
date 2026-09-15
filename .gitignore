@@ -30,11 +30,7 @@ data/heatmap_cache/
 data/annotations_raw/
 data/pages/
 frontend/dist-pages/
-# The re-downloaded val2017 originals (789 MB). The protocol's confound control
-# requires ViT-L/14 and any rebuilt image index to be encoded from these rather than
-# from the 256 px thumbnails, so they have to exist on disk; they must never be
-# staged. Enumerated like every other data path here rather than a bare `data/`,
-# because a broad rule with negations is how .gitkeep files got lost before.
+# Re-downloaded val2017 originals (789 MB); must exist on disk but never be staged.
 data/val2017/
 # Intermediate embedding exports (the ViT-L/14 encode writes one here before import).
 data/*.npz
@@ -60,14 +56,10 @@ frontend/node_modules/
 frontend/.vite/
 frontend/.env.local
 
-# frontend/dist is deliberately committed, not ignored. The backend mounts it at
-# "/" when it exists, so shipping the 265 KB build means RUN_ME.bat needs only
-# Python: no Node, no npm install, no second process, one port. Rebuild it with
-# `npm run build` in frontend/ after changing anything under frontend/src.
-#
-# Both lines are needed, and in this order. The generic `dist/` rule above would
-# otherwise exclude the directory itself, and git will not look inside an excluded
-# directory, so re-including only the contents would have no effect.
+# frontend/dist is committed on purpose: the backend mounts it at "/", and shipping
+# the build means RUN_ME.bat needs only Python (no Node). Rebuild after changing
+# anything under frontend/src. Both lines needed — the generic dist/ rule above
+# would otherwise exclude the directory itself.
 !frontend/dist/
 !frontend/dist/**
 
@@ -93,7 +85,6 @@ desktop.ini
 *.swp
 *.swo
 
-# Saliency maps cached while running scripts/evaluate_heatmap.py. Derived from the
-# committed sample and the CLIP weights, so it is reproducible rather than a
-# result; the per-item hit/miss in heatmap-arm*.json is the artifact that matters.
+# Saliency maps cached by scripts/evaluate_heatmap.py; reproducible from the
+# committed sample and CLIP weights, so ignore the cache, track the hit/miss JSON.
 reports/metrics/runs/heatmap-saliency-cache.npz

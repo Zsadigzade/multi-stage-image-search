@@ -3,20 +3,16 @@ name = "multi-stage-image-search"
 version = "1.0.0"
 description = "Multi-stage CLIP image search: retrieval, re-scoring, saliency explainability."
 requires-python = ">=3.10"
-# The real dependencies are in backend/requirements.txt, which is what Docker and
-# CI install. This section is only for the dev tools. Nothing installs this
-# project as a package.
+# Real dependencies live in backend/requirements.txt (what Docker and CI install);
+# nothing installs this project as a package.
 dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    # Pinned to an exact version. A new ruff release can add rules and turn CI red
-    # on a day when nobody changed any code. CI installs this same version.
+    # Pinned to match CI. A floated ruff can add rules and turn CI red on its own.
     "ruff==0.16.0",
-    # Only for scripts/capture_screenshots.py, which re-takes the README images
-    # against a running server. Needs `playwright install chromium` as well. Not in
-    # backend/requirements.txt on purpose: the container never screenshots itself,
-    # and CI has no reason to download a browser.
+    # Only for scripts/capture_screenshots.py; needs `playwright install chromium`.
+    # Kept out of backend/requirements.txt: the container and CI never screenshot.
     "playwright>=1.40",
 ]
 
@@ -33,9 +29,8 @@ markers = [
 [tool.ruff]
 target-version = "py310"
 line-length = 100
-# reports/ is excluded because ruff also formats Python inside markdown code
-# blocks, and the reports quote Colab cells as examples. Reformatting those would
-# be editing the report, not the code.
+# reports/ is excluded because ruff formats Python inside markdown code blocks,
+# and the reports quote Colab cells. Reformatting those would edit the report.
 extend-exclude = ["notebooks", "reports"]
 
 [tool.ruff.lint]

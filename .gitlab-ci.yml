@@ -1,14 +1,6 @@
-# GitLab CI — the pipeline that actually runs on push.
-#
-# `origin` is GitLab (the submission repository), so this is the only pipeline
-# that runs. A GitHub Actions port of it used to sit in `.github/workflows/ci.yml`
-# and was deleted once GitHub stopped being a remote: removing a remote silently
-# disables the CI attached to it while leaving the workflow file in the tree
-# looking alive.
-#
-# Not covered here, on purpose: `pytest -m slow`. Those tests download 338 MB of
-# CLIP weights and are the ones that check the heatmap is query-conditional, so
-# they are a local gate before touching the attention code, not a CI one.
+# GitLab CI. `origin` is GitLab (the submission repo), so this is the only
+# pipeline that runs. Slow tests (`pytest -m slow`, needs 338 MB of CLIP weights)
+# stay a local gate, not a CI one.
 
 stages:
   - test
@@ -28,23 +20,18 @@ backend:
   variables:
     PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   before_script:
-    # git is needed because requirements.txt installs CLIP from a git URL.
-    # libgl1 and libglib2.0-0: opencv-python links against them at import time, and
-    # python:3.11-slim ships neither, so without them conftest.py fails on
-    # "libxcb.so.1: cannot open shared object file" and not one test runs. The
-    # Dockerfile installs the same two for the same reason.
+    # git: requirements.txt installs CLIP from a git URL.
+    # libgl1 + libglib2.0-0: opencv links against them at import time, and the
+    # slim image ships neither (conftest fails on libxcb.so.1 without them).
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git libgl1 libglib2.0-0
     # torch first and from the CPU index: CLIP depends on torch, and without this
     # index pip resolves the multi-gigabyte CUDA build.
     - pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
     - pip install -r backend/requirements.txt
-    # Pinned to match pyproject's dev extra. A floated ruff adds rules on its own
-    # schedule and turns CI red on a day nobody changed any code, which is how
-    # teams learn to ignore a lint step.
+    # Pinned to match pyproject.toml, so CI and local lint see the same rules.
     - pip install ruff==0.16.0
   script:
-    # --check on format rather than a reformat: CI reports drift, it does not
-    # silently rewrite the tree it is testing.
+    # --check reports drift; the reformat stays local.
     - ruff check .
     - ruff format --check .
     - pytest -m "not slow"
@@ -62,10 +49,7 @@ frontend:
     - cd frontend
     - npm ci
   script:
-    # `--run` is not optional: vitest defaults to watch mode, and without it the
-    # job hangs until the timeout rather than failing.
-    #
-    # Tests before the build, so a failing test stops the job rather than spending
-    # time on a bundle nobody will look at.
+    # --run is required: vitest defaults to watch mode.
+    # Tests run first, so a failure stops the job before the build.
     - npm run test -- --run
     - npm run build

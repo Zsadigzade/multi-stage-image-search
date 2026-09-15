@@ -165,3 +165,19 @@ soft purple haze remains in the upper sky: that is a surviving island of four or
 patches, so it is not speckle by this definition — it is the map genuinely calling that
 region somewhat similar to the query, and removing it would mean arguing with the map
 rather than with the drawing. Reported, not acted on.
+
+## Addendum, 2026-09-15 — the components were eight-connected
+
+Everything above says **four-connected**, and neither the measurement nor the renderer
+ever ran four-connected. Both called `cv2.connectedComponentsWithStats(field, 4)`; OpenCV's
+second positional argument is the `labels` output array, not `connectivity`, so the 4 was
+discarded and the default of **8** applied. `scripts/measure_speckle.py` computed S1 and
+chose K under eight-connectivity, and `drop_speckle` has drawn under eight-connectivity
+since it shipped, so the adopted rule and the served overlay agree with each other. What
+is wrong is this document's word for the thing being measured.
+
+Found while porting the renderer to the browser: the port followed the text and
+disagreed with the backend's pixels on one real DINOv2 map, where two patches touching
+only at a corner were kept by the backend as one island. Both calls now pass
+`connectivity=8` explicitly, which changes no output. Whether a truly four-connected
+measurement would pick the same K has not been run.

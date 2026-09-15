@@ -42,7 +42,9 @@ def _alone_share(painted: np.ndarray, grid: tuple[int, int]) -> float:
     total = int(grid_field.sum())
     if total == 0:
         return 0.0
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(grid_field, 4)
+    # Was `(grid_field, 4)`: OpenCV reads that 4 as the labels argument and runs its
+    # default eight-connectivity. Spelled out so the code says what was measured.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(grid_field, connectivity=8)
     alone = sum(
         int(stats[i, cv2.CC_STAT_AREA]) for i in range(1, count) if stats[i, cv2.CC_STAT_AREA] < 2
     )

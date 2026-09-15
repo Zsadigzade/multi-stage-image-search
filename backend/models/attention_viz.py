@@ -237,7 +237,14 @@ def drop_speckle(
     if min_patches <= 1 or not (field > 0).any():
         return field.reshape(-1)
 
-    count, labels, stats, _ = cv2.connectedComponentsWithStats((field > 0).astype(np.uint8), 4)
+    # connectivity=8 is what this has always run. It used to read `(..., 4)`, which
+    # OpenCV takes as the `labels` output argument, not as connectivity, so the default of
+    # 8 applied -- in this function and in scripts/measure_speckle.py, which calibrated
+    # SPECKLE_MIN_SHARE. The registration says four-connected; the measurement and the
+    # renderer agree with each other at eight. Found porting this to the browser.
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        (field > 0).astype(np.uint8), connectivity=8
+    )
     keep = stats[:, cv2.CC_STAT_AREA] >= min_patches
     keep[0] = False
     keep[labels.reshape(-1)[int(np.argmax(field))]] = True
@@ -325,15 +332,19 @@ def _draw_crop_edge(canvas: np.ndarray, box: tuple[int, int, int, int]) -> None:
     canvas[top:bottom, right - edge : right] = colour
 
 
-def generate_heatmap(
+def render_overlay(
     image: Image.Image,
     attention_weights: np.ndarray,
     geometry: Geometry = DEFAULT_GEOMETRY,
     alpha: float = OVERLAY_ALPHA,
     colormap: Any = COLORMAP,
     colormap_floor: int = COLORMAP_FLOOR,
-    output_size: tuple[int, int] | None = None,
-) -> bytes:
+) -> np.ndarray:
+    """The overlay as RGB pixels, before any encoding.
+
+    Split out of generate_heatmap so the browser's port of this function can be held to
+    its exact output: a JPEG round trip would hide any difference under its own error.
+    """
     weights, (grid_h, grid_w) = _fit_to_grid(attention_weights.flatten(), geometry.grid)
     weights = drop_speckle(display_scale(weights), (grid_h, grid_w))
 
@@ -373,7 +384,20 @@ def generate_heatmap(
 
     _draw_crop_edge(blended, (left, top, right, bottom))
 
-    result_image = Image.fromarray(np.clip(blended, 0, 255).astype(np.uint8))
+    return np.clip(blended, 0, 255).astype(np.uint8)
+
+
+def generate_heatmap(
+    image: Image.Image,
+    attention_weights: np.ndarray,
+    geometry: Geometry = DEFAULT_GEOMETRY,
+    alpha: float = OVERLAY_ALPHA,
+    colormap: Any = COLORMAP,
+    colormap_floor: int = COLORMAP_FLOOR,
+    output_size: tuple[int, int] | None = None,
+) -> bytes:
+    pixels = render_overlay(image, attention_weights, geometry, alpha, colormap, colormap_floor)
+    result_image = Image.fromarray(pixels)
     if output_size is not None:
         result_image = result_image.resize(output_size, Image.LANCZOS)
 
@@ -396,6 +420,7 @@ _FINGERPRINTED = (
     speckle_min_patches,
     drop_speckle,
     _draw_crop_edge,
+    render_overlay,
     generate_heatmap,
 )
 

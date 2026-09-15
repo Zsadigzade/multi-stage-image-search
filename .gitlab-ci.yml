@@ -29,7 +29,11 @@ backend:
     PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   before_script:
     # git is needed because requirements.txt installs CLIP from a git URL.
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    # libgl1 and libglib2.0-0: opencv-python links against them at import time, and
+    # python:3.11-slim ships neither, so without them conftest.py fails on
+    # "libxcb.so.1: cannot open shared object file" and not one test runs. The
+    # Dockerfile installs the same two for the same reason.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git libgl1 libglib2.0-0
     # torch first and from the CPU index: CLIP depends on torch, and without this
     # index pip resolves the multi-gigabyte CUDA build.
     - pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu

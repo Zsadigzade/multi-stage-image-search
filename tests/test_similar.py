@@ -1,11 +1,12 @@
 import asyncio
+import os
 import sys
 
-import app as appmod
 import image_index
 import numpy as np
 import pytest
 import ratelimit as ratelimit
+from config import settings
 from metrics import SearchMetrics
 from query_refs import QueryRefs
 from search_engine import SearchEngine
@@ -226,10 +227,19 @@ def test_there_is_only_one_search_engine_module():
     assert "backend.app" not in sys.modules
 
 
-def test_similar_route_is_registered_before_the_spa_mount():
-    paths = [getattr(r, "path", None) for r in appmod.app.routes]
-    assert "/api/similar/{image_id}" in paths
-    assert paths.index("/api/similar/{image_id}") < len(paths) - 1
+# Asserted through a request, not through app.routes. FastAPI 0.141 wraps an included
+# router in one _IncludedRouter entry with no path, so the old introspection found no
+# /api/similar route at all and failed in a clean install while the route worked.
+@pytest.mark.skipif(
+    not os.path.isfile(os.path.join(settings.FRONTEND_DIST, "index.html")),
+    reason="the SPA is only mounted when frontend/dist is built",
+)
+def test_similar_is_answered_by_the_api_with_the_spa_mounted(client, similar_engine):
+    resp = client.get("/api/similar/abc123")
+
+    assert resp.status_code == 200
+    assert "application/json" in resp.headers["content-type"]
+    assert resp.json()["query"] == "similar:abc123"
 
 
 def test_similar_engine_embedding_is_read_from_the_index(monkeypatch):

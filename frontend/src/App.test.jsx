@@ -62,6 +62,19 @@ beforeEach(() => {
 });
 
 describe("App composes the extracted pieces", () => {
+  // jsdom does no layout, so this pins the class that fixed it. A flex item's minimum
+  // width defaults to its content's, and the search input's intrinsic width made the
+  // header 12 px wider than a 407 px phone, clipping the camera button behind a
+  // horizontal scrollbar. Measured in Chrome: scrollWidth 419 before, 407 after.
+  it("lets the header search bar shrink to a phone's width", async () => {
+    renderApp();
+
+    const input = await screen.findByPlaceholderText("Search images…");
+    const slot = input.closest("header div.flex-1");
+
+    expect(slot).toHaveClass("min-w-0");
+  });
+
   it("opens on the empty state, with no mode chip and no results", async () => {
     renderApp();
 

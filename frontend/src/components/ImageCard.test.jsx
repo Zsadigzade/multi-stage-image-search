@@ -23,6 +23,25 @@ function renderCard(props = {}) {
   return handlers
 }
 
+// jsdom does no layout, so these pin the classes that fixed it. On a 407 px phone the
+// grid is two columns of about 180 px, and the caption needed about 216: every card's
+// actions ran past its edge. The label stays for screen readers through aria-label.
+describe('ImageCard fits a phone-width column', () => {
+  it('shows the Inspect label only from the sm breakpoint up', () => {
+    renderCard()
+
+    const inspect = screen.getByRole('button', { name: /inspect 000000391895\.jpg/i })
+
+    expect(inspect.querySelector('span')).toHaveClass('hidden', 'sm:inline')
+  })
+
+  it('narrows the score bar below the sm breakpoint', () => {
+    renderCard({ scoreScale: { anchors: { text: { floor: 0.2, ceiling: 0.4 } }, mode: 'text' } })
+
+    expect(screen.getByRole('img', { name: /per cent of the measured range/ })).toHaveClass('w-8', 'sm:w-12')
+  })
+})
+
 describe('ImageCard opens the preview', () => {
   it('calls onOpenPreview with the result when the image is clicked', async () => {
     const user = userEvent.setup()

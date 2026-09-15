@@ -94,7 +94,7 @@ export default function App() {
             image search
           </span>
 
-          <div className="flex-1 max-w-2xl">
+          <div className="min-w-0 flex-1 max-w-2xl">
             <SearchBar
               value={textQuery}
               onTextSearch={search.searchByText}

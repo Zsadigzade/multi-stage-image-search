@@ -18,7 +18,7 @@ function ScoreBar({ value, stage1, strength }) {
     >
       {strength !== null && (
         <span
-          className="relative block h-1 w-12 rounded-full bg-ink-600 overflow-hidden"
+          className="relative block h-1 w-8 sm:w-12 rounded-full bg-ink-600 overflow-hidden"
           role="img"
           aria-label={`${Math.round(strength * 100)} per cent of the measured range for this query type`}
         >
@@ -61,12 +61,12 @@ function CardAction({ label, Icon, onClick, text }) {
       title={label}
       className={clsx(
         "flex h-7 items-center justify-center gap-1 rounded text-graphite-500",
-        text ? "px-2 text-micro" : "w-7",
+        text ? "w-7 sm:w-auto sm:px-2 text-micro" : "w-7",
         "opacity-70 transition-[color,opacity,background-color] duration-150 hover:bg-ink-800 hover:text-paper hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100",
       )}
     >
       <Icon size={13} />
-      {text && <span>{text}</span>}
+      {text && <span className="hidden sm:inline">{text}</span>}
     </button>
   );
 }

@@ -1,4 +1,5 @@
 import io
+import socket
 
 import pytest
 from fastapi import HTTPException
@@ -223,6 +224,10 @@ def test_endpoints_503_without_engine(client):
         "http://192.168.1.10/photo.jpg",
         "http://10.0.0.5/photo.jpg",
         "http://169.254.169.254/latest/meta-data/",
+        # Carrier-grade NAT space: not "private" to ipaddress, but not public either,
+        # and where some clouds put their metadata service.
+        "http://100.100.100.200/latest/meta-data/",
+        "http://100.64.0.1/photo.jpg",
     ],
 )
 def test_url_fetch_blocks_internal_addresses(url):
@@ -344,6 +349,79 @@ def test_the_hop_check_is_wired_into_the_fetcher():
         isinstance(handler, image_intake.ValidatingRedirectHandler)
         for handler in image_intake.opener().handlers
     ), "fetch_image_bytes does not re-check the address of a redirect"
+
+
+PUBLIC_IP = "93.184.216.34"
+
+
+def _answers(*addresses):
+    """A getaddrinfo that gives each call the next address, repeating the last."""
+    calls = []
+
+    def fake(host, port, *args, **kwargs):
+        ip = addresses[min(len(calls), len(addresses) - 1)]
+        calls.append((host, ip))
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port or 80))]
+
+    return fake, calls
+
+
+def test_a_host_that_rebinds_to_an_internal_address_after_the_check_is_refused(monkeypatch):
+    """
+    The address was checked with one lookup and connected with another. A DNS server
+    that answers a public address to the first and 127.0.0.1 to the second walked
+    through the check: the only address ever validated was not the one connected to.
+    """
+    import image_intake
+
+    fake, _ = _answers(PUBLIC_IP, "127.0.0.1")
+    connected = []
+
+    def record(address, *args, **kwargs):
+        connected.append(address)
+        raise ConnectionRefusedError("test stops here")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    monkeypatch.setattr(socket, "create_connection", record)
+
+    with pytest.raises(HTTPException) as excinfo:
+        image_intake.fetch_image_bytes("http://rebind.example/photo.jpg")
+
+    assert excinfo.value.status_code == 400
+    assert "non-public" in excinfo.value.detail.lower()
+    assert connected == [], f"connected to {connected} after the address changed"
+
+
+def test_the_fetch_connects_to_the_address_it_validated(monkeypatch):
+    import image_intake
+
+    fake, _ = _answers(PUBLIC_IP)
+    connected = []
+
+    def record(address, *args, **kwargs):
+        connected.append(address)
+        raise ConnectionRefusedError("test stops here")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+    monkeypatch.setattr(socket, "create_connection", record)
+
+    with pytest.raises(HTTPException):
+        image_intake.fetch_image_bytes("http://photos.example/photo.jpg")
+
+    assert connected and all(host == PUBLIC_IP for host, _ in connected), connected
+
+
+def test_a_proxy_from_the_environment_cannot_carry_the_fetch_around_the_check(monkeypatch):
+    import urllib.request
+
+    import image_intake
+
+    monkeypatch.setenv("HTTP_PROXY", "http://10.0.0.1:3128")
+    proxies = [
+        h for h in image_intake.opener().handlers if isinstance(h, urllib.request.ProxyHandler)
+    ]
+
+    assert all(not handler.proxies for handler in proxies)
 
 
 def test_a_slow_drip_cannot_hold_the_fetch_open_forever(monkeypatch):

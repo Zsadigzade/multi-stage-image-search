@@ -1,3 +1,4 @@
+import http.client
 import io
 import ipaddress
 import socket
@@ -59,29 +60,70 @@ def load_image_from_bytes(data: bytes):
     return image
 
 
+def _public_addresses(host: str, port: int) -> list[tuple[str, int]]:
+    """Every address the host resolves to, refusing the lot if any one is not public.
+
+    `is_global` rather than a list of private ranges: the list missed carrier-grade NAT,
+    100.64.0.0/10, which ipaddress calls neither private nor global and where some clouds
+    serve instance metadata.
+    """
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except socket.gaierror:
+        raise HTTPException(400, "Could not resolve host.") from None
+
+    addresses = []
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if not address.is_global or address.is_multicast:
+            raise HTTPException(400, "Refusing to fetch from a non-public address.")
+        addresses.append((str(address), info[4][1]))
+    return addresses
+
+
 def assert_fetchable_url(url: str) -> None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise HTTPException(400, "Only http and https URLs are supported.")
     if not parsed.hostname:
         raise HTTPException(400, "URL has no host.")
+    _public_addresses(parsed.hostname, parsed.port or 0)
 
-    try:
-        infos = socket.getaddrinfo(parsed.hostname, parsed.port or 0, proto=socket.IPPROTO_TCP)
-    except socket.gaierror:
-        raise HTTPException(400, "Could not resolve host.") from None
 
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0])
-        if (
-            address.is_private
-            or address.is_loopback
-            or address.is_link_local
-            or address.is_reserved
-            or address.is_multicast
-            or address.is_unspecified
-        ):
-            raise HTTPException(400, "Refusing to fetch from a non-public address.")
+# The check above resolves the host once; http.client used to resolve it again to connect.
+# A DNS server answering a public address to the first lookup and 127.0.0.1 to the second
+# walked straight through, because the address validated was never the one connected to.
+# These connections resolve, validate and connect to the same address in one step.
+def _connect_public(host: str, port: int, timeout) -> socket.socket:
+    last_error: OSError | None = None
+    for address in _public_addresses(host, port):
+        try:
+            return socket.create_connection(address, timeout)
+        except OSError as exc:
+            last_error = exc
+    raise last_error or OSError(f"no address to connect to for {host}")
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = _connect_public(self.host, self.port, self.timeout)
+
+
+# HTTPSConnection.connect calls super().connect() and then wraps the socket in TLS with
+# the hostname for SNI and certificate checks, so placing the pinned connection next in
+# the MRO keeps certificate verification against the name while connecting by address.
+class _PinnedHTTPSConnection(http.client.HTTPSConnection, _PinnedHTTPConnection):
+    pass
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
 class ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -98,7 +140,14 @@ class ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 def opener() -> urllib.request.OpenerDirector:
-    return urllib.request.build_opener(ValidatingRedirectHandler)
+    # ProxyHandler({}): a proxy taken from the environment would receive the request
+    # and connect on our behalf, and none of the address checks would see where to.
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _PinnedHTTPHandler,
+        _PinnedHTTPSHandler,
+        ValidatingRedirectHandler,
+    )
 
 
 def _read_within(remote, max_bytes: int, deadline: float) -> bytes:

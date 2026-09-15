@@ -1,3 +1,4 @@
+import { preprocess } from '../lib/dinoPreprocess'
 import { decodeFloat16 } from '../lib/float16'
 import { createBrowserApi } from './browserApi'
 
@@ -23,6 +24,7 @@ async function decodeImage(blob) {
   const bitmap = await createImageBitmap(blob, {
     colorSpaceConversion: 'none',
     premultiplyAlpha: 'none',
+    imageOrientation: 'none',
   })
   const canvas = document.createElement('canvas')
   canvas.width = bitmap.width
@@ -142,13 +144,10 @@ function imageEncoder() {
     if (!meta.image_encoder) {
       throw refused('Image queries are not available in the browser demo. Run RUN_ME.bat for the full system.')
     }
-    const { AutoProcessor, AutoModel, RawImage } = await import('@huggingface/transformers')
+    const { AutoModel, Tensor } = await import('@huggingface/transformers')
     const { repo, dtype } = meta.image_encoder
-    const [processor, model] = await Promise.all([
-      AutoProcessor.from_pretrained(repo),
-      AutoModel.from_pretrained(repo, { dtype, device: 'wasm' }),
-    ])
-    return { processor, model, RawImage, heatmap: Boolean(meta.image_encoder.heatmap) }
+    const model = await AutoModel.from_pretrained(repo, { dtype, device: 'wasm' })
+    return { model, Tensor, heatmap: Boolean(meta.image_encoder.heatmap) }
   })()
   imageEncoderPromise.catch((error) => {
     if (!error?.response) imageEncoderPromise = null
@@ -156,12 +155,15 @@ function imageEncoder() {
   return imageEncoderPromise
 }
 
-// The same calls scripts/measure_browser_image_encoder.js measured: the repository's
-// processor on a RawImage, then the CLS token or the patch tokens of last_hidden_state.
+// The path scripts/measure_browser_image_encoder.js measured: decoded as the backend's
+// PIL does, preprocessed by the port of the backend's processor (lib/dinoPreprocess.js,
+// not the library's own resize, which run 1 showed differs), then the CLS token or the
+// patch tokens of last_hidden_state.
 async function hiddenStates(source) {
-  const { processor, model, RawImage } = await imageEncoder()
-  const image = typeof source === 'string' ? await RawImage.fromURL(source) : await RawImage.fromBlob(source)
-  const { last_hidden_state: hidden } = await model(await processor(image))
+  const { model, Tensor } = await imageEncoder()
+  const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source
+  const { data, dims } = preprocess(await decodeImage(blob))
+  const { last_hidden_state: hidden } = await model({ pixel_values: new Tensor('float32', data, dims) })
   return hidden
 }
 

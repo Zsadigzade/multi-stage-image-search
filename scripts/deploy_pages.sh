@@ -16,8 +16,11 @@ BUILD="$ROOT/frontend/dist-pages"
 cd "$ROOT"
 
 # The README of the site names the commit it was built from, so the build must be that commit.
-if ! git diff --quiet HEAD -- frontend scripts/export_pages.py; then
-  echo "refusing: frontend/ or scripts/export_pages.py has uncommitted changes" >&2
+# git status, not git diff: diff cannot see an untracked file, and a new component that
+# was never committed would be built into a site claiming a commit that lacks it.
+if [ -n "$(git status --porcelain -- frontend scripts/export_pages.py)" ]; then
+  echo "refusing: frontend/ or scripts/export_pages.py has uncommitted or untracked changes" >&2
+  git status --short -- frontend scripts/export_pages.py >&2
   exit 1
 fi
 SHA="$(git rev-parse --short HEAD)"

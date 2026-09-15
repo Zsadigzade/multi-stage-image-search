@@ -1,8 +1,15 @@
 import { preprocess } from '../lib/dinoPreprocess'
 import { decodeFloat16 } from '../lib/float16'
+import { createModelStatus } from '../lib/modelStatus'
 import { createBrowserApi } from './browserApi'
 
 const BASE = import.meta.env.BASE_URL
+
+const modelStatus = createModelStatus()
+const progress_callback = (event) => modelStatus.report(event)
+
+export const subscribeModelStatus = modelStatus.subscribe
+export const modelStatusSnapshot = modelStatus.snapshot
 
 async function fetchBinary(path) {
   const response = await fetch(`${BASE}${path}`)
@@ -117,8 +124,8 @@ function encoder() {
     ])
     const { repo, dtype } = meta.text_encoder
     const [tokenizer, model] = await Promise.all([
-      AutoTokenizer.from_pretrained(repo),
-      CLIPTextModelWithProjection.from_pretrained(repo, { dtype, device: 'wasm' }),
+      AutoTokenizer.from_pretrained(repo, { progress_callback }),
+      CLIPTextModelWithProjection.from_pretrained(repo, { dtype, device: 'wasm', progress_callback }),
     ])
     return { tokenizer, model }
   })()
@@ -146,7 +153,7 @@ function imageEncoder() {
     }
     const { AutoModel, Tensor } = await import('@huggingface/transformers')
     const { repo, dtype } = meta.image_encoder
-    const model = await AutoModel.from_pretrained(repo, { dtype, device: 'wasm' })
+    const model = await AutoModel.from_pretrained(repo, { dtype, device: 'wasm', progress_callback })
     return { model, Tensor, heatmap: Boolean(meta.image_encoder.heatmap) }
   })()
   imageEncoderPromise.catch((error) => {

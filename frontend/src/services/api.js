@@ -43,6 +43,18 @@ export async function getStats() {
   return data
 }
 
+// The backend loads its models before it answers, so there is never a download to report.
+// services/pagesApi.js exports the real ones for the static demo.
+const NO_DOWNLOADS = []
+
+export function subscribeModelStatus() {
+  return () => {}
+}
+
+export function modelStatusSnapshot() {
+  return NO_DOWNLOADS
+}
+
 export async function getHealth() {
   const { data } = await client.get('/health')
   return data

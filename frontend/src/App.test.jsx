@@ -13,7 +13,11 @@ vi.mock("./services/api", () => ({
   searchSimilar: vi.fn(),
   getHeatmap: vi.fn(),
   getStats: vi.fn(),
+  subscribeModelStatus: () => () => {},
+  modelStatusSnapshot: () => NO_DOWNLOADS,
 }));
+
+const NO_DOWNLOADS = [];
 
 const STATS = {
   indexed_images: 5000,

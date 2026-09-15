@@ -1,6 +1,11 @@
 import { useState, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getStats } from "./services/api";
+import {
+  getStats,
+  modelStatusSnapshot,
+  subscribeModelStatus,
+} from "./services/api";
+import ModelStatus from "./components/ModelStatus";
 import {
   MODES,
   describeError,
@@ -112,6 +117,11 @@ export default function App() {
           )}
         </div>
       </header>
+
+      <ModelStatus
+        subscribe={subscribeModelStatus}
+        getSnapshot={modelStatusSnapshot}
+      />
 
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
         {search.triggered && (

@@ -9,6 +9,7 @@ import {
   heatmapQueryFor,
   looksLikeImageUrl,
   overlappingIds,
+  retryUnlessRejected,
   splitQueryTerms,
 } from './search'
 
@@ -249,5 +250,22 @@ describe('overlappingIds', () => {
 
   it('tolerates a term whose search has not resolved yet', () => {
     expect([...overlappingIds([rows('a'), undefined, rows('a')])]).toEqual(['a'])
+  })
+})
+
+describe('retryUnlessRejected', () => {
+  const failure = (status) => Object.assign(new Error('x'), status ? { response: { status } } : {})
+
+  it.each([400, 404, 410, 422, 429, 501])(
+    'does not retry a %i: the API has answered, and asking again at once gets the same answer',
+    (status) => {
+      expect(retryUnlessRejected(0, failure(status))).toBe(false)
+    },
+  )
+
+  it('retries a server error or a network failure once', () => {
+    expect(retryUnlessRejected(0, failure(503))).toBe(true)
+    expect(retryUnlessRejected(0, failure())).toBe(true)
+    expect(retryUnlessRejected(1, failure(503))).toBe(false)
   })
 })

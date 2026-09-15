@@ -138,7 +138,39 @@ describe('ImagePreviewModal failure', () => {
 
     renderModal(TARGET, STATS)
 
+    // No status is a network failure, which the modal retries once after the default
+    // one-second delay before it reports anything.
+    expect(await screen.findByText(/could not generate heatmap/i, {}, { timeout: 4000 })).toBeInTheDocument()
+  })
+
+  // The API states why: a query image no longer held, a map the static demo does not
+  // draw, an image the site has no map for. The panel used to drop all of that.
+  it('shows the reason the API gave for the failure', async () => {
+    const error = new Error('gone')
+    error.response = {
+      status: 410,
+      data: { detail: 'The query image behind this map is no longer held. Search again.' },
+    }
+    getHeatmap.mockRejectedValue(error)
+
+    renderModal(TARGET, STATS)
+
+    expect(await screen.findByText(/no longer held\. search again/i)).toBeInTheDocument()
+  })
+
+  it('asks once for a heatmap the API refused, even where the client retries by default', async () => {
+    const refused = Object.assign(new Error('gone'), { response: { status: 410, data: {} } })
+    getHeatmap.mockRejectedValue(refused)
+    const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } })
+
+    render(
+      <QueryClientProvider client={client}>
+        <ImagePreviewModal target={TARGET} stats={STATS} onClose={() => {}} />
+      </QueryClientProvider>
+    )
+
     expect(await screen.findByText(/could not generate heatmap/i)).toBeInTheDocument()
+    expect(getHeatmap).toHaveBeenCalledTimes(1)
   })
 })
 

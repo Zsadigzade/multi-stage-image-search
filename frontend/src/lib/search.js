@@ -110,6 +110,16 @@ export function describeError(error) {
   }
 }
 
+// A 4xx is the API's answer, not a hiccup: an image with no map, a query image no longer
+// held, a request the rate limiter refused. So is a 501 from the static demo, which says
+// a feature does not run there. Retrying those only delays the reason by a second, and a
+// 429 retried at once spends more of the budget it was refused for.
+export function retryUnlessRejected(failureCount, error) {
+  const status = error?.response?.status
+  if ((status >= 400 && status < 500) || status === 501) return false
+  return failureCount < 1
+}
+
 export function scaleModeFor(mode) {
   return mode === MODES.TEXT ? 'text' : 'image'
 }

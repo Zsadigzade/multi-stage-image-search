@@ -9,6 +9,7 @@ import {
   Images,
   ExternalLink,
 } from "lucide-react";
+import { retryUnlessRejected } from "../lib/search";
 import { getHeatmap } from "../services/api";
 import HeatmapNote from "./HeatmapNote";
 import { useState } from "react";
@@ -48,12 +49,14 @@ export default function ImagePreviewModal({
     data: heatmapData,
     isLoading,
     isError,
+    error: heatmapError,
   } = useQuery({
     queryKey: ["heatmap", target.imageId, target.query, target.queryRef],
     queryFn: () =>
       getHeatmap(target.imageId, target.query ?? "", target.queryRef),
     enabled: canFetchHeatmap,
     staleTime: 1000 * 60 * 10,
+    retry: retryUnlessRejected,
   });
 
   const handleKeyDown = useCallback(
@@ -179,9 +182,16 @@ export default function ImagePreviewModal({
             )}
 
             {isError && (
-              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1.5 text-xs text-signal bg-ink-800 px-3 py-1.5 rounded-lg z-10">
-                <AlertCircle size={12} />
-                Could not generate heatmap
+              <div className="absolute bottom-4 inset-x-4 mx-auto w-fit max-w-md text-xs text-signal bg-ink-800 px-3 py-1.5 rounded-lg z-10">
+                <p className="flex items-center justify-center gap-1.5">
+                  <AlertCircle size={12} className="flex-shrink-0" />
+                  Could not generate heatmap
+                </p>
+                {heatmapError?.response?.data?.detail && (
+                  <p className="mt-1 text-center text-graphite-400">
+                    {heatmapError.response.data.detail}
+                  </p>
+                )}
               </div>
             )}
 

@@ -1,0 +1,48 @@
+{
+ "protocol": "reports/metrics/BROWSER_TEXT_ENCODER_PROTOCOL.md",
+ "repo": "Xenova/clip-vit-base-patch32",
+ "seed": 42,
+ "results": {
+  "phrases": {
+   "text_model_quantized.onnx": {
+    "n": 318,
+    "top1_agreement": 0.41509433962264153,
+    "top10_overlap": 0.5855345911949685,
+    "min_embedding_cosine": 0.8214007616043091
+   },
+   "text_model_fp16.onnx": {
+    "n": 318,
+    "top1_agreement": 1.0,
+    "top10_overlap": 0.9993710691823899,
+    "min_embedding_cosine": 0.9999995827674866
+   },
+   "text_model.onnx": {
+    "n": 318,
+    "top1_agreement": 1.0,
+    "top10_overlap": 1.0,
+    "min_embedding_cosine": 0.9999998211860657
+   }
+  },
+  "captions": {
+   "text_model_quantized.onnx": {
+    "n": 1000,
+    "top1_agreement": 0.379,
+    "top10_overlap": 0.5210999999999999,
+    "min_embedding_cosine": 0.4622550904750824
+   },
+   "text_model_fp16.onnx": {
+    "n": 1000,
+    "top1_agreement": 0.999,
+    "top10_overlap": 0.9995,
+    "min_embedding_cosine": 0.9999992847442627
+   },
+   "text_model.onnx": {
+    "n": 1000,
+    "top1_agreement": 1.0,
+    "top10_overlap": 1.0,
+    "min_embedding_cosine": 0.9999997615814209
+   }
+  }
+ },
+ "adopted": "text_model_fp16.onnx"
+}

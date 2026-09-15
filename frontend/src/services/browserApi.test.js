@@ -66,6 +66,14 @@ describe('browser text search', () => {
     expect(body.query_ref).toBeNull()
   })
 
+  it('rounds timings to one decimal, as the backend does', async () => {
+    const body = await api().searchText('q', 1)
+
+    for (const key of ['retrieval_ms', 'rerank_ms', 'total_ms']) {
+      expect(body[key]).toBe(Math.round(body[key] * 10) / 10)
+    }
+  })
+
   it('reports one score twice, because there is no second stage to differ', async () => {
     const [top] = (await api().searchText('q', 1)).results
 

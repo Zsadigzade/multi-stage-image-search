@@ -6,6 +6,10 @@ function httpError(status, detail) {
   return error
 }
 
+function ms(value) {
+  return Math.round(value * 10) / 10
+}
+
 function now() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
 }
@@ -88,9 +92,9 @@ export function createBrowserApi({
     return {
       results,
       total_candidates: candidates,
-      retrieval_ms: done - encoded,
+      retrieval_ms: ms(done - encoded),
       rerank_ms: 0,
-      total_ms: done - started,
+      total_ms: ms(done - started),
       query,
       query_ref: null,
     }

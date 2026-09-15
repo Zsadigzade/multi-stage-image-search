@@ -181,3 +181,13 @@ disagreed with the backend's pixels on one real DINOv2 map, where two patches to
 only at a corner were kept by the backend as one island. Both calls now pass
 `connectivity=8` explicitly, which changes no output. Whether a truly four-connected
 measurement would pick the same K has not been run.
+
+**Run the same day, and it does.** `python scripts/measure_speckle.py --connectivity 4`
+(`runs/speckle-four-connected.json`) applies the rule unchanged with true
+four-connectivity and adopts the same share, **0.016**: K = 4 on DINOv2's 16x16 grid,
+tuning Dice 0.3287 against the eight-connected 0.3363, no drawn peak moved on either
+family; on CLIP's 7x7 grid every arm is K = 1 and removes nothing. Four-connectivity
+calls more patches alone (DINOv2 0.0909 against 0.0488 before removal) because diagonal
+neighbours no longer count, and the rule still lands where it did. The shipped constant
+stands under either reading of the registration; the default run still reproduces
+`runs/speckle.json` byte for byte.

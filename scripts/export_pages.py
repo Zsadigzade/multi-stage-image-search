@@ -27,7 +27,41 @@ def _adopted_encoder() -> dict:
     return {"repo": run["repo"], "dtype": dtype}
 
 
-def page_stats(anchors: dict | None, indexed: int) -> dict:
+NO_IMAGE_SPACE = "image queries are not in the browser demo yet"
+
+# Generated here and nowhere else, so a re-export replaces exactly these. The saliency
+# maps under maps/ take hours to compute and are left alone.
+GENERATED = ("index", "thumbnails")
+
+
+# Mirrors backend/routes/system.py get_stats, restricted to what the browser runs: no
+# reranker, no patch-similarity fallback, no rollout, and an image entry only when an
+# image encoder has been adopted for the browser.
+def page_stats(
+    anchors: dict | None,
+    indexed: int,
+    text_localisation: dict | None,
+    image_localisation: dict | None = None,
+    image_model: str | None = None,
+) -> dict:
+    image = (
+        {
+            "model": image_model,
+            "method": "patch similarity",
+            "patch_grid": [16, 16],
+            "conditioned_on": "query image",
+            "localisation": image_localisation,
+        }
+        if image_model
+        else {
+            "model": None,
+            "method": None,
+            "patch_grid": None,
+            "conditioned_on": None,
+            "localisation": None,
+            "unavailable": NO_IMAGE_SPACE,
+        }
+    )
     return {
         "indexed_images": indexed,
         "gpu_available": False,
@@ -35,12 +69,28 @@ def page_stats(anchors: dict | None, indexed: int) -> dict:
         "retrieval_model": "ViT-B/32",
         "rerank_model": None,
         "rerank_mode": "exact-cosine",
-        "image_query_model": None,
-        "image_query_space": None,
-        "image_query_reason": "not in the browser demo yet",
-        "heatmap": None,
+        "image_query_model": image_model,
+        "image_query_space": "dinov2" if image_model else None,
+        "image_query_reason": None if image_model else NO_IMAGE_SPACE,
+        "heatmap": {
+            "text": {
+                "model": "ViT-B/32",
+                "method": "gradient x activation",
+                "depth_fraction": 0.75,
+                "patch_grid": [7, 7],
+                "conditioned_on": "text query",
+                "localisation": text_localisation,
+            },
+            "image": image,
+        },
         "score_anchors": anchors,
     }
+
+
+def clear_generated(out: Path) -> None:
+    for name in GENERATED:
+        if (out / name).exists():
+            shutil.rmtree(out / name)
 
 
 def write_site_index(
@@ -73,6 +123,7 @@ def main() -> int:
 
     import chromadb
     from config import settings
+    from heatmap_quality import load_localisation
     from score_scale import load_anchors
 
     got = (
@@ -86,8 +137,7 @@ def main() -> int:
     ids = [r[0] for r in rows]
     filenames = [str(r[1].get("filename", r[0])) for r in rows]
 
-    if args.out.exists():
-        shutil.rmtree(args.out)
+    clear_generated(args.out)
     thumbs = args.out / "thumbnails"
     thumbs.mkdir(parents=True)
     for name in filenames:
@@ -98,7 +148,7 @@ def main() -> int:
         ids=ids,
         filenames=filenames,
         vectors=np.asarray([r[2] for r in rows]),
-        stats=page_stats(load_anchors(), indexed=len(ids)),
+        stats=page_stats(load_anchors(), indexed=len(ids), text_localisation=load_localisation()),
     )
     (args.out / ".nojekyll").write_text("", encoding="utf-8")
     print(f"exported {len(ids)} images to {args.out}")

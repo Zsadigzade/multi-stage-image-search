@@ -150,12 +150,111 @@ describe('browser text search', () => {
   })
 })
 
+function picture(width = 32, height = 24) {
+  const data = new Uint8ClampedArray(width * height * 3)
+  for (let i = 0; i < data.length; i += 1) data[i] = (i * 37) % 256
+  return { width, height, data }
+}
+
+// A basis whose map, for the unit text vector the fixture encoder returns, is `cam`.
+function basisFor(cam) {
+  const text = unit([1, 0.1, 0])
+  const basis = new Float32Array(49 * 3)
+  cam.forEach((value, patch) => {
+    basis[patch * 3] = value / text[0]
+  })
+  return basis
+}
+
+function heatmapApi({ cam, ...overrides }) {
+  const encoded = []
+  const instance = api({
+    loadSaliencyBasis: async () => basisFor(cam),
+    loadPixels: async () => picture(),
+    encodeJpeg: async (image) => {
+      encoded.push(image)
+      return `jpeg:${image.width}x${image.height}`
+    },
+    ...overrides,
+  })
+  return { instance, encoded }
+}
+
+describe('browser text heatmap', () => {
+  const peaked = Array.from({ length: 49 }, (_, i) => (i === 24 ? 1 : i === 25 ? 0.6 : 0.01))
+
+  it('draws the query-conditional map and names it the way the backend does', async () => {
+    const { instance, encoded } = heatmapApi({ cam: peaked })
+
+    const body = await instance.getHeatmap('a', 'a bus')
+
+    expect(body).toMatchObject({
+      image_id: 'a',
+      heatmap_base64: 'jpeg:32x24',
+      localised: true,
+      reason: null,
+      method: 'clip-query-conditional',
+      model: 'ViT-B/32',
+    })
+    expect(Array.from(encoded[0].data)).not.toEqual(Array.from(picture().data))
+  })
+
+  it('shows the plain picture and says why when the query localises nowhere', async () => {
+    const { instance, encoded } = heatmapApi({ cam: new Array(49).fill(0.2) })
+
+    const body = await instance.getHeatmap('a', 'a bus')
+
+    expect(body.localised).toBe(false)
+    expect(body.reason).toMatch(/does not localise in this image/)
+    expect(Array.from(encoded[0].data)).toEqual(Array.from(picture().data))
+  })
+
+  it('encodes the query once for the search and its heatmaps', async () => {
+    let encodings = 0
+    const { instance } = heatmapApi({
+      cam: peaked,
+      encodeText: async () => {
+        encodings += 1
+        return Float32Array.from(unit([1, 0.1, 0]))
+      },
+    })
+
+    await instance.searchText('a bus', 2)
+    await instance.getHeatmap('a', 'a bus')
+    await instance.getHeatmap('b', 'a bus')
+
+    expect(encodings).toBe(1)
+  })
+
+  it('answers 404 for an image the site has no map for', async () => {
+    const missing = new Error('maps/clip/zzz.f16: HTTP 404')
+    missing.status = 404
+    const { instance } = heatmapApi({
+      cam: peaked,
+      loadSaliencyBasis: async () => {
+        throw missing
+      },
+    })
+
+    const error = await rejection(instance.getHeatmap('zzz', 'a bus'))
+
+    expect(error.response.status).toBe(404)
+  })
+
+  it('refuses a request with no query and no query image, which needs the unmeasured rollout', async () => {
+    const { instance } = heatmapApi({ cam: peaked })
+
+    const error = await rejection(instance.getHeatmap('a', ''))
+
+    expect(error.response.status).toBe(501)
+  })
+})
+
 describe('what the browser demo does not do yet', () => {
   it.each([
     ['searchImage', [new Blob()]],
     ['searchImageUrl', ['https://example.com/x.jpg']],
     ['searchSimilar', ['a']],
-    ['getHeatmap', ['a', 'q']],
   ])('%s answers 501 with a reason instead of failing silently', async (name, args) => {
     const error = await rejection(api()[name](...args))
 

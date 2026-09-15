@@ -1,4 +1,14 @@
+import { GEOMETRIES, isInformative, renderOverlay } from '../lib/heatmapRenderer'
+
 const FULL_SYSTEM = 'Run RUN_ME.bat for the full system.'
+
+// backend/heatmap_service.py NOT_LOCALISED, word for word.
+const NOT_LOCALISED =
+  'This query does not localise in this image: no region of it pushed the ' +
+  'similarity score up. The picture is shown without an overlay rather than ' +
+  'colouring in noise.'
+
+const TEXT_EMBEDDINGS_KEPT = 32
 
 function httpError(status, detail) {
   const error = new Error(detail)
@@ -17,11 +27,27 @@ function now() {
 export function createBrowserApi({
   loadIndex,
   encodeText,
+  loadSaliencyBasis,
+  loadPixels,
+  encodeJpeg,
   baseUrl = '/',
   defaultTopK = 24,
   defaultPool = 50,
 }) {
   let index = null
+  const textEmbeddings = new Map()
+
+  function embed(query) {
+    if (!textEmbeddings.has(query)) {
+      const pending = encodeText(query)
+      textEmbeddings.set(query, pending)
+      pending.catch(() => textEmbeddings.delete(query))
+      if (textEmbeddings.size > TEXT_EMBEDDINGS_KEPT) {
+        textEmbeddings.delete(textEmbeddings.keys().next().value)
+      }
+    }
+    return textEmbeddings.get(query)
+  }
 
   function ready() {
     if (!index) {
@@ -72,7 +98,7 @@ export function createBrowserApi({
     }
 
     const encoded = now()
-    const embedding = await unavailable('in-browser model', () => encodeText(query))
+    const embedding = await unavailable('in-browser model', () => embed(query))
     const { order, scores } = rank(vectors, dim, embedding)
     const done = now()
 
@@ -106,6 +132,64 @@ export function createBrowserApi({
     }
   }
 
+  async function imageAsset(what, imageId, load) {
+    try {
+      return await load()
+    } catch (error) {
+      if (error?.status === 404) {
+        throw httpError(404, `Image ${imageId} has no ${what} on this site.`)
+      }
+      throw httpError(503, `The ${what} for ${imageId} failed to load: ${error?.message ?? error}`)
+    }
+  }
+
+  // The backend's text map is sum_c(tokens * gradient), and the gradient is linear in the
+  // text vector, so it equals basis @ text for a per-image basis exported offline
+  // (scripts/export_clip_saliency.py). The positive part is drawn unless nothing is
+  // positive, exactly as CLIPEncoder.explain_query does.
+  async function textHeatmap(imageId, query) {
+    const [basis, text, image] = await Promise.all([
+      imageAsset('saliency map', imageId, () => loadSaliencyBasis(imageId)),
+      unavailable('in-browser model', () => embed(query)),
+      imageAsset('picture', imageId, () => loadPixels(imageId)),
+    ])
+
+    const geometry = GEOMETRIES['ViT-B/32']
+    const patches = geometry.grid[0] * geometry.grid[1]
+    const dim = basis.length / patches
+    const cam = new Float32Array(patches)
+    for (let p = 0; p < patches; p += 1) {
+      let sum = 0
+      for (let k = 0; k < dim; k += 1) sum += basis[p * dim + k] * text[k]
+      cam[p] = sum
+    }
+    const weights = cam.some((v) => v > 0) ? cam.map((v) => Math.max(v, 0)) : cam
+    const localised = isInformative(weights)
+    const pixels = localised ? renderOverlay(image, weights, geometry) : image.data
+
+    return {
+      heatmap_base64: await encodeJpeg({ width: image.width, height: image.height, data: pixels }),
+      image_id: imageId,
+      localised,
+      reason: localised ? null : NOT_LOCALISED,
+      method: 'clip-query-conditional',
+      model: 'ViT-B/32',
+    }
+  }
+
+  async function getHeatmap(imageId, query, queryRef) {
+    if (queryRef) {
+      throw httpError(501, `The image-query heatmap is not available in the browser demo yet. ${FULL_SYSTEM}`)
+    }
+    if (!query?.trim()) {
+      throw httpError(
+        501,
+        `A heatmap with no query is the unconditional attention rollout, which the browser demo does not run. ${FULL_SYSTEM}`,
+      )
+    }
+    return textHeatmap(imageId, query)
+  }
+
   async function getStats() {
     return (await ready()).stats
   }
@@ -120,7 +204,7 @@ export function createBrowserApi({
     searchImage: notYet('Image search'),
     searchImageUrl: notYet('Search by image URL'),
     searchSimilar: notYet('Similar-image search'),
-    getHeatmap: notYet('The heatmap'),
+    getHeatmap,
     getStats,
     getHealth,
   }

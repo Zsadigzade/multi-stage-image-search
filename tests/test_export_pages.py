@@ -59,10 +59,59 @@ def test_mismatched_ids_and_vectors_are_refused(export, tmp_path):
         _index(export, tmp_path, [[1, 0, 0]], ids=("a", "b"))
 
 
+LOCALISATION = {"strata": {"small": {"n": 200, "hit_rate": 0.175, "control": 0.015}}}
+
+
 def test_the_page_stats_never_claim_a_reranker(export):
-    stats = export.page_stats({"text": {"floor": 0.26, "ceiling": 0.35}}, indexed=5000)
+    stats = export.page_stats(
+        {"text": {"floor": 0.26, "ceiling": 0.35}}, indexed=5000, text_localisation=LOCALISATION
+    )
 
     assert stats["rerank_model"] is None
     assert stats["rerank_mode"] == "exact-cosine"
     assert stats["indexed_images"] == 5000
     assert stats["score_anchors"]["text"]["floor"] == 0.26
+
+
+def test_the_text_heatmap_is_described_with_its_measured_localisation(export):
+    text = export.page_stats(None, indexed=1, text_localisation=LOCALISATION)["heatmap"]["text"]
+
+    assert text["method"] == "gradient x activation"
+    assert text["depth_fraction"] == 0.75
+    assert text["patch_grid"] == [7, 7]
+    assert text["localisation"] == LOCALISATION
+
+
+def test_no_image_heatmap_or_image_model_is_claimed_until_one_ships(export):
+    stats = export.page_stats(None, indexed=1, text_localisation=LOCALISATION)
+
+    assert stats["image_query_model"] is None
+    assert stats["heatmap"]["image"]["model"] is None
+    assert stats["heatmap"]["image"]["unavailable"]
+
+
+def test_an_image_encoder_brings_its_map_and_its_measurement(export):
+    stats = export.page_stats(
+        None,
+        indexed=1,
+        text_localisation=LOCALISATION,
+        image_localisation=LOCALISATION,
+        image_model="facebook/dinov2-base",
+    )
+
+    assert stats["image_query_space"] == "dinov2"
+    assert stats["heatmap"]["image"]["patch_grid"] == [16, 16]
+    assert stats["heatmap"]["image"]["localisation"] == LOCALISATION
+
+
+def test_replacing_the_index_keeps_the_precomputed_maps(export, tmp_path):
+    kept = tmp_path / "maps" / "clip" / "a.f16"
+    kept.parent.mkdir(parents=True)
+    kept.write_bytes(b"\0\0")
+    (tmp_path / "index").mkdir()
+    (tmp_path / "index" / "stale.json").write_text("{}")
+
+    export.clear_generated(tmp_path)
+
+    assert kept.exists()
+    assert not (tmp_path / "index").exists()

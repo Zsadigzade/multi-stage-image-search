@@ -250,16 +250,142 @@ describe('browser text heatmap', () => {
   })
 })
 
-describe('what the browser demo does not do yet', () => {
-  it.each([
-    ['searchImage', [new Blob()]],
-    ['searchImageUrl', ['https://example.com/x.jpg']],
-    ['searchSimilar', ['a']],
-  ])('%s answers 501 with a reason instead of failing silently', async (name, args) => {
-    const error = await rejection(api()[name](...args))
+function imageFixture() {
+  const rows = { a: [1, 0], b: [0.8, 0.6], c: [0.6, 0.8], d: [0, 1], e: [-1, 0] }
+  return {
+    ...fixture(),
+    imageDim: 2,
+    imageVectors: new Float32Array(fixture().ids.flatMap((id) => rows[id])),
+  }
+}
+
+// Patch tokens whose similarity to the reference [1, 0] peaks at patch 100.
+function tokensPeakingAt(peak) {
+  const tokens = new Float32Array(256 * 2)
+  for (let p = 0; p < 256; p += 1) {
+    tokens[p * 2] = p === peak ? 1 : p === peak + 1 ? 0.7 : 0.05
+    tokens[p * 2 + 1] = 1
+  }
+  return tokens
+}
+
+function imageApi(overrides = {}) {
+  const encoded = []
+  const instance = api({
+    loadIndex: async () => imageFixture(),
+    encodeImage: async (source) => {
+      encoded.push(source)
+      return Float32Array.from(unit([0.7, 0.72]))
+    },
+    loadPatchTokens: async () => ({ tokens: tokensPeakingAt(100), dim: 2 }),
+    loadPixels: async () => picture(40, 40),
+    encodeJpeg: async (image) => `jpeg:${image.width}x${image.height}`,
+    ...overrides,
+  })
+  return { instance, encoded }
+}
+
+describe('browser similar-image search', () => {
+  it('ranks the stored vectors against the chosen image, leaving the image itself out', async () => {
+    const body = await imageApi().instance.searchSimilar('a', 3, 4)
+
+    expect(body.results.map((r) => r.image_id)).toEqual(['b', 'c', 'd'])
+    expect(body.query).toBe('similar:a')
+    expect(body.total_candidates).toBe(4)
+    expect(body.query_ref).toEqual(expect.any(String))
+  })
+
+  it('answers 404 for an image that is not in the index', async () => {
+    const error = await rejection(imageApi().instance.searchSimilar('zzz'))
+
+    expect(error.response.status).toBe(404)
+  })
+})
+
+describe('browser upload search', () => {
+  it('encodes the upload and ranks every stored image vector', async () => {
+    const file = new Blob(['x'])
+    const { instance, encoded } = imageApi()
+
+    const body = await instance.searchImage(file, 2, 5)
+
+    expect(encoded).toEqual([file])
+    // cos(c) = 0.992, cos(b) = 0.988 for the unit query [0.70, 0.72]
+    expect(body.results.map((r) => r.image_id)).toEqual(['c', 'b'])
+    expect(body.query).toBe('image-query')
+    expect(body.query_ref).toEqual(expect.any(String))
+  })
+
+  it('answers 501 with a reason when no image encoder was adopted for the browser', async () => {
+    const error = await rejection(imageApi({ encodeImage: null }).instance.searchImage(new Blob()))
 
     expect(error.response.status).toBe(501)
     expect(error.response.data.detail).toMatch(/RUN_ME\.bat/)
+  })
+
+  it('passes a refusal from the encoder through rather than calling it a blocked URL', async () => {
+    const refused = new Error('not adopted')
+    refused.response = { status: 501, data: { detail: 'no image encoder' } }
+    const { instance } = imageApi({
+      encodeImage: async () => {
+        throw refused
+      },
+    })
+
+    const error = await rejection(instance.searchImageUrl('https://example.com/x.jpg'))
+
+    expect(error.response.status).toBe(501)
+  })
+
+  it('refuses an image URL that is not http or https', async () => {
+    const error = await rejection(imageApi().instance.searchImageUrl('file:///etc/passwd'))
+
+    expect(error.response.status).toBe(422)
+  })
+
+  it('explains a URL the browser is not allowed to read, instead of blaming a server', async () => {
+    const { instance } = imageApi({
+      encodeImage: async () => {
+        throw new TypeError('Failed to fetch')
+      },
+    })
+
+    const error = await rejection(instance.searchImageUrl('https://example.com/x.jpg'))
+
+    expect(error.response.status).toBe(422)
+    expect(error.response.data.detail).toMatch(/upload it instead/)
+  })
+})
+
+describe('browser image-query heatmap', () => {
+  it('draws the DINOv2 map against the query image that ranked the result', async () => {
+    const { instance } = imageApi()
+    const { query_ref: ref } = await instance.searchImage(new Blob(['x']), 2, 5)
+
+    const body = await instance.getHeatmap('b', '', ref)
+
+    expect(body).toMatchObject({
+      image_id: 'b',
+      heatmap_base64: 'jpeg:40x40',
+      localised: true,
+      method: 'dinov2-patch-similarity',
+      model: 'facebook/dinov2-base',
+    })
+  })
+
+  it('answers 410 when the query image it needs is no longer held', async () => {
+    const error = await rejection(imageApi().instance.getHeatmap('b', '', 'browser-999'))
+
+    expect(error.response.status).toBe(410)
+  })
+
+  it('keeps image search working when only the image heatmap was not adopted', async () => {
+    const { instance } = imageApi({ loadPatchTokens: null })
+    const { query_ref: ref } = await instance.searchSimilar('a', 2, 4)
+
+    const error = await rejection(instance.getHeatmap('b', '', ref))
+
+    expect(error.response.status).toBe(501)
   })
 })
 

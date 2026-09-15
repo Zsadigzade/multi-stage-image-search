@@ -9,6 +9,7 @@ const NOT_LOCALISED =
   'colouring in noise.'
 
 const TEXT_EMBEDDINGS_KEPT = 32
+const QUERY_REFS_KEPT = 16
 
 function httpError(status, detail) {
   const error = new Error(detail)
@@ -24,27 +25,33 @@ function now() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now()
 }
 
+function remember(map, key, value, limit) {
+  map.set(key, value)
+  if (map.size > limit) map.delete(map.keys().next().value)
+}
+
 export function createBrowserApi({
   loadIndex,
   encodeText,
   loadSaliencyBasis,
   loadPixels,
   encodeJpeg,
+  encodeImage = null,
+  loadPatchTokens = null,
   baseUrl = '/',
   defaultTopK = 24,
   defaultPool = 50,
 }) {
   let index = null
   const textEmbeddings = new Map()
+  const queryRefs = new Map()
+  let refCounter = 0
 
   function embed(query) {
     if (!textEmbeddings.has(query)) {
       const pending = encodeText(query)
-      textEmbeddings.set(query, pending)
+      remember(textEmbeddings, query, pending, TEXT_EMBEDDINGS_KEPT)
       pending.catch(() => textEmbeddings.delete(query))
-      if (textEmbeddings.size > TEXT_EMBEDDINGS_KEPT) {
-        textEmbeddings.delete(textEmbeddings.keys().next().value)
-      }
     }
     return textEmbeddings.get(query)
   }
@@ -59,19 +66,6 @@ export function createBrowserApi({
     return index
   }
 
-  function rank(vectors, dim, query) {
-    const count = vectors.length / dim
-    const scores = new Float32Array(count)
-    for (let row = 0; row < count; row += 1) {
-      let dot = 0
-      const offset = row * dim
-      for (let col = 0; col < dim; col += 1) dot += vectors[offset + col] * query[col]
-      scores[row] = dot
-    }
-    const order = Array.from(scores.keys()).sort((a, b) => scores[b] - scores[a])
-    return { order, scores }
-  }
-
   // Nothing here has a server to be unreachable. Without a response attached, the UI
   // would tell a visitor to check port 8000.
   async function unavailable(what, work) {
@@ -83,11 +77,8 @@ export function createBrowserApi({
     }
   }
 
-  async function searchText(query, topK, pool) {
-    const started = now()
-    const { ids, filenames, dim, vectors } = await unavailable('search index', ready)
-
-    const candidates = Math.min(pool ?? defaultPool, ids.length)
+  function limits(topK, pool, available) {
+    const candidates = Math.min(pool ?? defaultPool, available)
     const shown = topK ?? Math.min(defaultTopK, candidates)
     if (shown > candidates) {
       throw httpError(
@@ -96,12 +87,27 @@ export function createBrowserApi({
           `Ask for ${candidates} or fewer, or raise pool.`,
       )
     }
+    return { candidates, shown }
+  }
 
-    const encoded = now()
-    const embedding = await unavailable('in-browser model', () => embed(query))
-    const { order, scores } = rank(vectors, dim, embedding)
-    const done = now()
+  // Exact cosine over every stored vector: the stored rows and the query are unit length.
+  // Stage 2 on the laptop is exact cosine in the same space, so the order is the same.
+  function rank(vectors, dim, query, excludeRow = -1) {
+    const count = vectors.length / dim
+    const scores = new Float32Array(count)
+    for (let row = 0; row < count; row += 1) {
+      let dot = 0
+      const offset = row * dim
+      for (let col = 0; col < dim; col += 1) dot += vectors[offset + col] * query[col]
+      scores[row] = dot
+    }
+    const order = Array.from(scores.keys())
+      .filter((row) => row !== excludeRow)
+      .sort((a, b) => scores[b] - scores[a])
+    return { order, scores }
+  }
 
+  function respond({ ids, filenames }, { order, scores }, shown, candidates, extra) {
     const results = order.slice(0, shown).map((row) => {
       const score = Math.round(scores[row] * 10000) / 10000
       const url = `${baseUrl}thumbnails/${filenames[row]}`
@@ -114,22 +120,105 @@ export function createBrowserApi({
         full_url: url,
       }
     })
+    return { results, total_candidates: candidates, rerank_ms: 0, query_ref: null, ...extra }
+  }
 
-    return {
-      results,
-      total_candidates: candidates,
+  async function searchText(query, topK, pool) {
+    const started = now()
+    const loaded = await unavailable('search index', ready)
+    const { candidates, shown } = limits(topK, pool, loaded.ids.length)
+
+    const encoded = now()
+    const embedding = await unavailable('in-browser model', () => embed(query))
+    const ranked = rank(loaded.vectors, loaded.dim, embedding)
+    const done = now()
+
+    return respond(loaded, ranked, shown, candidates, {
       retrieval_ms: ms(done - encoded),
-      rerank_ms: 0,
       total_ms: ms(done - started),
       query,
-      query_ref: null,
+    })
+  }
+
+  function holdQuery(embedding) {
+    refCounter += 1
+    const ref = `browser-${refCounter}`
+    remember(queryRefs, ref, embedding, QUERY_REFS_KEPT)
+    return ref
+  }
+
+  async function imageSpace() {
+    const loaded = await unavailable('search index', ready)
+    if (!loaded.imageVectors) {
+      throw httpError(503, `This site was built without the image index. ${FULL_SYSTEM}`)
+    }
+    return loaded
+  }
+
+  async function searchByEmbedding(loaded, embedding, topK, pool, excludeRow, started, query) {
+    const available = loaded.ids.length - (excludeRow >= 0 ? 1 : 0)
+    const { candidates, shown } = limits(topK, pool, available)
+    const searched = now()
+    const ranked = rank(loaded.imageVectors, loaded.imageDim, embedding, excludeRow)
+    const done = now()
+    return respond(loaded, ranked, shown, candidates, {
+      retrieval_ms: ms(done - searched),
+      total_ms: ms(done - started),
+      query,
+      query_ref: holdQuery(embedding),
+    })
+  }
+
+  async function searchSimilar(imageId, topK, pool) {
+    const started = now()
+    const loaded = await imageSpace()
+    const row = loaded.ids.indexOf(imageId)
+    if (row < 0) throw httpError(404, `Image ${imageId} is not in the index.`)
+    const offset = row * loaded.imageDim
+    const embedding = loaded.imageVectors.slice(offset, offset + loaded.imageDim)
+    return searchByEmbedding(loaded, embedding, topK, pool, row, started, `similar:${imageId}`)
+  }
+
+  function requireImageEncoder() {
+    if (!encodeImage) {
+      throw httpError(501, `Image queries are not available in the browser demo. ${FULL_SYSTEM}`)
     }
   }
 
-  function notYet(what) {
-    return async () => {
-      throw httpError(501, `${what} is not available in the browser demo yet. ${FULL_SYSTEM}`)
+  async function searchImage(file, topK, pool) {
+    requireImageEncoder()
+    const started = now()
+    const loaded = await imageSpace()
+    const embedding = await unavailable('in-browser image model', () => encodeImage(file))
+    return searchByEmbedding(loaded, embedding, topK, pool, -1, started, 'image-query')
+  }
+
+  async function searchImageUrl(url, topK, pool) {
+    requireImageEncoder()
+    let parsed
+    try {
+      parsed = new URL(url)
+    } catch {
+      throw httpError(422, `${url} is not a URL.`)
     }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      throw httpError(422, 'Only http and https image URLs can be searched.')
+    }
+    const started = now()
+    const loaded = await imageSpace()
+    let embedding
+    try {
+      embedding = await encodeImage(parsed.href)
+    } catch (error) {
+      if (error?.response) throw error
+      throw httpError(
+        422,
+        'This browser could not read that image: most sites do not let other pages ' +
+          'download their pictures. Save the image and upload it instead. ' +
+          `(${error?.message ?? error})`,
+      )
+    }
+    return searchByEmbedding(loaded, embedding, topK, pool, -1, started, url)
   }
 
   async function imageAsset(what, imageId, load) {
@@ -140,6 +229,19 @@ export function createBrowserApi({
         throw httpError(404, `Image ${imageId} has no ${what} on this site.`)
       }
       throw httpError(503, `The ${what} for ${imageId} failed to load: ${error?.message ?? error}`)
+    }
+  }
+
+  async function drawn(imageId, image, weights, geometry, method, model) {
+    const localised = isInformative(weights)
+    const pixels = localised ? renderOverlay(image, weights, geometry) : image.data
+    return {
+      heatmap_base64: await encodeJpeg({ width: image.width, height: image.height, data: pixels }),
+      image_id: imageId,
+      localised,
+      reason: localised ? null : NOT_LOCALISED,
+      method,
+      model,
     }
   }
 
@@ -164,22 +266,43 @@ export function createBrowserApi({
       cam[p] = sum
     }
     const weights = cam.some((v) => v > 0) ? cam.map((v) => Math.max(v, 0)) : cam
-    const localised = isInformative(weights)
-    const pixels = localised ? renderOverlay(image, weights, geometry) : image.data
+    return drawn(imageId, image, weights, geometry, 'clip-query-conditional', 'ViT-B/32')
+  }
 
-    return {
-      heatmap_base64: await encodeJpeg({ width: image.width, height: image.height, data: pixels }),
-      image_id: imageId,
-      localised,
-      reason: localised ? null : NOT_LOCALISED,
-      method: 'clip-query-conditional',
-      model: 'ViT-B/32',
+  // DinoEncoder.patch_similarity: unit patch tokens against the unit query vector, minus
+  // the map's own mean.
+  async function imageHeatmap(imageId, reference) {
+    const [{ tokens, dim }, image] = await Promise.all([
+      unavailable('in-browser image model', () => loadPatchTokens(imageId)),
+      imageAsset('picture', imageId, () => loadPixels(imageId)),
+    ])
+    const patches = tokens.length / dim
+    const similarity = new Float32Array(patches)
+    let total = 0
+    for (let p = 0; p < patches; p += 1) {
+      let norm = 0
+      for (let c = 0; c < dim; c += 1) norm += tokens[p * dim + c] ** 2
+      norm = Math.sqrt(norm) || 1
+      let dot = 0
+      for (let c = 0; c < dim; c += 1) dot += (tokens[p * dim + c] / norm) * reference[c]
+      similarity[p] = dot
+      total += dot
     }
+    const mean = total / patches
+    const weights = similarity.map((v) => v - mean)
+    return drawn(imageId, image, weights, GEOMETRIES.dinov2, 'dinov2-patch-similarity', 'facebook/dinov2-base')
   }
 
   async function getHeatmap(imageId, query, queryRef) {
     if (queryRef) {
-      throw httpError(501, `The image-query heatmap is not available in the browser demo yet. ${FULL_SYSTEM}`)
+      const reference = queryRefs.get(queryRef)
+      if (!reference) {
+        throw httpError(410, 'The query image behind this map is no longer held. Search again.')
+      }
+      if (!loadPatchTokens) {
+        throw httpError(501, `The image-query heatmap is not available in the browser demo. ${FULL_SYSTEM}`)
+      }
+      return imageHeatmap(imageId, reference)
     }
     if (!query?.trim()) {
       throw httpError(
@@ -201,9 +324,9 @@ export function createBrowserApi({
 
   return {
     searchText,
-    searchImage: notYet('Image search'),
-    searchImageUrl: notYet('Search by image URL'),
-    searchSimilar: notYet('Similar-image search'),
+    searchImage,
+    searchImageUrl,
+    searchSimilar,
     getHeatmap,
     getStats,
     getHealth,

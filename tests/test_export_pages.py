@@ -54,6 +54,46 @@ def test_manifest_names_the_encoder_the_rule_adopted(export, tmp_path):
     assert run["adopted"] == f"text_model_{manifest['text_encoder']['dtype']}.onnx"
 
 
+def test_image_vectors_are_written_unit_length_in_the_same_row_order(export, tmp_path):
+    export.write_site_index(
+        tmp_path,
+        ids=["a", "b"],
+        filenames=["a.jpg", "b.jpg"],
+        vectors=np.eye(2),
+        stats={},
+        image_vectors=np.asarray([[0, 3, 4, 0], [2, 0, 0, 0]], dtype=np.float64),
+    )
+    manifest = json.loads((tmp_path / "index" / "manifest.json").read_text(encoding="utf-8"))
+    raw = np.fromfile(tmp_path / "index" / "dinov2.f32", dtype="<f4").reshape(2, 4)
+
+    assert manifest["image_dim"] == 4
+    assert raw.tolist() == [[0, 0.6000000238418579, 0.800000011920929, 0], [1, 0, 0, 0]]
+
+
+def test_no_image_encoder_is_named_without_a_run_that_adopted_one(export, tmp_path):
+    assert export.adopted_image_encoder(tmp_path / "missing.json") is None
+
+    run = tmp_path / "run.json"
+    run.write_text(json.dumps({"repo": "r", "adopted": {"search": None, "heatmap": None}}))
+    assert export.adopted_image_encoder(run) is None
+
+
+def test_an_adopted_image_encoder_is_named_with_its_heatmap_decision(export, tmp_path):
+    run = tmp_path / "run.json"
+    run.write_text(json.dumps({"repo": "r", "adopted": {"search": "fp16", "heatmap": None}}))
+
+    assert export.adopted_image_encoder(run) == {"repo": "r", "dtype": "fp16", "heatmap": False}
+
+
+def test_the_quantized_arm_is_loaded_by_its_library_name(export, tmp_path):
+    run = tmp_path / "run.json"
+    run.write_text(
+        json.dumps({"repo": "r", "adopted": {"search": "quantized", "heatmap": "quantized"}})
+    )
+
+    assert export.adopted_image_encoder(run) == {"repo": "r", "dtype": "q8", "heatmap": True}
+
+
 def test_mismatched_ids_and_vectors_are_refused(export, tmp_path):
     with pytest.raises(ValueError):
         _index(export, tmp_path, [[1, 0, 0]], ids=("a", "b"))
@@ -97,11 +137,28 @@ def test_an_image_encoder_brings_its_map_and_its_measurement(export):
         text_localisation=LOCALISATION,
         image_localisation=LOCALISATION,
         image_model="facebook/dinov2-base",
+        image_heatmap=True,
     )
 
     assert stats["image_query_space"] == "dinov2"
     assert stats["heatmap"]["image"]["patch_grid"] == [16, 16]
     assert stats["heatmap"]["image"]["localisation"] == LOCALISATION
+
+
+def test_search_without_the_heatmap_claims_no_map(export):
+    stats = export.page_stats(
+        None,
+        indexed=1,
+        text_localisation=LOCALISATION,
+        image_localisation=LOCALISATION,
+        image_model="facebook/dinov2-base",
+        image_heatmap=False,
+    )
+
+    assert stats["image_query_model"] == "facebook/dinov2-base"
+    assert stats["heatmap"]["image"]["model"] is None
+    assert stats["heatmap"]["image"]["localisation"] is None
+    assert stats["heatmap"]["image"]["unavailable"]
 
 
 def test_replacing_the_index_keeps_the_precomputed_maps(export, tmp_path):

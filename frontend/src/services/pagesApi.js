@@ -94,7 +94,14 @@ async function loadIndex() {
   if (vectors.length !== meta.ids.length * meta.dim) {
     throw new Error(`index/clip.f32 holds ${vectors.length} values, expected ${meta.ids.length} x ${meta.dim}`)
   }
-  return { ...meta, vectors }
+  let imageVectors = null
+  if (meta.image_dim) {
+    imageVectors = new Float32Array(await fetchBinary('index/dinov2.f32'))
+    if (imageVectors.length !== meta.ids.length * meta.image_dim) {
+      throw new Error(`index/dinov2.f32 holds ${imageVectors.length} values, expected ${meta.ids.length} x ${meta.image_dim}`)
+    }
+  }
+  return { ...meta, vectors, imageVectors, imageDim: meta.image_dim }
 }
 
 // The dtype comes from the manifest, which takes it from the measured run. The
@@ -119,6 +126,71 @@ function encoder() {
   return encoderPromise
 }
 
+function refused(detail) {
+  const error = new Error(detail)
+  error.response = { status: 501, data: { detail } }
+  return error
+}
+
+let imageEncoderPromise = null
+
+// Loaded only when the manifest names an image encoder, which export_pages.py writes
+// only when reports/metrics/runs/browser-image-encoder.json adopted one.
+function imageEncoder() {
+  imageEncoderPromise ??= (async () => {
+    const meta = await manifest()
+    if (!meta.image_encoder) {
+      throw refused('Image queries are not available in the browser demo. Run RUN_ME.bat for the full system.')
+    }
+    const { AutoProcessor, AutoModel, RawImage } = await import('@huggingface/transformers')
+    const { repo, dtype } = meta.image_encoder
+    const [processor, model] = await Promise.all([
+      AutoProcessor.from_pretrained(repo),
+      AutoModel.from_pretrained(repo, { dtype, device: 'wasm' }),
+    ])
+    return { processor, model, RawImage, heatmap: Boolean(meta.image_encoder.heatmap) }
+  })()
+  imageEncoderPromise.catch((error) => {
+    if (!error?.response) imageEncoderPromise = null
+  })
+  return imageEncoderPromise
+}
+
+// The same calls scripts/measure_browser_image_encoder.js measured: the repository's
+// processor on a RawImage, then the CLS token or the patch tokens of last_hidden_state.
+async function hiddenStates(source) {
+  const { processor, model, RawImage } = await imageEncoder()
+  const image = typeof source === 'string' ? await RawImage.fromURL(source) : await RawImage.fromBlob(source)
+  const { last_hidden_state: hidden } = await model(await processor(image))
+  return hidden
+}
+
+async function encodeImage(source) {
+  const hidden = await hiddenStates(source)
+  const dim = hidden.dims[2]
+  const cls = Float32Array.from(hidden.data.slice(0, dim))
+  const norm = Math.hypot(...cls)
+  return cls.map((v) => v / norm)
+}
+
+async function loadPatchTokens(imageId) {
+  const { heatmap } = await imageEncoder()
+  if (!heatmap) {
+    throw refused('The image-query heatmap is not available in the browser demo. Run RUN_ME.bat for the full system.')
+  }
+  const meta = await manifest()
+  filenameById ??= new Map(meta.ids.map((id, i) => [id, meta.filenames[i]]))
+  const filename = filenameById.get(imageId)
+  if (!filename) {
+    const error = new Error(`${imageId} is not in the index`)
+    error.status = 404
+    throw error
+  }
+  const hidden = await hiddenStates(new URL(`${BASE}thumbnails/${filename}`, window.location.href).href)
+  const dim = hidden.dims[2]
+  return { tokens: Float32Array.from(hidden.data.slice(dim)), dim }
+}
+
 async function encodeText(query) {
   const { tokenizer, model } = await encoder()
   const inputs = tokenizer([query], { padding: true, truncation: true })
@@ -134,6 +206,8 @@ const api = createBrowserApi({
   loadSaliencyBasis,
   loadPixels,
   encodeJpeg,
+  encodeImage,
+  loadPatchTokens,
   baseUrl: BASE,
 })
 

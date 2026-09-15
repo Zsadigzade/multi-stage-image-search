@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 import chromadb  # noqa: E402
 import clip  # noqa: E402
+import image_index  # noqa: E402
 from config import settings  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -44,6 +45,22 @@ def _nonsense_queries(n: int, rng: random.Random) -> list[str]:
     return out
 
 
+# The score a text result's bar scales when ViT-L/14 reranks: stage 1 retrieves the pool
+# in ViT-B/32 space from the same HNSW index the engine queries, and each candidate is
+# scored by ViT-L/14 text against its stored ViT-L/14 image vector. The top-1 is the best
+# of that pool, not of all 5 000 — the quantity actually served.
+def _rerank_top1(collection, rerank_collection, retrieval_queries, rerank_queries) -> np.ndarray:
+    tops = []
+    for b32, l14 in zip(retrieval_queries, rerank_queries, strict=True):
+        pool = image_index.query(collection, b32, settings.RETRIEVAL_TOP_K)["ids"][0]
+        stored = rerank_collection.get(ids=pool, include=["embeddings"])
+        by_id = dict(zip(stored["ids"], stored["embeddings"], strict=True))
+        candidates = np.asarray([by_id[i] for i in pool], dtype="float32")
+        candidates /= np.linalg.norm(candidates, axis=1, keepdims=True)
+        tops.append(float((candidates @ l14).max()))
+    return np.asarray(tops)
+
+
 def main() -> None:
     rng = random.Random(SEED)
     client = chromadb.PersistentClient(path=settings.DB_PATH)
@@ -63,9 +80,31 @@ def main() -> None:
     phrases = [q["text"] for q in phrase_set["queries"]]
     print(f"text: {len(phrases)} real phrases, {N_NONSENSE} nonsense controls")
 
-    real_top1 = (_encode_text(model, phrases) @ embeddings.T).max(axis=1)
+    phrase_vectors = _encode_text(model, phrases)
+    real_top1 = (phrase_vectors @ embeddings.T).max(axis=1)
     junk = _nonsense_queries(N_NONSENSE, rng)
-    junk_top1 = (_encode_text(model, junk) @ embeddings.T).max(axis=1)
+    junk_vectors = _encode_text(model, junk)
+    junk_top1 = (junk_vectors @ embeddings.T).max(axis=1)
+
+    rerank = None
+    names = {c.name for c in client.list_collections()}
+    if settings.RERANK_COLLECTION_NAME in names:
+        rerank_collection = client.get_collection(settings.RERANK_COLLECTION_NAME)
+        if rerank_collection.count() == count:
+            print(f"rerank: {settings.CLIP_RERANK_MODEL} over pools of {settings.RETRIEVAL_TOP_K}")
+            rerank_model, _ = clip.load(settings.CLIP_RERANK_MODEL, device="cpu")
+            rerank_model.eval()
+            rerank = {
+                "real": _rerank_top1(
+                    collection,
+                    rerank_collection,
+                    phrase_vectors,
+                    _encode_text(rerank_model, phrases),
+                ),
+                "junk": _rerank_top1(
+                    collection, rerank_collection, junk_vectors, _encode_text(rerank_model, junk)
+                ),
+            }
 
     image_embeddings, image_model = embeddings, settings.CLIP_RETRIEVAL_MODEL
     if settings.DINOV2_COLLECTION_NAME in {c.name for c in client.list_collections()}:
@@ -134,6 +173,28 @@ def main() -> None:
             "image queries, which is the DINOv2 collection when one is built."
         ),
     }
+
+    if rerank is not None:
+        payload["rerank_anchors"] = {
+            settings.CLIP_RERANK_MODEL: {
+                "pool": settings.RETRIEVAL_TOP_K,
+                "text": {
+                    "floor": round(float(np.percentile(rerank["junk"], 50)), 4),
+                    "ceiling": round(float(np.percentile(rerank["real"], 99)), 4),
+                },
+                "distributions": {
+                    "text_real_top1": summarise(rerank["real"]),
+                    "text_nonsense_top1": summarise(rerank["junk"]),
+                },
+            }
+        }
+        payload["rerank_note"] = (
+            "When a reranker is loaded, a text result's bar scales its reranker score, "
+            "which lives in a different space: ViT-L/14 cosines run lower than ViT-B/32 "
+            "ones, and scaled by the ViT-B/32 band every bar read zero. Same definitions "
+            "as the text anchors, measured on the score actually served: the reranker's "
+            "best score within the ViT-B/32 candidate pool."
+        )
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:

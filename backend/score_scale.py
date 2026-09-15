@@ -13,29 +13,43 @@ ANCHORS_PATH = os.path.join(
 MODES = ("text", "image")
 
 
-def load_anchors(path: str = ANCHORS_PATH) -> dict | None:
+def _band(entry) -> dict:
+    floor, ceiling = float(entry["floor"]), float(entry["ceiling"])
+    if not ceiling > floor:
+        raise ValueError(f"ceiling {ceiling} is not above floor {floor}")
+    return {"floor": floor, "ceiling": ceiling}
+
+
+def load_anchors(path: str = ANCHORS_PATH, rerank_model: str | None = None) -> dict | None:
+    """The bands the result bars are scaled by, for the space that produced the score.
+
+    A text result's bar scales its rerank_score. With no reranker loaded that is a
+    ViT-B/32 cosine; with ViT-L/14 loaded it is a ViT-L/14 cosine, which runs about 0.05
+    lower, so scaling it by the ViT-B/32 band put every bar at zero. A reranker's text
+    band comes from its own measurement or not at all.
+    """
     if not os.path.isfile(path):
         logger.info("No score anchors at %s; the UI will show raw cosine only.", path)
         return None
     try:
         with open(path, encoding="utf-8") as f:
             payload = json.load(f)
-        anchors = payload["anchors"]
-        for mode in MODES:
-            floor, ceiling = anchors[mode]["floor"], anchors[mode]["ceiling"]
-            if not ceiling > floor:
-                raise ValueError(f"{mode}: ceiling {ceiling} is not above floor {floor}")
+        anchors: dict[str, dict | None] = {mode: _band(payload["anchors"][mode]) for mode in MODES}
     except Exception as exc:
         logger.warning("Score anchors at %s are unusable (%s); reporting none.", path, exc)
         return None
 
-    return {
-        mode: {
-            "floor": float(anchors[mode]["floor"]),
-            "ceiling": float(anchors[mode]["ceiling"]),
-        }
-        for mode in MODES
-    }
+    if rerank_model is not None:
+        try:
+            anchors["text"] = _band(payload["rerank_anchors"][rerank_model]["text"])
+        except Exception as exc:
+            logger.warning(
+                "No usable text band measured for reranker %s (%s); its bars show raw scores.",
+                rerank_model,
+                exc,
+            )
+            anchors["text"] = None
+    return anchors
 
 
 def to_strength(score: float, anchors: dict, mode: str) -> float:

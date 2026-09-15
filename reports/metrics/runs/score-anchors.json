@@ -48,5 +48,33 @@
    "max": 1.0
   }
  },
- "note": "floor is the median score of a query with no match, ceiling is the p99 of real top-1 scores. A bar scaled between them reads 0 for something indistinguishable from noise and 100 for as good as this index gets. The raw cosine is shown alongside because the bar is a reading aid, not the measurement. The text anchors describe the CLIP text-image space and the image anchors describe whichever space actually answers image queries, which is the DINOv2 collection when one is built."
+ "note": "floor is the median score of a query with no match, ceiling is the p99 of real top-1 scores. A bar scaled between them reads 0 for something indistinguishable from noise and 100 for as good as this index gets. The raw cosine is shown alongside because the bar is a reading aid, not the measurement. The text anchors describe the CLIP text-image space and the image anchors describe whichever space actually answers image queries, which is the DINOv2 collection when one is built.",
+ "rerank_anchors": {
+  "ViT-L/14": {
+   "pool": 50,
+   "text": {
+    "floor": 0.2014,
+    "ceiling": 0.2976
+   },
+   "distributions": {
+    "text_real_top1": {
+     "n": 318,
+     "min": 0.1993,
+     "p01": 0.2099,
+     "p50": 0.2502,
+     "p99": 0.2976,
+     "max": 0.3109
+    },
+    "text_nonsense_top1": {
+     "n": 200,
+     "min": 0.1395,
+     "p01": 0.1654,
+     "p50": 0.2014,
+     "p99": 0.2317,
+     "max": 0.2437
+    }
+   }
+  }
+ },
+ "rerank_note": "When a reranker is loaded, a text result's bar scales its reranker score, which lives in a different space: ViT-L/14 cosines run lower than ViT-B/32 ones, and scaled by the ViT-B/32 band every bar read zero. Same definitions as the text anchors, measured on the score actually served: the reranker's best score within the ViT-B/32 candidate pool."
 }

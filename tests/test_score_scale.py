@@ -65,10 +65,57 @@ def test_the_two_modes_do_not_share_a_scale():
     assert to_strength(0.50, anchors, "text") == 1.0
 
 
+RERANKED = {
+    **GOOD,
+    "rerank_anchors": {"ViT-L/14": {"text": {"floor": 0.19, "ceiling": 0.27}}},
+}
+
+
+def test_a_loaded_reranker_is_scaled_by_the_band_measured_in_its_own_space(tmp_path):
+    anchors = load_anchors(_write(tmp_path, RERANKED), rerank_model="ViT-L/14")
+
+    assert anchors["text"] == {"floor": 0.19, "ceiling": 0.27}
+    assert anchors["image"] == GOOD["anchors"]["image"]
+
+
+def test_no_reranker_keeps_the_retrieval_space_band(tmp_path):
+    anchors = load_anchors(_write(tmp_path, RERANKED), rerank_model=None)
+
+    assert anchors["text"] == GOOD["anchors"]["text"]
+
+
+# A ViT-L/14 score read against ViT-B/32's band put every bar at zero. A reranker with no
+# band of its own gets no bar, which the interface already handles, not a borrowed one.
+def test_a_reranker_with_no_measured_band_gets_none_rather_than_another_models(tmp_path):
+    anchors = load_anchors(_write(tmp_path, GOOD), rerank_model="ViT-L/14")
+
+    assert anchors["text"] is None
+    assert anchors["image"] == GOOD["anchors"]["image"]
+
+
+def test_an_unusable_rerank_band_is_treated_as_unmeasured(tmp_path):
+    payload = {**GOOD, "rerank_anchors": {"ViT-L/14": {"text": {"floor": 0.3, "ceiling": 0.2}}}}
+
+    assert load_anchors(_write(tmp_path, payload), rerank_model="ViT-L/14")["text"] is None
+
+
 def test_stats_reports_the_anchors_it_loaded(client):
     import routes.system
 
     body = client.get("/api/stats").json()
 
     assert "score_anchors" in body
-    assert body["score_anchors"] == routes.system.SCORE_ANCHORS
+    assert body["score_anchors"] == routes.system.SCORE_ANCHORS[None]
+
+
+def test_stats_scales_text_by_the_band_of_the_reranker_that_is_loaded(client, engine, monkeypatch):
+    import routes.system
+
+    table = {None: {"text": "retrieval band"}, "ViT-L/14": {"text": "rerank band"}}
+    monkeypatch.setattr(routes.system, "SCORE_ANCHORS", table)
+
+    engine.active_rerank_model = "ViT-L/14"
+    assert client.get("/api/stats").json()["score_anchors"] == {"text": "rerank band"}
+
+    engine.active_rerank_model = None
+    assert client.get("/api/stats").json()["score_anchors"] == {"text": "retrieval band"}

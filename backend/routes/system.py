@@ -12,7 +12,13 @@ from score_scale import load_anchors
 
 router = APIRouter(prefix="/api")
 
-SCORE_ANCHORS = load_anchors()
+# Read once, at import, for both states the reranker can be in; each request only picks
+# the entry for the model actually loaded. A band measured in one space scales nothing
+# in another.
+SCORE_ANCHORS = {
+    None: load_anchors(),
+    settings.CLIP_RERANK_MODEL: load_anchors(rerank_model=settings.CLIP_RERANK_MODEL),
+}
 HEATMAP_LOCALISATION = load_localisation()
 IMAGE_HEATMAP_LOCALISATION = load_image_localisation()
 
@@ -73,8 +79,15 @@ async def get_stats():
             },
             "image": _image_heatmap(image_model, engine.image_space_reason if engine else None),
         },
-        "score_anchors": SCORE_ANCHORS,
+        "score_anchors": _score_anchors(engine.active_rerank_model_name() if engine else None),
     }
+
+
+def _score_anchors(rerank_model: str | None) -> dict | None:
+    if rerank_model in SCORE_ANCHORS:
+        return SCORE_ANCHORS[rerank_model]
+    base = SCORE_ANCHORS.get(None)
+    return {**base, "text": None} if base else None
 
 
 def _image_heatmap(image_model: str | None, reason: str | None) -> dict:

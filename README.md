@@ -4,6 +4,10 @@ Search 5,000 MS-COCO images with text, an uploaded image, an image URL, or a
 camera capture. Results use CLIP or DINOv2 embeddings, exact cosine re-scoring,
 and an on-demand query-conditioned heatmap.
 
+**Live demo: https://zsadigzade.github.io/image-search-demo/** — runs in the
+browser, nothing to install. See [Live demo](#live-demo) for what it is and how it
+was checked against this backend.
+
 ## Run the demo
 
 ### Windows
@@ -108,6 +112,36 @@ image query ─> DINOv2 ──────────┘              │
   86.3% for single nouns and 15.1% for two-term phrases.
 - Image-query P@10 is 80.9% with DINOv2 versus 72.2% with the compared CLIP path.
 - Heatmaps explain one selected result and are not evidence of model certainty.
+
+## Live demo
+
+The permanent demo is a static build of the same interface, served by GitHub Pages
+from a separate repository that holds only the build output
+(`Zsadigzade/image-search-demo`). No free host runs PyTorch, so the models run in
+the visitor's browser with transformers.js 3.8.1:
+
+- Text queries are encoded by the fp16 ONNX export of CLIP ViT-B/32 and ranked by
+  exact cosine over 5,000 precomputed vectors. The export was adopted under
+  `reports/metrics/BROWSER_TEXT_ENCODER_PROTOCOL.md`: identical top result on
+  318/318 phrases.
+- The text heatmap is the backend's method, not an approximation of it. The map is
+  `sum(tokens * gradient)`, the gradient is linear in the text vector, and so each
+  image ships a precomputed 49x512 basis (`scripts/export_clip_saliency.py`) that the
+  browser multiplies by the query. `frontend/src/lib/heatmapRenderer.js` is a port of
+  `render_overlay` tested against its pixels.
+- Find similar ranks the stored DINOv2 vectors. Upload search and the image heatmap run
+  DINOv2 fp16 in the browser, adopted under
+  `reports/metrics/BROWSER_IMAGE_ENCODER_PROTOCOL.md` on its second run: the first
+  failed because transformers.js resizes images differently from the backend, so
+  `frontend/src/lib/dinoPreprocess.js` ports torchvision's resize exactly.
+
+Build and publish:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\export_pages.py          # index, vectors, thumbnails
+backend\.venv\Scripts\python.exe scripts\export_clip_saliency.py  # ~1 h on CPU, resumable
+bash scripts/deploy_pages.sh                                      # build, then push the site repo
+```
 
 ## Data and index
 

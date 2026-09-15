@@ -182,6 +182,21 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
   preview modal, and starts similar-image searches.
 - **`frontend/src/services/api.js`**: Axios client for search, stats, health,
   image, similar, and heatmap endpoints.
+- **`frontend/src/services/browserApi.js`**: The same seven functions answered in the
+  browser, for the static live demo: exact cosine over exported vectors, the text
+  heatmap as a precomputed basis times the query vector, and backend-shaped responses
+  and error statuses so the UI cannot tell the two apart. Dependencies are injected.
+- **`frontend/src/services/pagesApi.js`**: Wires `browserApi` to the real browser:
+  fetches the exported index, loads the ONNX encoders with transformers.js, decodes
+  thumbnails and encodes the overlay as JPEG. `vite build --mode pages` substitutes it
+  for `api.js`; no other build imports it.
+- **`frontend/src/lib/heatmapRenderer.js`**: Port of `render_overlay`, following
+  numpy's float32 rules, Python's rounding and OpenCV's bicubic kernel; held to the
+  backend's pixels by fixtures in `lib/__fixtures__/renderer.json`.
+- **`frontend/src/lib/float16.js`**: Decodes the half-precision saliency files.
+- **`frontend/src/lib/dinoPreprocess.js`**: DINOv2's input as the backend builds it:
+  torchvision's fixed-point uint8 bicubic resize with antialiasing, truncating centre
+  crop, ImageNet normalisation. Checksum fixtures from the real processor.
 - **`frontend/src/hooks/useImageSearch.js`**: Owns search state and TanStack Query
   calls for text, upload, URL, and similar modes. Also stores query previews,
   top-k, pool, and breakdown state.
@@ -345,6 +360,24 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 - **`scripts/capture_screenshots.py`**: Uses Playwright to capture UI screenshots.
 - **`scripts/generate_heatmap_examples.py`**: Generates heatmap example sheets.
 - **`scripts/render_architecture.py`**: Renders the editable architecture diagram.
+
+### Static live demo
+
+- **`scripts/export_pages.py`**: Writes `data/pages/`: the CLIP and DINOv2 vectors in
+  one row order, the manifest naming the adopted browser encoders, the page stats, and
+  the thumbnails. Leaves the saliency maps alone.
+- **`scripts/export_clip_saliency.py`**: Per-image 49x512 saliency basis by
+  forward-mode differentiation; `basis @ text` is `explain_query`'s map.
+- **`scripts/export_renderer_fixtures.py`**: Golden pixels from `render_overlay` for
+  the browser renderer's tests.
+- **`scripts/export_preprocess_fixtures.py`**: Checksums of the DINOv2 processor's
+  crops for the browser preprocessing tests.
+- **`scripts/measure_browser_text_encoder.py`**,
+  **`scripts/measure_browser_image_encoder.py`** and its browser half
+  **`scripts/measure_browser_image_encoder.js`**: The measurements that decide which
+  ONNX exports the site may use, under the two `BROWSER_*_PROTOCOL.md` rules.
+- **`scripts/deploy_pages.sh`**: Builds the static site and pushes it to the GitHub
+  Pages repository; refuses uncommitted source or missing maps.
 
 ## 8. Notebooks and data
 

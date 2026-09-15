@@ -12,13 +12,46 @@ measured pipeline: indexed embeddings, approximate retrieval, exact re-scoring,
 query-dependent explanations, a usable interface, and tests for the places where
 visual-search systems commonly become misleading.
 
+## Live demo
+
+**https://zsadigzade.github.io/image-search-demo/** — no install, no server.
+
+The permanent demo is a static site, because no free host runs PyTorch (Hugging Face
+Docker Spaces now require a paid plan; Netlify, Vercel and GitHub Pages serve files
+only). The models therefore run in the visitor's browser, and every piece that moved
+there was measured against the backend before it shipped:
+
+- **Text search** — CLIP ViT-B/32 text encoder, fp16 ONNX (~127 MB, downloaded once).
+  Same top result as PyTorch on 318/318 benchmark phrases; the default 8-bit export was
+  rejected at 41.5 %. `reports/metrics/runs/browser-text-encoder.json`.
+- **Text heatmap** — identical method. The gradient is linear in the text vector, so
+  each image ships a precomputed 49x512 basis and the browser multiplies it by the
+  query. The renderer was ported line for line and is tested against the backend's
+  pixels; a live overlay differs from the backend's by 0.1 grey levels on average.
+- **Find similar** — ranks the stored DINOv2 vectors, no model needed; identical to
+  the backend's 24 results in order.
+- **Upload search and the image heatmap** — DINOv2 fp16 in the browser (~173 MB, loaded
+  on first use). The first measurement failed its own rule (88 % same top result) and
+  was traced to the browser's image resize; with the backend's resize ported exactly,
+  98.5 % same top result and map correlation 0.997.
+  `reports/metrics/runs/browser-image-encoder.json`.
+- **Image URL search** works only for sites that allow other pages to read their
+  images; for the rest the demo says so and asks for an upload.
+
+The first search on a new device waits for the model download. After that, a text
+search takes about 120 ms; an image query takes a few seconds, because the browser
+runs DINOv2 on the CPU.
+
 ## Demonstration script
 
-1. Run `RUN_ME.bat` and wait for the browser.
-2. Search `a red double decker bus`.
+1. Open the live demo, or run `RUN_ME.bat` and wait for the browser.
+2. Search `a red double decker bus`. Result 1 is `000000001584`.
 3. Point out the result count, score, timing, model, and candidate pool.
-4. Open a result. Explain that the heatmap is generated on demand.
-5. Search `a bus on a city street`, open the same image, and compare maps.
+4. Open the result and turn on its heatmap. Explain that it is generated on demand.
+5. Search `a vintage red bus`. The same image is result 1 again; open it and compare
+   the two maps. The shift is real but modest. Do not improvise a pair on the day: a
+   query that only narrows another barely moves the map, and a contrasting query
+   usually does not retrieve the same image.
 6. Upload a photo to demonstrate image-to-image search.
 7. Search `a person welding metal` to show that the corpus is closed-domain:
    the system returns nearest images, not a guaranteed true match.
@@ -68,6 +101,17 @@ and refuses non-informative maps.
 **Why use two models?** CLIP supports text-to-image retrieval. DINOv2 gives
 better measured image-query retrieval and explains that path in its own space.
 
+**How does a static website run the search?** The 5,000 image vectors are
+precomputed and shipped as files; the browser encodes only the query, with an ONNX
+export of the same model, and ranks by exact cosine. Nothing typed or uploaded leaves
+the visitor's machine.
+
+**Is the live demo the same system as the laptop?** Yes, and measured so. Text search,
+the text heatmap and Find similar match the laptop exactly. Upload search and the
+image heatmap match to within what the browser's arithmetic allows: the same top
+result on 98.5 % of 200 test images. It has no ViT-L/14 reranker, which the laptop
+does not run either.
+
 **What happens if the index is missing?** `/api/health` reports the indexed
 count. `RUN_ME.bat` checks this before starting the demo.
 
@@ -77,6 +121,9 @@ count. `RUN_ME.bat` checks this before starting the demo.
 - Heatmaps: `backend/models/attention_viz.py`
 - API: `backend/routes/`
 - Frontend: `frontend/src/App.jsx` and `frontend/src/components/`
+- Live demo: `frontend/src/services/browserApi.js` (the search engine in the
+  browser), `frontend/src/lib/heatmapRenderer.js` (the ported renderer),
+  `scripts/export_pages.py` and `scripts/export_clip_saliency.py` (what it ships)
 - Tests: `tests/` and `frontend/src/**/*.test.*`
 - Measurements: `reports/metrics/`
 

@@ -211,6 +211,9 @@ export function createBrowserApi({
       embedding = await encodeImage(parsed.href)
     } catch (error) {
       if (error?.response) throw error
+      if (error?.status) {
+        throw httpError(422, `The site hosting that image answered HTTP ${error.status}.`)
+      }
       throw httpError(
         422,
         'This browser could not read that image: most sites do not let other pages ' +

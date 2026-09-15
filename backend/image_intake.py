@@ -179,7 +179,11 @@ def fetch_image_bytes(url: str) -> bytes:
     except HTTPException:
         raise
     except urllib.error.HTTPError as exc:
-        raise HTTPException(status_code=exc.code, detail=f"Could not fetch image: {exc}") from exc
+        # 422, not the remote status: that status belongs to someone else's server. A
+        # remote 404 passed through was read by the interface as "not in the index".
+        raise HTTPException(
+            422, f"The site hosting that image answered HTTP {exc.code}: {exc.reason}"
+        ) from exc
     except Exception as exc:
         raise HTTPException(400, f"Could not fetch image: {exc}") from exc
 

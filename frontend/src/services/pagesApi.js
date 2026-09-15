@@ -168,7 +168,14 @@ function imageEncoder() {
 // patch tokens of last_hidden_state.
 async function hiddenStates(source) {
   const { model, Tensor } = await imageEncoder()
-  const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source
+  let blob = source
+  if (typeof source === 'string') {
+    const response = await fetch(source)
+    if (!response.ok) {
+      throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status })
+    }
+    blob = await response.blob()
+  }
   const { data, dims } = preprocess(await decodeImage(blob))
   const { last_hidden_state: hidden } = await model({ pixel_values: new Tensor('float32', data, dims) })
   return hidden

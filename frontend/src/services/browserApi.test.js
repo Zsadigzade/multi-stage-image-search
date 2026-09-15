@@ -323,6 +323,21 @@ describe('browser upload search', () => {
     expect(error.response.data.detail).toMatch(/RUN_ME\.bat/)
   })
 
+  it('says the remote site answered with an error, rather than blaming cross-origin rules', async () => {
+    const gone = Object.assign(new Error('HTTP 404'), { status: 404 })
+    const { instance } = imageApi({
+      encodeImage: async () => {
+        throw gone
+      },
+    })
+
+    const error = await rejection(instance.searchImageUrl('https://example.com/gone.jpg'))
+
+    expect(error.response.status).toBe(422)
+    expect(error.response.data.detail).toMatch(/answered HTTP 404/)
+    expect(error.response.data.detail).not.toMatch(/do not let/)
+  })
+
   it('passes a refusal from the encoder through rather than calling it a blocked URL', async () => {
     const refused = new Error('not adopted')
     refused.response = { status: 501, data: { detail: 'no image encoder' } }

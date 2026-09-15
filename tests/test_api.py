@@ -424,6 +424,32 @@ def test_a_proxy_from_the_environment_cannot_carry_the_fetch_around_the_check(mo
     assert all(not handler.proxies for handler in proxies)
 
 
+@pytest.mark.parametrize("upstream", [401, 403, 404, 500, 503])
+def test_an_error_from_the_remote_host_is_not_passed_off_as_this_servers(monkeypatch, upstream):
+    """
+    The remote host's status used to become this API's status. A 404 from the site
+    hosting the image reached the interface as a 404, which it reads as "not in the
+    index", and a remote 500 looked like this server failing.
+    """
+    import urllib.error
+
+    import image_intake
+
+    class Refusing:
+        @staticmethod
+        def open(url, timeout=None):
+            raise urllib.error.HTTPError(url, upstream, "nope", {}, None)
+
+    monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
+    monkeypatch.setattr(image_intake, "opener", lambda: Refusing)
+
+    with pytest.raises(HTTPException) as excinfo:
+        image_intake.fetch_image_bytes("https://example.com/gone.jpg")
+
+    assert excinfo.value.status_code == 422
+    assert str(upstream) in excinfo.value.detail
+
+
 def test_a_slow_drip_cannot_hold_the_fetch_open_forever(monkeypatch):
     """
     urllib's timeout= is per socket operation, not a deadline: any recv that returns

@@ -129,7 +129,9 @@ def check_text_search(base: str) -> list[dict]:
                 "the index is probably not in the embedding space the query is encoded in"
             )
 
-        scores = [r["retrieval_score"] for r in results]
+        # The ranking is by rerank_score. retrieval_score only follows it when stage 2
+        # is exact cosine; under ViT-L/14 it is a different space and a different order.
+        scores = [r["rerank_score"] for r in results]
         if scores != sorted(scores, reverse=True):
             raise SmokeFailure(f"'{query}' returned results out of score order")
 

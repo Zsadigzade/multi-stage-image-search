@@ -19,7 +19,8 @@ function browserBackend() {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), ...(mode === 'pages' ? [browserBackend()] : [])],
-  base: mode === 'pages' ? process.env.PAGES_BASE ?? '/multi-stage-image-search/' : '/',
+  // Not /multi-stage-image-search/: that name is the public source mirror on GitHub.
+  base: mode === 'pages' ? process.env.PAGES_BASE ?? '/image-search-demo/' : '/',
   build: mode === 'pages' ? { outDir: 'dist-pages' } : {},
   test: {
     environment: 'jsdom',

@@ -96,7 +96,7 @@ export default function App() {
       <header className="sticky top-0 z-30 bg-ink-950/95 backdrop-blur border-b border-ink-800 px-4 py-3">
         <div className="max-w-6xl mx-auto flex items-center gap-5">
           <span className="flex-shrink-0 text-sm font-medium tracking-tight text-paper">
-            image search
+            image retrieval
           </span>
 
           <div className="min-w-0 flex-1 max-w-2xl">

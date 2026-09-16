@@ -30,7 +30,7 @@ describe('ModelStatus', () => {
     })
 
     const status = screen.getByRole('status')
-    expect(status).toHaveTextContent('text search model')
+    expect(status).toHaveTextContent('text retrieval model')
     expect(status).toHaveTextContent('50%')
     expect(status).toHaveTextContent('127 MB')
     expect(status).toHaveTextContent(/once/)
@@ -44,7 +44,7 @@ describe('ModelStatus', () => {
       store.report({ status: 'download', name: 'Xenova/dinov2-base', file: 'm.onnx' })
     })
 
-    expect(screen.getByRole('status')).toHaveTextContent('image search model')
+    expect(screen.getByRole('status')).toHaveTextContent('image retrieval model')
     expect(screen.getByRole('status')).not.toHaveTextContent('%')
   })
 
@@ -59,7 +59,7 @@ describe('ModelStatus', () => {
       store.report({ status: 'progress', name: 'Xenova/dinov2-base', file: 'config.json', loaded: 600, total: 600 })
     })
 
-    expect(screen.getByRole('status')).toHaveTextContent('image search model')
+    expect(screen.getByRole('status')).toHaveTextContent('image retrieval model')
     expect(screen.getByRole('status')).not.toHaveTextContent('MB')
   })
 

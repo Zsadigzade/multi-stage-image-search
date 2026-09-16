@@ -5,8 +5,8 @@
 // browser's cache never send 'download', so a returning visitor sees nothing.
 
 const LABELS = {
-  'Xenova/clip-vit-base-patch32': 'text search model',
-  'Xenova/dinov2-base': 'image search model',
+  'Xenova/clip-vit-base-patch32': 'text retrieval model',
+  'Xenova/dinov2-base': 'image retrieval model',
 }
 
 export function createModelStatus() {

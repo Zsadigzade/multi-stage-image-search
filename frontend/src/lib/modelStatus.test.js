@@ -26,7 +26,7 @@ describe('model download status', () => {
     store.report(event('progress', 'onnx/text_model_fp16.onnx', { loaded: 49e6, total: 126e6 }))
 
     expect(store.snapshot()).toEqual([
-      { model: TEXT, label: 'text search model', loaded: 50e6, total: 128e6 },
+      { model: TEXT, label: 'text retrieval model', loaded: 50e6, total: 128e6 },
     ])
   })
 
@@ -47,7 +47,7 @@ describe('model download status', () => {
     store.report({ status: 'download', name: IMAGE, file: 'onnx/model_fp16.onnx' })
     store.report({ status: 'progress', name: IMAGE, file: 'onnx/model_fp16.onnx', loaded: 1, total: 173e6 })
 
-    expect(store.snapshot().map((s) => s.label)).toEqual(['text search model', 'image search model'])
+    expect(store.snapshot().map((s) => s.label)).toEqual(['text retrieval model', 'image retrieval model'])
   })
 
   it('tells subscribers when the status changes, until they unsubscribe', () => {

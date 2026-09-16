@@ -309,3 +309,11 @@ Status: PASS
 
 **Report generated:** 2026-03-30
 **System verified:** 2026-03-30 14:00 UTC
+
+---
+
+## Addendum, 2026-09-16 — the project was renamed
+
+The project is now **Multi-Stage Image Retrieval**. Paths and module names in
+this report are the ones it was submitted under; the map from old to new is in
+`reports/metrics/NAMING_CHANGE_2026-09-16.md`.

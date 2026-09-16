@@ -23,10 +23,10 @@ tests for failure-prone parts of visual search.
 user input
    |
    v
-React SearchBar -> useImageSearch -> services/api.js
+React SearchBar -> useImageRetrieval -> services/api.js
    |
    v
-Vite proxy -> FastAPI route -> SearchEngine
+Vite proxy -> FastAPI route -> RetrievalEngine
    |
    +--> text: CLIP text embedding -> ChromaDB images collection
    |
@@ -47,13 +47,13 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 1. `frontend/src/main.jsx` mounts React and provides TanStack Query.
 2. `App.jsx` composes the page and passes search actions to `SearchBar`.
 3. `SearchBar` submits text, upload, URL, or camera input.
-4. `useImageSearch.js` chooses a mode and calls `services/api.js`.
+4. `useImageRetrieval.js` chooses a mode and calls `services/api.js`.
 5. Vite forwards `/api` and `/media` to FastAPI during development.
-6. `backend/app.py` serves the route. One `SearchEngine` is created during
+6. `backend/app.py` serves the route. One `RetrievalEngine` is created during
    application lifespan and stored in `engine_state.py`.
 7. The route validates input, obtains the engine, and runs blocking model/index
    work in a threadpool.
-8. `SearchEngine` selects the retrieval space, runs stage 1, runs stage 2,
+8. `RetrievalEngine` selects the retrieval space, runs stage 1, runs stage 2,
    records timings, and serialises result data.
 9. For image queries, the query embedding is stored in `query_refs.py` so a later
    heatmap request can reuse it.
@@ -100,7 +100,7 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 
 ### Search orchestration and domain contracts
 
-- **`backend/search_engine.py`**: Main coordinator. Loads model/index services,
+- **`backend/retrieval_engine.py`**: Main coordinator. Loads model/index services,
   performs text and image retrieval, invokes stage 2, records timings, resolves
   image paths, stores query references, and dispatches heatmaps.
 - **`backend/pipeline.py`**: Local batch indexing pipeline. Discovers images,
@@ -111,7 +111,7 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 - **`backend/api_schemas.py`**: Pydantic request/response contracts. Validates
   `top_k` and pool combinations, converts internal result objects into API JSON,
   and builds public media URLs.
-- **`backend/search_types.py`**: Shared dataclasses, enums, heatmap method names,
+- **`backend/retrieval_types.py`**: Shared dataclasses, enums, heatmap method names,
   result fields, and domain-specific errors. This keeps route and engine contracts
   consistent.
 - **`backend/cross_encoder.py`**: Stage 2 scorer. Default mode is exact cosine
@@ -160,7 +160,7 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 ### HTTP routes
 
 - **`backend/routes/__init__.py`**: Exports route routers for application setup.
-- **`backend/routes/search.py`**: Text, upload, URL, and similar-image endpoints.
+- **`backend/routes/retrieval.py`**: Text, upload, URL, and similar-image endpoints.
   Performs request validation, image-space checks, threadpool dispatch, and maps
   domain exceptions to HTTP responses.
 - **`backend/routes/images.py`**: `GET /api/images/{image_id}/heatmap`.
@@ -197,10 +197,10 @@ HeatmapService -> model-specific attention -> attention_viz renderer -> cached J
 - **`frontend/src/lib/dinoPreprocess.js`**: DINOv2's input as the backend builds it:
   torchvision's fixed-point uint8 bicubic resize with antialiasing, truncating centre
   crop, ImageNet normalisation. Checksum fixtures from the real processor.
-- **`frontend/src/hooks/useImageSearch.js`**: Owns search state and TanStack Query
+- **`frontend/src/hooks/useImageRetrieval.js`**: Owns search state and TanStack Query
   calls for text, upload, URL, and similar modes. Also stores query previews,
   top-k, pool, and breakdown state.
-- **`frontend/src/lib/search.js`**: Pure search helpers: mode constants, query keys,
+- **`frontend/src/lib/retrieval.js`**: Pure search helpers: mode constants, query keys,
   input validation, query descriptions, error messages, score scaling, term
   splitting, and overlap detection. Its pure functions are easy to test.
 - **`frontend/src/constants.js`**: Demo queries, top-k options, candidate-pool

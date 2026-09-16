@@ -5,7 +5,7 @@ file: **what it does**, **why it exists**, and **the one part somebody will stop
 
 Order follows the request, not the directory tree: a text query enters at
 `frontend/src/App.jsx`, crosses `backend/app.py`, and is answered by
-`backend/search_engine.py`.
+`backend/retrieval_engine.py`.
 
 Companion documents: [`../TECHNICAL_REFERENCE.md`](../TECHNICAL_REFERENCE.md) (the
 measurements and the design account) and [`THEORY_QA.md`](THEORY_QA.md) (the theory
@@ -17,10 +17,10 @@ behind each choice).
 
 ```
 SearchBar        user types, presses enter
-App.jsx          TanStack Query fires searchText(query, topK, pool)
-services/api.js  POST /api/search/text  { query, top_k, pool }
+App.jsx          TanStack Query fires retrieveText(query, topK, pool)
+services/api.js  POST /api/retrieve/text  { query, top_k, pool }
 app.py           validates, calls the engine, maps dataclasses to JSON
-search_engine.py stage 1: encode + ChromaDB       ~50 ms
+retrieval_engine.py stage 1: encode + ChromaDB       ~50 ms
                  stage 2: exact cosine re-score    ~0.3 ms
 app.py           adds thumbnail URLs and the score scale
 ResultsGrid      renders cards; clicking one opens ImagePreviewModal
@@ -39,8 +39,8 @@ symbol should look here:
 
 | File | Lines | What it holds |
 |---|---|---|
-| `app.py` | 83 | `lifespan` (builds the `SearchEngine` **once** at startup), `_mount_media`, middleware, router wiring, the SPA mount |
-| `routes/search.py` | 84 | the four query modes: text, upload, image URL, find-similar |
+| `app.py` | 83 | `lifespan` (builds the `RetrievalEngine` **once** at startup), `_mount_media`, middleware, router wiring, the SPA mount |
+| `routes/retrieval.py` | 84 | the four query modes: text, upload, image URL, find-similar |
 | `routes/images.py` | 43 | the saliency endpoint; takes `query` and an optional `query_ref` |
 | `routes/system.py` | 101 | `health`, `stats`, `metrics`, `_nearest_rank` |
 | `api_schemas.py` | 100 | Pydantic request/response models, `check_top_k`, `response_to_out` |
@@ -70,14 +70,14 @@ configured.
 
 ---
 
-### `search_engine.py` — 331 lines, the three stages
+### `retrieval_engine.py` — 331 lines, the three stages
 
 The heart of the project. Loads the models once, owns the ChromaDB collection, times each
 stage, and caches heatmaps.
 
 | Symbol | What it does |
 |---|---|
-| `SearchEngine.__init__` | Loads the retrieval encoder; opens the Chroma collection with `hnsw:space = cosine`; loads the ViT-L/14 reranker **only if** the `images_vitl14` collection exists. |
+| `RetrievalEngine.__init__` | Loads the retrieval encoder; opens the Chroma collection with `hnsw:space = cosine`; loads the ViT-L/14 reranker **only if** the `images_vitl14` collection exists. |
 | `active_rerank_model_name`, `rerank_mode` | Report the reranker's own state, never the config value. `settings.CLIP_RERANK_MODEL` says "ViT-L/14" even when nothing was loaded. |
 | `_load_image_space` | Opens the DINOv2 collection and **refuses it unless the vector count matches the image count** — a partial second space would answer some image queries and not others. |
 | `search_text`, `search_image`, `search_similar` | The three modes, each: encode → Chroma → re-score → `_execute`. |
@@ -277,7 +277,7 @@ query rather than a stale hit.
 `null` — meaning *let the server decide* — so the client cannot drift from the value every
 published number was measured at.
 
-### `lib/search.js` — 162 lines, the unit-tested logic
+### `lib/retrieval.js` — 162 lines, the unit-tested logic
 
 Pure functions, no React: `looksLikeImageUrl`, `buildSearchQueryKey`, `canSearch`,
 `describeQuery`, `describeError`, `heatmapQueryFor`, `scaleModeFor`, `scoreStrength`,

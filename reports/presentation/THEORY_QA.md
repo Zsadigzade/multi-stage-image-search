@@ -293,7 +293,7 @@ Because 72.2 % P@10 on its own could mean the corpus is homogeneous. At 3.9 % ra
 the same queries, plainly it is not. The ratio, 18.3×, is the actual result.
 
 **E5. What is the parity check?**
-50 benchmark queries are also run through the real `SearchEngine` and the top 10 must
+50 benchmark queries are also run through the real `RetrievalEngine` and the top 10 must
 match the evaluator's. 50/50. Without it the benchmark could be measuring a copy of the
 pipeline that has quietly diverged from the product.
 

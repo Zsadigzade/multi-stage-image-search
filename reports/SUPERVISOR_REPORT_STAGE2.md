@@ -669,3 +669,18 @@ but unquantified.
 3. **Create the Space and run the gate against it.** The checklist exists; only
    an account is missing. Nothing about the deployment is proved until
    `smoke_deploy.py` exits 0 against a public URL.
+
+---
+
+## Addendum, 2026-09-16 — the project was renamed
+
+The project is now **Multi-Stage Image Retrieval**, and the code follows it: the
+query endpoints are `/api/retrieve/text`, `/api/retrieve/image` and
+`/api/retrieve/image_url`, and `SearchEngine` is `RetrievalEngine` in
+`backend/retrieval_engine.py`.
+
+This report keeps the names it was submitted under. The full map, and the two
+names that deliberately did not change, are in
+`reports/metrics/NAMING_CHANGE_2026-09-16.md`. No measurement in this report was
+re-run or edited; the rename touched no behaviour, and the suite was 335 pytest
+and 200 vitest before and after it.

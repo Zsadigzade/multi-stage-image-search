@@ -117,7 +117,7 @@ count. `RUN_ME.bat` checks this before starting the demo.
 
 ## Where to point in the code
 
-- Pipeline: `backend/search_engine.py`, `backend/pipeline.py`
+- Pipeline: `backend/retrieval_engine.py`, `backend/pipeline.py`
 - Heatmaps: `backend/models/attention_viz.py`
 - API: `backend/routes/`
 - Frontend: `frontend/src/App.jsx` and `frontend/src/components/`

@@ -10,7 +10,7 @@ services:
   app:
     build:
       context: .
-    image: multi-stage-image-search:local
+    image: multi-stage-image-retrieval:local
     ports:
       - "8000:8000"
     environment:

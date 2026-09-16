@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 1120" width="1560" height="1120" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive">
 <rect width="1560" height="1120" fill="#fdfbf5"/>
-<text x="46.0" y="52.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="27" fill="#2f2b28" text-anchor="start" font-weight="bold" opacity="1.0">Multi-Stage Image Search — architecture</text>
+<text x="46.0" y="52.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="27" fill="#2f2b28" text-anchor="start" font-weight="bold" opacity="1.0">Multi-Stage Image Retrieval — architecture</text>
 <text x="46.0" y="76.0" font-family="'Segoe Print','Bradley Hand','Comic Sans MS','Chalkboard SE',cursive" font-size="14" fill="#8a8178" text-anchor="start" font-weight="normal" opacity="1.0">text or image in, 5 000 MS-COCO photos ranked, and a saliency map for any one of them</text>
 <text x="1514.0" y="52.0" font-family="'Consolas','SF Mono',monospace" font-size="13" fill="#8a8178" text-anchor="end" font-weight="normal" opacity="1.0">runs on one laptop, no GPU</text>
 <path d="M60.0,116.3 Q517.1,114.3 971.7,116.2" fill="none" stroke="#3d6ea8" stroke-width="2.10" stroke-linecap="round" opacity="1.00"/>

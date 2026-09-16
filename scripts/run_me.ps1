@@ -44,7 +44,7 @@ function Fail ($title, $what) {
 }
 
 Write-Host ""
-Write-Host "  Multi-Stage Image Search" -ForegroundColor White
+Write-Host "  Multi-Stage Image Retrieval" -ForegroundColor White
 Write-Host "  ========================" -ForegroundColor White
 Write-Host ""
 

@@ -5,7 +5,7 @@
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
 
-        <mxCell id="title" value="Multi-Stage Image Search — architecture" style="text;html=1;fontFamily=Architects Daughter;fontSize=27;fontStyle=1;fontColor=#2F2B28;align=left;" vertex="1" parent="1">
+        <mxCell id="title" value="Multi-Stage Image Retrieval — architecture" style="text;html=1;fontFamily=Architects Daughter;fontSize=27;fontStyle=1;fontColor=#2F2B28;align=left;" vertex="1" parent="1">
           <mxGeometry x="46" y="26" width="700" height="34" as="geometry" />
         </mxCell>
         <mxCell id="subtitle" value="text or image in, 5 000 MS-COCO photos ranked, and a saliency map for any one of them" style="text;html=1;fontFamily=Architects Daughter;fontSize=14;fontColor=#8A8178;align=left;" vertex="1" parent="1">

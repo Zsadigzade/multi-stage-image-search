@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="Multi-Stage Image Search API",
+    title="Multi-Stage Image Retrieval API",
     version="1.0.0",
     lifespan=lifespan,
 )

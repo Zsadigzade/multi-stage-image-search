@@ -128,7 +128,7 @@ def band(x, y, w, h, title, colour, note=None):
 
 
 out.append(f'<rect width="{W}" height="{H}" fill="{PAPER}"/>')
-text(46, 52, "Multi-Stage Image Search — architecture", 27, INK, weight="bold")
+text(46, 52, "Multi-Stage Image Retrieval — architecture", 27, INK, weight="bold")
 text(
     46,
     76,

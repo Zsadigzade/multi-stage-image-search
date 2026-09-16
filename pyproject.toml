@@ -1,7 +1,7 @@
 [project]
-name = "multi-stage-image-search"
+name = "multi-stage-image-retrieval"
 version = "1.0.0"
-description = "Multi-stage CLIP image search: retrieval, re-scoring, saliency explainability."
+description = "Multi-stage image retrieval with CLIP and DINOv2: retrieval, re-scoring, saliency explainability."
 requires-python = ">=3.10"
 # Real dependencies live in backend/requirements.txt (what Docker and CI install);
 # nothing installs this project as a package.

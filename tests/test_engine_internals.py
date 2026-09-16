@@ -74,7 +74,7 @@ def test_an_unknown_mode_is_still_timed():
     assert "brand-new-mode" not in metrics.modes
 
 
-def test_broken_metrics_do_not_break_a_search():
+def test_broken_metrics_do_not_break_a_retrieval():
     engine = _engine()
     engine.metrics = None
 

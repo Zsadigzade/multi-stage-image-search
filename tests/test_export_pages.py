@@ -145,7 +145,7 @@ def test_an_image_encoder_brings_its_map_and_its_measurement(export):
     assert stats["heatmap"]["image"]["localisation"] == LOCALISATION
 
 
-def test_search_without_the_heatmap_claims_no_map(export):
+def test_retrieval_without_the_heatmap_claims_no_map(export):
     stats = export.page_stats(
         None,
         indexed=1,

@@ -130,7 +130,7 @@ def test_metrics_mean_is_gone(client):
     assert "search" not in body
 
 
-def test_search_text(client):
+def test_retrieve_text(client):
     resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 10})
     assert resp.status_code == 200
     body = resp.json()
@@ -139,8 +139,10 @@ def test_search_text(client):
     assert body["results"][0]["image_id"] == "dummy"
 
 
-def test_search_image_upload(client, jpeg_bytes):
-    resp = client.post("/api/retrieve/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
+def test_retrieve_image_upload(client, jpeg_bytes):
+    resp = client.post(
+        "/api/retrieve/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")}
+    )
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 1
 

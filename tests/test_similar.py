@@ -118,7 +118,7 @@ def test_the_full_requested_count_survives_the_self_exclusion():
     assert len(resp.results) == 50
 
 
-def test_similar_search_records_its_own_mode():
+def test_similar_retrieval_records_its_own_mode():
     engine = _engine(FakeCollection())
 
     asyncio.run(engine.retrieve_similar("query-image", top_k=5))
@@ -127,7 +127,7 @@ def test_similar_search_records_its_own_mode():
     assert len(engine.metrics.total_ms) == 1
 
 
-def test_similar_search_runs_no_clip_inference():
+def test_similar_retrieval_runs_no_clip_inference():
     engine = _engine(FakeCollection())
     assert not hasattr(engine, "retrieval_encoder")
 
@@ -170,7 +170,7 @@ def similar_engine(engine):
     return engine
 
 
-def test_similar_returns_the_standard_search_response(client, similar_engine):
+def test_similar_returns_the_standard_retrieval_response(client, similar_engine):
     resp = client.get("/api/similar/abc123")
 
     assert resp.status_code == 200

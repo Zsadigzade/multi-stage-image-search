@@ -88,7 +88,7 @@ def jpeg_upload(jpeg_bytes):
 
 
 @pytest.mark.parametrize("requested", [1, 10, 24, 50])
-def test_text_search_returns_the_requested_count(client, counting_engine, requested):
+def test_text_retrieval_returns_the_requested_count(client, counting_engine, requested):
     resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": requested})
 
     assert resp.status_code == 200
@@ -96,7 +96,7 @@ def test_text_search_returns_the_requested_count(client, counting_engine, reques
     assert counting_engine.calls == [("text", requested)]
 
 
-def test_text_search_without_top_k_uses_the_configured_default(client, counting_engine):
+def test_text_retrieval_without_top_k_uses_the_configured_default(client, counting_engine):
     resp = client.post("/api/retrieve/text", json={"query": "a dog"})
 
     assert resp.status_code == 200
@@ -104,7 +104,7 @@ def test_text_search_without_top_k_uses_the_configured_default(client, counting_
     assert counting_engine.calls == [("text", None)]
 
 
-def test_image_upload_search_honours_top_k(client, counting_engine, jpeg_upload):
+def test_image_upload_retrieval_honours_top_k(client, counting_engine, jpeg_upload):
     resp = client.post("/api/retrieve/image", files=jpeg_upload, params={"top_k": 24})
 
     assert resp.status_code == 200
@@ -112,7 +112,7 @@ def test_image_upload_search_honours_top_k(client, counting_engine, jpeg_upload)
     assert counting_engine.calls == [("image", 24)]
 
 
-def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jpeg_bytes):
+def test_image_url_retrieval_honours_top_k(client, counting_engine, monkeypatch, jpeg_bytes):
     monkeypatch.setattr(image_intake, "assert_fetchable_url", lambda url: None)
 
     class FakeResponse:
@@ -159,7 +159,7 @@ def test_out_of_range_top_k_is_rejected(client, counting_engine, bad):
     assert counting_engine.calls == [], "the engine ran despite invalid input"
 
 
-def test_out_of_range_top_k_is_rejected_on_image_search(client, counting_engine, jpeg_upload):
+def test_out_of_range_top_k_is_rejected_on_image_retrieval(client, counting_engine, jpeg_upload):
     resp = client.post("/api/retrieve/image", files=jpeg_upload, params={"top_k": 5000})
 
     assert resp.status_code == 422

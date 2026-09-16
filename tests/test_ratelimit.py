@@ -182,9 +182,9 @@ def test_client_key_handles_missing_peer():
     "path,expected",
     [
         ("/api/images/abc/heatmap", "heavy"),
-        ("/api/search/image", "heavy"),
-        ("/api/search/image_url", "heavy"),
-        ("/api/search/text", "search"),
+        ("/api/retrieve/image", "heavy"),
+        ("/api/retrieve/image_url", "heavy"),
+        ("/api/retrieve/text", "search"),
         ("/api/stats", "search"),
         ("/api/metrics", "search"),
         ("/api/health", None),
@@ -225,7 +225,7 @@ def test_text_search_has_its_own_budget(client):
     client.get("/api/images/dummy/heatmap", params={"query": "q"})
     assert client.get("/api/images/dummy/heatmap", params={"query": "q"}).status_code == 429
 
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 10})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 10})
     assert resp.status_code == 200
 
 

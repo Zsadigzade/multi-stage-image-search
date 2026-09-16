@@ -114,7 +114,7 @@ def check_spa(base: str) -> None:
 def check_text_search(base: str) -> list[dict]:
     kept: list[dict] = []
     for query, requested in zip(PROBE_QUERIES, PROBE_TOP_K, strict=True):
-        body = _json(base, "/api/search/text", "POST", {"query": query, "top_k": requested})
+        body = _json(base, "/api/retrieve/text", "POST", {"query": query, "top_k": requested})
         results = body.get("results", [])
         if len(results) != requested:
             raise SmokeFailure(
@@ -148,14 +148,14 @@ def check_text_search(base: str) -> list[dict]:
 
 
 def check_top_k_default_and_ceiling(base: str) -> None:
-    body = _json(base, "/api/search/text", "POST", {"query": "a dog"})
+    body = _json(base, "/api/retrieve/text", "POST", {"query": "a dog"})
     default_count = len(body.get("results", []))
     if default_count < 1:
         raise SmokeFailure("a request without top_k returned no results")
     print(f"  no top_k -> server default of {default_count} results")
 
     try:
-        _json(base, "/api/search/text", "POST", {"query": "a dog", "top_k": MAX_TOP_K + 1})
+        _json(base, "/api/retrieve/text", "POST", {"query": "a dog", "top_k": MAX_TOP_K + 1})
     except urllib.error.HTTPError as exc:
         if exc.code != 422:
             raise SmokeFailure(

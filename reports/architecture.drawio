@@ -50,10 +50,10 @@
         <mxCell id="rl" value="rate limiter&#xa;30 / min / IP" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#B4553F;strokeColor=#B4553F;fillColor=#FBF3F1;" vertex="1" parent="1">
           <mxGeometry x="68" y="380" width="150" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="r1" value="/api/search/text&#xa;query, top_k, pool" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+        <mxCell id="r1" value="/api/retrieve/text&#xa;query, top_k, pool" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="242" y="380" width="172" height="44" as="geometry" />
         </mxCell>
-        <mxCell id="r2" value="/api/search/image + URL&#xa;upload, never indexed" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
+        <mxCell id="r2" value="/api/retrieve/image + URL&#xa;upload, never indexed" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
           <mxGeometry x="428" y="380" width="172" height="44" as="geometry" />
         </mxCell>
         <mxCell id="r3" value="/api/similar/{id}&#xa;stored embedding" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Consolas;fontSize=11;fontColor=#48865C;strokeColor=#48865C;fillColor=#F3F8F4;" vertex="1" parent="1">
@@ -69,7 +69,7 @@
           <mxGeometry x="680" y="436" width="292" height="44" as="geometry" />
         </mxCell>
 
-        <mxCell id="engine" value="SearchEngine — three stages&#xa;backend/search_engine.py" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#C07A2B;strokeColor=#C07A2B;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
+        <mxCell id="engine" value="RetrievalEngine — three stages&#xa;backend/retrieval_engine.py" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;verticalAlign=top;fontFamily=Architects Daughter;fontSize=16;fontColor=#C07A2B;strokeColor=#C07A2B;fillColor=none;strokeWidth=2;" vertex="1" parent="1">
           <mxGeometry x="46" y="556" width="940" height="236" as="geometry" />
         </mxCell>
         <mxCell id="s1" value="Stage 1  retrieval&#xa;&#xa;text &#8594; CLIP ViT-B/32&#xa;image &#8594; DINOv2 ViT-B/14&#xa;ChromaDB HNSW cosine, pool 50&#xa;&#xa;R@10 65.9 %  ·  img P@10 80.9 %" style="rounded=1;sketch=1;curveFitting=1;jiggle=2;html=1;fontFamily=Architects Daughter;fontSize=12;fontColor=#2F2B28;strokeColor=#3D6EA8;fillColor=#F2F6FB;verticalAlign=top;spacingTop=8;" vertex="1" parent="1">
@@ -139,7 +139,7 @@
         <mxCell id="ev" value="evaluate_retrieval.py — captions: R@k, MRR&#xa;&#xa;build_query_set.py — 318 phrase queries, stratified&#xa;&#xa;evaluate_image_search.py — image-to-image, per space&#xa;&#xa;evaluate_heatmap.py — pointing game, 1 200 objects&#xa;&#xa;diagnose_heatmap_category.py — why one category misses" style="text;html=1;align=left;fontFamily=Consolas;fontSize=12;fontColor=#2F2B28;" vertex="1" parent="1">
           <mxGeometry x="1056" y="590" width="428" height="140" as="geometry" />
         </mxCell>
-        <mxCell id="evnote" value="50 queries re-run through the real SearchEngine:&#xa;the benchmark is not the product" style="text;html=1;align=center;fontFamily=Architects Daughter;fontSize=11;fontColor=#B4553F;" vertex="1" parent="1">
+        <mxCell id="evnote" value="50 queries re-run through the real RetrievalEngine:&#xa;the benchmark is not the product" style="text;html=1;align=center;fontFamily=Architects Daughter;fontSize=11;fontColor=#B4553F;" vertex="1" parent="1">
           <mxGeometry x="1056" y="756" width="428" height="40" as="geometry" />
         </mxCell>
 

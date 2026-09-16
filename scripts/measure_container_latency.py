@@ -37,7 +37,7 @@ PACE = 2.2
 
 def query(base, q):
     req = urllib.request.Request(
-        f"{base}/api/search/text",
+        f"{base}/api/retrieve/text",
         data=json.dumps({"query": q, "top_k": 10}).encode(),
         headers={"Content-Type": "application/json"},
         method="POST",

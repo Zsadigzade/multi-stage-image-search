@@ -41,7 +41,7 @@ def probe(base: str) -> dict:
     out: dict = {"text": {}, "image": {}, "heatmap": {}, "stats": {}}
 
     for query in QUERIES:
-        body = _json(base, "/api/search/text", {"query": query, "top_k": 10})
+        body = _json(base, "/api/retrieve/text", {"query": query, "top_k": 10})
         out["text"][query] = [
             (r["image_id"], round(r["retrieval_score"], 4)) for r in body["results"]
         ]

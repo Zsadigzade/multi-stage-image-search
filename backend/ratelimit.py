@@ -11,7 +11,7 @@ from starlette.responses import JSONResponse
 _UNLIMITED_PREFIXES = ("/media/", "/assets/")
 _UNLIMITED_EXACT = ("/api/health",)
 
-_HEAVY_PREFIXES = ("/api/search/image",)
+_HEAVY_PREFIXES = ("/api/retrieve/image",)
 _HEAVY_SUFFIXES = ("/heatmap",)
 
 DEFAULT_SEARCH_PER_MIN = 60

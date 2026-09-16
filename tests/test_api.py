@@ -131,7 +131,7 @@ def test_metrics_mean_is_gone(client):
 
 
 def test_search_text(client):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 10})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 10})
     assert resp.status_code == 200
     body = resp.json()
     assert body["query"] == "a dog"
@@ -140,25 +140,25 @@ def test_search_text(client):
 
 
 def test_search_image_upload(client, jpeg_bytes):
-    resp = client.post("/api/search/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
+    resp = client.post("/api/retrieve/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 1
 
 
 def test_upload_does_not_mutate_index(client, engine, jpeg_bytes):
-    client.post("/api/search/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
+    client.post("/api/retrieve/image", files={"file": ("test.jpg", jpeg_bytes, "image/jpeg")})
     assert engine.added_images == []
 
 
 def test_upload_rejects_non_image(client):
     resp = client.post(
-        "/api/search/image", files={"file": ("bad.jpg", b"not an image", "image/jpeg")}
+        "/api/retrieve/image", files={"file": ("bad.jpg", b"not an image", "image/jpeg")}
     )
     assert resp.status_code == 400
 
 
 def test_upload_rejects_empty(client):
-    resp = client.post("/api/search/image", files={"file": ("empty.jpg", b"", "image/jpeg")})
+    resp = client.post("/api/retrieve/image", files={"file": ("empty.jpg", b"", "image/jpeg")})
     assert resp.status_code == 400
 
 
@@ -170,7 +170,7 @@ def test_upload_rejects_oversized(client, monkeypatch):
     buf = io.BytesIO()
     img.save(buf, format="JPEG")
     resp = client.post(
-        "/api/search/image", files={"file": ("big.jpg", buf.getvalue(), "image/jpeg")}
+        "/api/retrieve/image", files={"file": ("big.jpg", buf.getvalue(), "image/jpeg")}
     )
     assert resp.status_code == 413
 
@@ -212,7 +212,7 @@ def test_endpoints_503_without_engine(client):
     import engine_state
 
     engine_state.set_engine(None)
-    resp = client.post("/api/search/text", json={"query": "x"})
+    resp = client.post("/api/retrieve/text", json={"query": "x"})
     assert resp.status_code == 503
 
 
@@ -262,7 +262,7 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
     engine.retrieve_similar = refuse
 
     upload = client.post(
-        "/api/search/image",
+        "/api/retrieve/image",
         files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")},
     )
 
@@ -278,7 +278,7 @@ def test_text_search_still_works_when_the_image_space_is_gone(client, engine):
     engine.active_image_model = None
     engine.image_space_reason = "no image space"
 
-    assert client.post("/api/search/text", json={"query": "a dog"}).status_code == 200
+    assert client.post("/api/retrieve/text", json={"query": "a dog"}).status_code == 200
 
 
 def test_no_image_is_decoded_and_no_url_is_fetched_once_the_space_is_gone(
@@ -300,8 +300,8 @@ def test_no_image_is_decoded_and_no_url_is_fetched_once_the_space_is_gone(
     )
     monkeypatch.setattr(image_intake, "fetch_image_bytes", lambda url: touched.append("fetch"))
 
-    upload = client.post("/api/search/image", files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")})
-    by_url = client.post("/api/search/image_url", json={"url": "https://example.com/x.jpg"})
+    upload = client.post("/api/retrieve/image", files={"file": ("q.jpg", jpeg_bytes, "image/jpeg")})
+    by_url = client.post("/api/retrieve/image_url", json={"url": "https://example.com/x.jpg"})
 
     assert upload.status_code == 503
     assert by_url.status_code == 503
@@ -524,7 +524,7 @@ def test_an_oversized_upload_is_refused_from_its_header(client, engine, monkeypa
     )
 
     resp = client.post(
-        "/api/search/image",
+        "/api/retrieve/image",
         files={"file": ("huge.jpg", b"x" * 32, "image/jpeg")},
         headers={"content-length": str(64 * 1024 * 1024)},
     )
@@ -535,7 +535,7 @@ def test_an_oversized_upload_is_refused_from_its_header(client, engine, monkeypa
 
 def test_a_declared_size_within_the_limit_is_still_accepted(client, engine, jpeg_bytes):
     resp = client.post(
-        "/api/search/image",
+        "/api/retrieve/image",
         files={"file": ("small.jpg", jpeg_bytes, "image/jpeg")},
     )
     assert resp.status_code == 200

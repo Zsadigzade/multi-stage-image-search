@@ -164,8 +164,8 @@ band(LX, 344, LW, 150, "FastAPI  :8000", GREEN, "backend/app.py")
 chip(LX + 22, 380, 150, "rate limiter", RED, "30 / min / IP")
 for i, (lab, sub) in enumerate(
     [
-        ("/api/search/text", "query, top_k, pool"),
-        ("/api/search/image + URL", "upload, never indexed"),
+        ("/api/retrieve/text", "query, top_k, pool"),
+        ("/api/retrieve/image + URL", "upload, never indexed"),
         ("/api/similar/{id}", "stored embedding"),
     ]
 ):

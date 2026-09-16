@@ -79,7 +79,7 @@ def _run_over_api(base: str) -> int:
 
     rows = []
     for query, contrast in PAIRS:
-        response = _api_json(base, "/api/search/text", {"query": query, "top_k": 1})
+        response = _api_json(base, "/api/retrieve/text", {"query": query, "top_k": 1})
         results = response.get("results") or []
         if not results:
             print(f"no results for {query!r}, skipping")

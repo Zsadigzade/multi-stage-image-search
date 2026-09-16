@@ -14,7 +14,7 @@ def test_the_schema_ceiling_equals_the_behavioural_ceiling():
 
 
 def test_a_request_at_the_ceiling_is_not_silently_truncated(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": MAX_TOP_K})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": MAX_TOP_K})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == MAX_TOP_K
@@ -23,7 +23,7 @@ def test_a_request_at_the_ceiling_is_not_silently_truncated(client, counting_eng
 @pytest.mark.parametrize(
     "path,call",
     [
-        ("text", lambda c: c.post("/api/search/text", json={"query": "a dog", "top_k": 30})),
+        ("text", lambda c: c.post("/api/retrieve/text", json={"query": "a dog", "top_k": 30})),
         ("similar", lambda c: c.get("/api/similar/img0", params={"top_k": 30})),
     ],
 )
@@ -89,7 +89,7 @@ def jpeg_upload(jpeg_bytes):
 
 @pytest.mark.parametrize("requested", [1, 10, 24, 50])
 def test_text_search_returns_the_requested_count(client, counting_engine, requested):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": requested})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": requested})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == requested
@@ -97,7 +97,7 @@ def test_text_search_returns_the_requested_count(client, counting_engine, reques
 
 
 def test_text_search_without_top_k_uses_the_configured_default(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog"})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog"})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == settings.RERANK_TOP_K
@@ -105,7 +105,7 @@ def test_text_search_without_top_k_uses_the_configured_default(client, counting_
 
 
 def test_image_upload_search_honours_top_k(client, counting_engine, jpeg_upload):
-    resp = client.post("/api/search/image", files=jpeg_upload, params={"top_k": 24})
+    resp = client.post("/api/retrieve/image", files=jpeg_upload, params={"top_k": 24})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 24
@@ -142,7 +142,7 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
     monkeypatch.setattr(image_intake, "opener", lambda: FakeOpener)
 
     resp = client.post(
-        "/api/search/image_url",
+        "/api/retrieve/image_url",
         json={"url": "https://example.com/x.jpg", "top_k": 24},
     )
 
@@ -153,21 +153,21 @@ def test_image_url_search_honours_top_k(client, counting_engine, monkeypatch, jp
 
 @pytest.mark.parametrize("bad", [0, -1, MAX_TOP_K + 1, 5000])
 def test_out_of_range_top_k_is_rejected(client, counting_engine, bad):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": bad})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": bad})
 
     assert resp.status_code == 422
     assert counting_engine.calls == [], "the engine ran despite invalid input"
 
 
 def test_out_of_range_top_k_is_rejected_on_image_search(client, counting_engine, jpeg_upload):
-    resp = client.post("/api/search/image", files=jpeg_upload, params={"top_k": 5000})
+    resp = client.post("/api/retrieve/image", files=jpeg_upload, params={"top_k": 5000})
 
     assert resp.status_code == 422
     assert counting_engine.calls == []
 
 
 def test_non_integer_top_k_is_rejected(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": "all"})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": "all"})
 
     assert resp.status_code == 422
     assert counting_engine.calls == []
@@ -236,21 +236,21 @@ def test_a_wider_pool_raises_the_top_k_ceiling_with_it():
 
 
 def test_the_api_accepts_a_wider_pool_and_passes_it_down(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 80, "pool": 200})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 80
 
 
 def test_a_top_k_above_the_requested_pool_is_still_refused(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 60})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 80, "pool": 60})
 
     assert resp.status_code == 422
     assert "60" in resp.json()["detail"]
 
 
 def test_the_pool_has_its_own_upper_bound_in_the_schema(client, counting_engine):
-    resp = client.post("/api/search/text", json={"query": "a dog", "pool": 5000})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "pool": 5000})
 
     assert resp.status_code == 422
 
@@ -261,7 +261,7 @@ def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_e
     assert RetrievalEngine._effective_top_k(80, pool=200) == 80, "the entry point must not clamp"
     assert RetrievalEngine._effective_top_k(None) == settings.RERANK_TOP_K
 
-    resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
+    resp = client.post("/api/retrieve/text", json={"query": "a dog", "top_k": 80, "pool": 200})
 
     assert resp.status_code == 200
     assert len(resp.json()["results"]) == 80
@@ -313,9 +313,9 @@ def test_every_image_entry_point_forwards_the_pool_it_was_given(
 
     monkeypatch.setattr(image_intake, "opener", lambda: FakeOpener)
 
-    client.post("/api/search/image", files=jpeg_upload, params={"top_k": 80, "pool": 200})
+    client.post("/api/retrieve/image", files=jpeg_upload, params={"top_k": 80, "pool": 200})
     client.post(
-        "/api/search/image_url",
+        "/api/retrieve/image_url",
         json={"url": "https://example.com/x.jpg", "top_k": 80, "pool": 200},
     )
 

@@ -60,7 +60,7 @@ def main() -> int:
     print("## Demo queries (top_k=5)")
     print()
     for q in DEMO_QUERIES:
-        resp, wall_ms = post(base, "/api/search/text", {"query": q, "top_k": 5})
+        resp, wall_ms = post(base, "/api/retrieve/text", {"query": q, "top_k": 5})
         results = resp.get("results", [])
         print(f"### {q!r}")
         print(
@@ -80,7 +80,7 @@ def main() -> int:
     print("## Heatmap query-conditionality (byte-diff, standing rule 2)")
     print()
     for qa, qb in HEATMAP_PAIRS:
-        resp, _ = post(base, "/api/search/text", {"query": qa, "top_k": 1})
+        resp, _ = post(base, "/api/retrieve/text", {"query": qa, "top_k": 1})
         results = resp.get("results", [])
         if not results:
             print(f"- {qa!r}: no results, skipped")

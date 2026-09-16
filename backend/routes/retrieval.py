@@ -31,7 +31,7 @@ def _require_image_space(engine) -> None:
         raise _image_space_error(exc) from exc
 
 
-@router.post("/search/text", response_model=RetrievalResponseOut)
+@router.post("/retrieve/text", response_model=RetrievalResponseOut)
 async def retrieve_text(body: TextQuery):
     check_top_k(body.top_k, body.pool)
     engine = engine_state.require_engine()
@@ -39,7 +39,7 @@ async def retrieve_text(body: TextQuery):
     return response_to_out(response, body.query)
 
 
-@router.post("/search/image", response_model=RetrievalResponseOut)
+@router.post("/retrieve/image", response_model=RetrievalResponseOut)
 async def retrieve_image(
     request: Request,
     file: Annotated[UploadFile, File()],
@@ -62,7 +62,7 @@ async def retrieve_image(
     return response_to_out(response, "image-query")
 
 
-@router.post("/search/image_url", response_model=RetrievalResponseOut)
+@router.post("/retrieve/image_url", response_model=RetrievalResponseOut)
 async def retrieve_image_url(body: ImageURLQuery):
     check_top_k(body.top_k, body.pool)
     engine = engine_state.require_engine()

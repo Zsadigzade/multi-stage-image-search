@@ -5,14 +5,14 @@ const BASE = '/api'
 const client = axios.create({ baseURL: BASE })
 
 export async function retrieveText(query, topK, pool) {
-  const { data } = await client.post('/search/text', { query, top_k: topK, pool })
+  const { data } = await client.post('/retrieve/text', { query, top_k: topK, pool })
   return data
 }
 
 export async function retrieveImage(file, topK, pool) {
   const form = new FormData()
   form.append('file', file)
-  const { data } = await client.post('/search/image', form, {
+  const { data } = await client.post('/retrieve/image', form, {
     headers: { 'Content-Type': 'multipart/form-data' },
     params: { ...(topK ? { top_k: topK } : {}), ...(pool ? { pool } : {}) },
   })
@@ -20,7 +20,7 @@ export async function retrieveImage(file, topK, pool) {
 }
 
 export async function retrieveImageUrl(url, topK, pool) {
-  const { data } = await client.post('/search/image_url', { url, top_k: topK, pool })
+  const { data } = await client.post('/retrieve/image_url', { url, top_k: topK, pool })
   return data
 }
 

@@ -1,5 +1,15 @@
 # Hugging Face Space — deployment checklist
 
+> **Closed, 2026-09-16.** This route was never taken and now cannot be: free
+> Hugging Face Docker Spaces stopped being available on 2026-09-15 (the account
+> creation path answers 402). The permanent demo is a static build served by
+> GitHub Pages instead, with the models running in the visitor's browser — see
+> the "Live demo" section of the README. The workflow this checklist describes,
+> `.github/workflows/deploy-hf.yml`, was deleted in the same commit as this note;
+> it had never executed a line past its gate. The document is kept because it
+> records why the deployment target changed, and its step 7 is still the rule
+> that decides when a deployment may be called working.
+
 **Status: nothing here has ever run.** No Hugging Face account exists as of
 2026-08-25, `.github/workflows/deploy-hf.yml` has never executed a single line
 past its gate, and no Space has ever been created. This is a checklist and a

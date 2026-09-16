@@ -6,7 +6,7 @@ import clip
 import numpy as np
 import torch
 from PIL import Image
-from search_types import CLIP_PATCH_SIMILARITY, CLIP_QUERY_CONDITIONAL, CLIP_UNCONDITIONAL
+from retrieval_types import CLIP_PATCH_SIMILARITY, CLIP_QUERY_CONDITIONAL, CLIP_UNCONDITIONAL
 
 logger = logging.getLogger(__name__)
 

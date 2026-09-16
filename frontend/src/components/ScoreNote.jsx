@@ -1,4 +1,4 @@
-import { MODES } from '../lib/search'
+import { MODES } from '../lib/retrieval'
 
 export default function ScoreNote({ mode, band, imageSpaceLabel }) {
   return (

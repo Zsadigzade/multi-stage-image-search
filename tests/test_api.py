@@ -190,7 +190,7 @@ def test_heatmap_says_whether_it_localised_anything(client):
 
 def test_a_map_that_localises_nothing_returns_the_plain_image_and_says_so(client, engine):
     from heatmap_service import NOT_LOCALISED
-    from search_types import HeatmapResult
+    from retrieval_types import HeatmapResult
 
     engine.get_heatmap = lambda image_id, query, query_ref=None: HeatmapResult(
         image_base64="abc", localised=False, reason=NOT_LOCALISED
@@ -249,7 +249,7 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
     turning that into a 503 that names the reason is a separate wire that a test
     double calling the engine directly would never touch.
     """
-    from search_types import ImageSpaceUnavailable
+    from retrieval_types import ImageSpaceUnavailable
 
     reason = "'images_dinov2_b14' is not in the index"
     engine.active_image_model = None
@@ -258,8 +258,8 @@ def test_image_endpoints_503_when_there_is_no_image_space(client, engine, jpeg_b
     async def refuse(*args, **kwargs):
         raise ImageSpaceUnavailable(reason)
 
-    engine.search_image = refuse
-    engine.search_similar = refuse
+    engine.retrieve_image = refuse
+    engine.retrieve_similar = refuse
 
     upload = client.post(
         "/api/search/image",
@@ -498,9 +498,9 @@ def test_the_url_fetch_does_not_run_on_the_event_loop():
     """
     import inspect
 
-    from routes import search as search_routes
+    from routes import retrieval as retrieval_routes
 
-    source = inspect.getsource(search_routes.search_image_url)
+    source = inspect.getsource(retrieval_routes.retrieve_image_url)
     assert "run_in_threadpool(image_intake.fetch_image_bytes" in source, (
         "the blocking fetch is back on the event loop"
     )

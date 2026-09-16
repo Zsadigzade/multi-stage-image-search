@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from metrics import SearchMetrics
 from PIL import Image
-from search_types import HeatmapResult, SearchResponse, SearchResult
+from retrieval_types import HeatmapResult, RetrievalResponse, RetrievalResult
 
 
 def _seeded_metrics() -> SearchMetrics:
@@ -46,7 +46,7 @@ class DummyEngine:
 
     def assert_image_space(self):
         if self.image_space() is None:
-            from search_types import ImageSpaceUnavailable
+            from retrieval_types import ImageSpaceUnavailable
 
             raise ImageSpaceUnavailable(self.image_space_reason or "no image space")
 
@@ -55,7 +55,7 @@ class DummyEngine:
         return "added"
 
     def _response(self, ref=None):
-        result = SearchResult(
+        result = RetrievalResult(
             image_id="dummy",
             filename="dummy.jpg",
             filepath="",
@@ -63,7 +63,7 @@ class DummyEngine:
             rerank_score=0.85,
             thumbnail_url="/media/thumbnails/dummy.jpg",
         )
-        return SearchResponse(
+        return RetrievalResponse(
             results=[result],
             total_candidates=1,
             retrieval_ms=10,
@@ -72,10 +72,10 @@ class DummyEngine:
             query_ref=ref,
         )
 
-    async def search_image(self, image, top_k=None, pool=None):
+    async def retrieve_image(self, image, top_k=None, pool=None):
         return self._response(ref="queryref0001")
 
-    async def search_text(self, query, top_k=None, pool=None):
+    async def retrieve_text(self, query, top_k=None, pool=None):
         return self._response()
 
     def get_heatmap(self, image_id, query, query_ref=None):

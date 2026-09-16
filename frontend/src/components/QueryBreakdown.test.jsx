@@ -4,9 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import QueryBreakdown from './QueryBreakdown'
-import { searchText } from '../services/api'
+import { retrieveText } from '../services/api'
 
-vi.mock('../services/api', () => ({ searchText: vi.fn() }))
+vi.mock('../services/api', () => ({ retrieveText: vi.fn() }))
 
 function rows(...ids) {
   return {
@@ -36,17 +36,17 @@ beforeEach(() => {
 
 describe('QueryBreakdown', () => {
   it('runs one search per term, and only when it is rendered', async () => {
-    searchText.mockResolvedValue(rows('a'))
+    retrieveText.mockResolvedValue(rows('a'))
 
     renderBreakdown(['dog', 'couch'])
 
-    await waitFor(() => expect(searchText).toHaveBeenCalledTimes(2))
-    expect(searchText).toHaveBeenCalledWith('dog', 10)
-    expect(searchText).toHaveBeenCalledWith('couch', 10)
+    await waitFor(() => expect(retrieveText).toHaveBeenCalledTimes(2))
+    expect(retrieveText).toHaveBeenCalledWith('dog', 10)
+    expect(retrieveText).toHaveBeenCalledWith('couch', 10)
   })
 
   it('names the compositional gap when the terms share no results', async () => {
-    searchText.mockImplementation((term) =>
+    retrieveText.mockImplementation((term) =>
       Promise.resolve(term === 'dog' ? rows('d1', 'd2') : rows('c1', 'c2'))
     )
 
@@ -61,7 +61,7 @@ describe('QueryBreakdown', () => {
   })
 
   it('counts the images that came back for more than one term', async () => {
-    searchText.mockImplementation((term) =>
+    retrieveText.mockImplementation((term) =>
       Promise.resolve(term === 'dog' ? rows('shared', 'd2') : rows('shared', 'c2'))
     )
 
@@ -73,7 +73,7 @@ describe('QueryBreakdown', () => {
   })
 
   it('outlines only the shared images', async () => {
-    searchText.mockImplementation((term) =>
+    retrieveText.mockImplementation((term) =>
       Promise.resolve(term === 'dog' ? rows('shared', 'd2') : rows('shared', 'c2'))
     )
 
@@ -87,7 +87,7 @@ describe('QueryBreakdown', () => {
   })
 
   it('reports a failed term instead of showing it as empty', async () => {
-    searchText.mockImplementation((term) =>
+    retrieveText.mockImplementation((term) =>
       term === 'dog' ? Promise.reject(new Error('boom')) : Promise.resolve(rows('c1'))
     )
 
@@ -97,7 +97,7 @@ describe('QueryBreakdown', () => {
   })
 
   it('can be dismissed', async () => {
-    searchText.mockResolvedValue(rows('a'))
+    retrieveText.mockResolvedValue(rows('a'))
     const user = userEvent.setup()
     const { onClose } = renderBreakdown()
 
@@ -109,7 +109,7 @@ describe('QueryBreakdown', () => {
     // An errored query is not pending, so the panel counted an all-failed state as
     // settled and printed 'each concept is retrieved well on its own' from zero rows,
     // directly beneath rows reading 'failed'.
-    searchText.mockRejectedValue(Object.assign(new Error('rate limited'), {
+    retrieveText.mockRejectedValue(Object.assign(new Error('rate limited'), {
       response: { status: 429 },
     }))
 
@@ -123,7 +123,7 @@ describe('QueryBreakdown', () => {
   })
 
   it('does not conclude the compositional gap when a term returned nothing', async () => {
-    searchText.mockImplementation((term) =>
+    retrieveText.mockImplementation((term) =>
       Promise.resolve({ results: term === 'dog' ? [{ image_id: 'a', thumbnail_url: '/a.jpg', rerank_score: 0.3 }] : [] }),
     )
 

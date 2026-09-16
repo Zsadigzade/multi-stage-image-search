@@ -181,7 +181,7 @@ for i, (lab, sub) in enumerate(
 
 arrow(LX + 470, 494, LX + 470, 556, INK)
 
-band(LX, 556, LW, 236, "SearchEngine — three stages", AMBER, "backend/search_engine.py")
+band(LX, 556, LW, 236, "RetrievalEngine — three stages", AMBER, "backend/retrieval_engine.py")
 stages = [
     (
         BLUE,
@@ -276,7 +276,7 @@ for i, (lab, sub) in enumerate(evals):
     text(RX + 30, y + 18, lab, 13, INK, font=MONO)
     text(RX + RW - 30, y + 18, sub, 11, MUTED, "end")
     rough_line(RX + 30, y + 28, RX + RW - 30, y + 28, MUTED, 0.9, passes=1, opacity=0.5)
-text(RX + RW / 2, 794, "50 queries re-run through the real SearchEngine:", 11, RED, "middle")
+text(RX + RW / 2, 794, "50 queries re-run through the real RetrievalEngine:", 11, RED, "middle")
 text(RX + RW / 2, 810, "the benchmark is not the product", 11, RED, "middle")
 
 band(RX, 840, RW, 122, "Deployment", INK, "Dockerfile, three stages")

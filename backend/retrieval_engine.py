@@ -10,11 +10,11 @@ from models.clip_encoder import CLIPEncoder
 from models.cross_encoder import CrossEncoderReranker
 from PIL import Image
 from query_refs import QueryRefs
-from search_types import (
+from retrieval_types import (
     HeatmapResult,
     ImageSpaceUnavailable,
-    SearchResponse,
-    SearchResult,
+    RetrievalResponse,
+    RetrievalResult,
     UnknownImage,
 )
 from starlette.concurrency import run_in_threadpool
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 MAX_POOL = 200
 
 
-class SearchEngine:
+class RetrievalEngine:
     def __init__(self):
         t0 = time.time()
 
@@ -51,7 +51,7 @@ class SearchEngine:
         )
 
         logger.info(
-            f"SearchEngine ready in {time.time() - t0:.1f}s. "
+            f"RetrievalEngine ready in {time.time() - t0:.1f}s. "
             f"Index has {self.collection.count()} images."
         )
 
@@ -133,11 +133,11 @@ class SearchEngine:
             self.collection, image_id, (settings.IMAGES_DIR, settings.THUMBNAILS_DIR)
         )
 
-    async def search_text(
+    async def retrieve_text(
         self, query: str, top_k: int | None = None, pool: int | None = None
-    ) -> SearchResponse:
+    ) -> RetrievalResponse:
         if not query.strip():
-            return SearchResponse()
+            return RetrievalResponse()
 
         resolved_k = self._effective_top_k(top_k, pool)
         state: dict = {}
@@ -153,9 +153,9 @@ class SearchEngine:
 
         return await run_in_threadpool(self._execute, "text", retrieve, rank)
 
-    async def search_image(
+    async def retrieve_image(
         self, image: Image.Image, top_k: int | None = None, pool: int | None = None
-    ) -> SearchResponse:
+    ) -> RetrievalResponse:
         collection = self._image_collection()
         resolved_k = self._effective_top_k(top_k, pool)
         state: dict = {}
@@ -169,9 +169,9 @@ class SearchEngine:
 
         return await run_in_threadpool(self._execute, "image", retrieve, rank, state)
 
-    async def search_similar(
+    async def retrieve_similar(
         self, image_id: str, top_k: int | None = None, pool: int | None = None
-    ) -> SearchResponse:
+    ) -> RetrievalResponse:
         collection = self._image_collection()
         resolved_k = self._effective_top_k(top_k, pool)
         state: dict = {}
@@ -190,7 +190,7 @@ class SearchEngine:
 
         return await run_in_threadpool(self._execute, "similar", retrieve, rank, state)
 
-    def _execute(self, mode: str, retrieve, rank, state: dict | None = None) -> SearchResponse:
+    def _execute(self, mode: str, retrieve, rank, state: dict | None = None) -> RetrievalResponse:
         t_start = time.time()
 
         t1 = time.time()
@@ -198,7 +198,7 @@ class SearchEngine:
         retrieval_ms = (time.time() - t1) * 1000
 
         if not raw["ids"][0]:
-            return SearchResponse()
+            return RetrievalResponse()
 
         t2 = time.time()
         results = rank(raw)
@@ -206,11 +206,11 @@ class SearchEngine:
 
         total_ms = (time.time() - t_start) * 1000
         try:
-            self.metrics.record_search(mode, retrieval_ms, rerank_ms, total_ms)
+            self.metrics.record_retrieval(mode, retrieval_ms, rerank_ms, total_ms)
         except Exception:
             logger.debug("Could not record search metrics")
 
-        return SearchResponse(
+        return RetrievalResponse(
             results=results,
             total_candidates=len(raw["ids"][0]),
             retrieval_ms=round(retrieval_ms, 1),
@@ -258,7 +258,7 @@ class SearchEngine:
 
     def _rank_by_text(
         self, query: str, raw: dict, query_emb: np.ndarray, top_k: int
-    ) -> list[SearchResult]:
+    ) -> list[RetrievalResult]:
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k)
         return self._assemble(
@@ -272,7 +272,7 @@ class SearchEngine:
             ),
         )
 
-    def _rank_by_image(self, query_emb: np.ndarray, raw: dict, top_k: int) -> list[SearchResult]:
+    def _rank_by_image(self, query_emb: np.ndarray, raw: dict, top_k: int) -> list[RetrievalResult]:
         if self.skip_rerank:
             return self._retrieval_order(raw, top_k)
         return self._assemble(
@@ -285,14 +285,14 @@ class SearchEngine:
             ),
         )
 
-    def _retrieval_order(self, raw: dict, top_k: int) -> list[SearchResult]:
+    def _retrieval_order(self, raw: dict, top_k: int) -> list[RetrievalResult]:
         rows = zip(raw["ids"][0], raw["metadatas"][0], raw["distances"][0], strict=True)
         return [
             self._build_result(image_id, meta, 1.0 - distance, 1.0 - distance)
             for image_id, meta, distance in list(rows)[:top_k]
         ]
 
-    def _assemble(self, raw: dict, reranked: list[dict]) -> list[SearchResult]:
+    def _assemble(self, raw: dict, reranked: list[dict]) -> list[RetrievalResult]:
         ids = raw["ids"][0]
         meta_by_id = dict(zip(ids, raw["metadatas"][0], strict=True))
         retrieval_by_id = {i: 1.0 - d for i, d in zip(ids, raw["distances"][0], strict=True)}
@@ -310,8 +310,8 @@ class SearchEngine:
     @staticmethod
     def _build_result(
         image_id: str, meta: dict, retrieval_score: float, rerank_score: float
-    ) -> SearchResult:
-        return SearchResult(
+    ) -> RetrievalResult:
+        return RetrievalResult(
             image_id=image_id,
             filename=meta.get("filename", image_id),
             filepath=meta.get("filepath", ""),

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 from config import settings
-from search_engine import SearchEngine
+from retrieval_engine import RetrievalEngine
 
 
 class StubReranker:
@@ -44,8 +44,8 @@ def _raw(n: int) -> dict:
     }
 
 
-def _engine(reranker, skip_rerank=False) -> SearchEngine:
-    engine = SearchEngine.__new__(SearchEngine)
+def _engine(reranker, skip_rerank=False) -> RetrievalEngine:
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     engine.reranker = reranker
     engine.skip_rerank = skip_rerank
     return engine
@@ -130,9 +130,9 @@ def test_the_entry_point_resolves_top_k_once_and_the_ranker_never_re_clamps():
     reranker = StubReranker([f"img{i}" for i in range(50)])
     engine = _engine(reranker)
 
-    assert SearchEngine._effective_top_k(None) == settings.RERANK_TOP_K
+    assert RetrievalEngine._effective_top_k(None) == settings.RERANK_TOP_K
 
-    engine._rank_by_text("a dog", _raw(50), np.zeros(4), SearchEngine._effective_top_k(None))
+    engine._rank_by_text("a dog", _raw(50), np.zeros(4), RetrievalEngine._effective_top_k(None))
 
     assert reranker.calls[0]["top_k"] == settings.RERANK_TOP_K
 

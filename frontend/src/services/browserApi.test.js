@@ -46,7 +46,7 @@ async function rejection(promise) {
 
 describe('browser text search', () => {
   it('ranks every indexed image by cosine, best first', async () => {
-    const body = await api().searchText('anything', 4, 5)
+    const body = await api().retrieveText('anything', 4, 5)
 
     expect(body.results.map((r) => r.image_id)).toEqual(['a', 'b', 'c', 'd'])
     const scores = body.results.map((r) => r.rerank_score)
@@ -54,7 +54,7 @@ describe('browser text search', () => {
   })
 
   it('returns the fields the backend returns, so the UI cannot tell them apart', async () => {
-    const body = await api().searchText('a dog', 2)
+    const body = await api().retrieveText('a dog', 2)
 
     expect(Object.keys(body).sort()).toEqual(
       ['query', 'query_ref', 'rerank_ms', 'results', 'retrieval_ms', 'total_candidates', 'total_ms'].sort(),
@@ -67,7 +67,7 @@ describe('browser text search', () => {
   })
 
   it('rounds timings to one decimal, as the backend does', async () => {
-    const body = await api().searchText('q', 1)
+    const body = await api().retrieveText('q', 1)
 
     for (const key of ['retrieval_ms', 'rerank_ms', 'total_ms']) {
       expect(body[key]).toBe(Math.round(body[key] * 10) / 10)
@@ -75,34 +75,34 @@ describe('browser text search', () => {
   })
 
   it('reports one score twice, because there is no second stage to differ', async () => {
-    const [top] = (await api().searchText('q', 1)).results
+    const [top] = (await api().retrieveText('q', 1)).results
 
     expect(top.retrieval_score).toBe(top.rerank_score)
   })
 
   it('serves images from the site, under its base path', async () => {
-    const [top] = (await api().searchText('q', 1)).results
+    const [top] = (await api().retrieveText('q', 1)).results
 
     expect(top.thumbnail_url).toBe('/demo/thumbnails/a.jpg')
     expect(top.full_url).toBe('/demo/thumbnails/a.jpg')
   })
 
   it('uses the server defaults for top_k and pool when none are given', async () => {
-    const body = await api().searchText('q')
+    const body = await api().retrieveText('q')
 
     expect(body.results).toHaveLength(3)
     expect(body.total_candidates).toBe(4)
   })
 
   it('refuses a top_k above the pool with the status the backend uses', async () => {
-    const error = await rejection(api().searchText('q', 5, 4))
+    const error = await rejection(api().retrieveText('q', 5, 4))
 
     expect(error.response.status).toBe(422)
     expect(error.response.data.detail).toMatch(/top_k=5 exceeds the 4 candidates/)
   })
 
   it('never returns more images than are indexed', async () => {
-    const body = await api().searchText('q', 5, 200)
+    const body = await api().retrieveText('q', 5, 200)
 
     expect(body.results).toHaveLength(5)
     expect(body.total_candidates).toBe(5)
@@ -114,7 +114,7 @@ describe('browser text search', () => {
         encodeText: async () => {
           throw new Error("Can't create a session")
         },
-      }).searchText('q'),
+      }).retrieveText('q'),
     )
 
     expect(error.response.status).toBe(503)
@@ -127,7 +127,7 @@ describe('browser text search', () => {
         loadIndex: async () => {
           throw new Error('index/clip.f32: HTTP 404')
         },
-      }).searchText('q'),
+      }).retrieveText('q'),
     )
 
     expect(error.response.status).toBe(503)
@@ -143,7 +143,7 @@ describe('browser text search', () => {
       },
     })
 
-    await Promise.all([counted.searchText('x'), counted.searchText('y')])
+    await Promise.all([counted.retrieveText('x'), counted.retrieveText('y')])
     await counted.getStats()
 
     expect(loads).toBe(1)
@@ -219,7 +219,7 @@ describe('browser text heatmap', () => {
       },
     })
 
-    await instance.searchText('a bus', 2)
+    await instance.retrieveText('a bus', 2)
     await instance.getHeatmap('a', 'a bus')
     await instance.getHeatmap('b', 'a bus')
 
@@ -287,7 +287,7 @@ function imageApi(overrides = {}) {
 
 describe('browser similar-image search', () => {
   it('ranks the stored vectors against the chosen image, leaving the image itself out', async () => {
-    const body = await imageApi().instance.searchSimilar('a', 3, 4)
+    const body = await imageApi().instance.retrieveSimilar('a', 3, 4)
 
     expect(body.results.map((r) => r.image_id)).toEqual(['b', 'c', 'd'])
     expect(body.query).toBe('similar:a')
@@ -296,7 +296,7 @@ describe('browser similar-image search', () => {
   })
 
   it('answers 404 for an image that is not in the index', async () => {
-    const error = await rejection(imageApi().instance.searchSimilar('zzz'))
+    const error = await rejection(imageApi().instance.retrieveSimilar('zzz'))
 
     expect(error.response.status).toBe(404)
   })
@@ -307,7 +307,7 @@ describe('browser upload search', () => {
     const file = new Blob(['x'])
     const { instance, encoded } = imageApi()
 
-    const body = await instance.searchImage(file, 2, 5)
+    const body = await instance.retrieveImage(file, 2, 5)
 
     expect(encoded).toEqual([file])
     // cos(c) = 0.992, cos(b) = 0.988 for the unit query [0.70, 0.72]
@@ -317,7 +317,7 @@ describe('browser upload search', () => {
   })
 
   it('answers 501 with a reason when no image encoder was adopted for the browser', async () => {
-    const error = await rejection(imageApi({ encodeImage: null }).instance.searchImage(new Blob()))
+    const error = await rejection(imageApi({ encodeImage: null }).instance.retrieveImage(new Blob()))
 
     expect(error.response.status).toBe(501)
     expect(error.response.data.detail).toMatch(/RUN_ME\.bat/)
@@ -331,7 +331,7 @@ describe('browser upload search', () => {
       },
     })
 
-    const error = await rejection(instance.searchImageUrl('https://example.com/gone.jpg'))
+    const error = await rejection(instance.retrieveImageUrl('https://example.com/gone.jpg'))
 
     expect(error.response.status).toBe(422)
     expect(error.response.data.detail).toMatch(/answered HTTP 404/)
@@ -347,13 +347,13 @@ describe('browser upload search', () => {
       },
     })
 
-    const error = await rejection(instance.searchImageUrl('https://example.com/x.jpg'))
+    const error = await rejection(instance.retrieveImageUrl('https://example.com/x.jpg'))
 
     expect(error.response.status).toBe(501)
   })
 
   it('refuses an image URL that is not http or https', async () => {
-    const error = await rejection(imageApi().instance.searchImageUrl('file:///etc/passwd'))
+    const error = await rejection(imageApi().instance.retrieveImageUrl('file:///etc/passwd'))
 
     expect(error.response.status).toBe(422)
   })
@@ -365,7 +365,7 @@ describe('browser upload search', () => {
       },
     })
 
-    const error = await rejection(instance.searchImageUrl('https://example.com/x.jpg'))
+    const error = await rejection(instance.retrieveImageUrl('https://example.com/x.jpg'))
 
     expect(error.response.status).toBe(422)
     expect(error.response.data.detail).toMatch(/upload it instead/)
@@ -375,7 +375,7 @@ describe('browser upload search', () => {
 describe('browser image-query heatmap', () => {
   it('draws the DINOv2 map against the query image that ranked the result', async () => {
     const { instance } = imageApi()
-    const { query_ref: ref } = await instance.searchImage(new Blob(['x']), 2, 5)
+    const { query_ref: ref } = await instance.retrieveImage(new Blob(['x']), 2, 5)
 
     const body = await instance.getHeatmap('b', '', ref)
 
@@ -396,7 +396,7 @@ describe('browser image-query heatmap', () => {
 
   it('keeps image search working when only the image heatmap was not adopted', async () => {
     const { instance } = imageApi({ loadPatchTokens: null })
-    const { query_ref: ref } = await instance.searchSimilar('a', 2, 4)
+    const { query_ref: ref } = await instance.retrieveSimilar('a', 2, 4)
 
     const error = await rejection(instance.getHeatmap('b', '', ref))
 

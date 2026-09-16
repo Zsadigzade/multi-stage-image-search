@@ -15,7 +15,7 @@ class SearchMetrics:
         # A counter increment is a read and a write. Requests are concurrent now.
         self._lock = threading.Lock()
 
-    def record_search(
+    def record_retrieval(
         self, mode: str, retrieval_ms: float, rerank_ms: float, total_ms: float
     ) -> None:
         with self._lock:

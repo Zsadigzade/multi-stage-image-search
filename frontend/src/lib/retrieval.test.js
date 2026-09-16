@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import {
   MAX_BREAKDOWN_TERMS,
   MODES,
-  buildSearchQueryKey,
-  canSearch,
+  buildRetrievalQueryKey,
+  canRetrieve,
   describeError,
   describeQuery,
   heatmapQueryFor,
@@ -11,7 +11,7 @@ import {
   overlappingIds,
   retryUnlessRejected,
   splitQueryTerms,
-} from './search'
+} from './retrieval'
 
 describe('looksLikeImageUrl', () => {
   it.each([
@@ -51,12 +51,12 @@ describe('looksLikeImageUrl', () => {
   })
 })
 
-describe('buildSearchQueryKey', () => {
+describe('buildRetrievalQueryKey', () => {
   it('includes topK, which is what makes the result picker refetch', () => {
     const base = { mode: MODES.TEXT, textQuery: 'a dog' }
 
-    expect(buildSearchQueryKey({ ...base, topK: 10 }))
-      .not.toEqual(buildSearchQueryKey({ ...base, topK: 24 }))
+    expect(buildRetrievalQueryKey({ ...base, topK: 10 }))
+      .not.toEqual(buildRetrievalQueryKey({ ...base, topK: 24 }))
   })
 
   it('includes topK in every mode, not only text', () => {
@@ -69,16 +69,16 @@ describe('buildSearchQueryKey', () => {
     ]
 
     for (const c of cases) {
-      expect(buildSearchQueryKey({ ...c, topK: 10 }))
-        .not.toEqual(buildSearchQueryKey({ ...c, topK: 50 }))
+      expect(buildRetrievalQueryKey({ ...c, topK: 10 }))
+        .not.toEqual(buildRetrievalQueryKey({ ...c, topK: 50 }))
     }
   })
 
   it('separates the modes, so switching mode is a different query', () => {
     const keys = [
-      buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'x', topK: 24 }),
-      buildSearchQueryKey({ mode: MODES.URL, imageUrl: 'x', topK: 24 }),
-      buildSearchQueryKey({ mode: MODES.SIMILAR, similarToId: 'x', topK: 24 }),
+      buildRetrievalQueryKey({ mode: MODES.TEXT, textQuery: 'x', topK: 24 }),
+      buildRetrievalQueryKey({ mode: MODES.URL, imageUrl: 'x', topK: 24 }),
+      buildRetrievalQueryKey({ mode: MODES.SIMILAR, similarToId: 'x', topK: 24 }),
     ]
     const serialised = keys.map((k) => JSON.stringify(k))
 
@@ -88,12 +88,12 @@ describe('buildSearchQueryKey', () => {
   it('is stable across calls with the same state', () => {
     const state = { mode: MODES.TEXT, textQuery: 'a dog', topK: 24 }
 
-    expect(buildSearchQueryKey(state)).toEqual(buildSearchQueryKey(state))
+    expect(buildRetrievalQueryKey(state)).toEqual(buildRetrievalQueryKey(state))
   })
 
   it('does not put the File object itself in the key', () => {
     const file = new File(['x'], 'a.jpg', { type: 'image/jpeg' })
-    const key = buildSearchQueryKey({ mode: MODES.UPLOAD, imageFile: file, topK: 24 })
+    const key = buildRetrievalQueryKey({ mode: MODES.UPLOAD, imageFile: file, topK: 24 })
 
     expect(key.some((part) => part instanceof File)).toBe(false)
     expect(JSON.stringify(key)).toContain('a.jpg')
@@ -103,18 +103,18 @@ describe('buildSearchQueryKey', () => {
     const a = new File(['small'], 'photo.jpg', { lastModified: 1000 })
     const b = new File(['a much larger body'], 'photo.jpg', { lastModified: 2000 })
 
-    expect(buildSearchQueryKey({ mode: MODES.UPLOAD, imageFile: a, topK: 24 }))
-      .not.toEqual(buildSearchQueryKey({ mode: MODES.UPLOAD, imageFile: b, topK: 24 }))
+    expect(buildRetrievalQueryKey({ mode: MODES.UPLOAD, imageFile: a, topK: 24 }))
+      .not.toEqual(buildRetrievalQueryKey({ mode: MODES.UPLOAD, imageFile: b, topK: 24 }))
   })
 
   it('keys a similar-search by the image id', () => {
-    expect(buildSearchQueryKey({ mode: MODES.SIMILAR, similarToId: 'img7', topK: 24 }))
+    expect(buildRetrievalQueryKey({ mode: MODES.SIMILAR, similarToId: 'img7', topK: 24 }))
       .toEqual(['search', 'similar', 'img7', 24, null])
   })
 
   it('keys the candidate pool too, so widening it refetches', () => {
-    const wide = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10, pool: 200 })
-    const narrow = buildSearchQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10 })
+    const wide = buildRetrievalQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10, pool: 200 })
+    const narrow = buildRetrievalQueryKey({ mode: MODES.TEXT, textQuery: 'a dog', topK: 10 })
 
     expect(wide).not.toEqual(narrow)
     expect(wide.at(-1)).toBe(200)
@@ -122,24 +122,24 @@ describe('buildSearchQueryKey', () => {
   })
 })
 
-describe('canSearch', () => {
+describe('canRetrieve', () => {
   it('refuses an empty or whitespace-only text query', () => {
-    expect(canSearch({ mode: MODES.TEXT, textQuery: '' })).toBe(false)
-    expect(canSearch({ mode: MODES.TEXT, textQuery: '   ' })).toBe(false)
-    expect(canSearch({ mode: MODES.TEXT, textQuery: 'a dog' })).toBe(true)
+    expect(canRetrieve({ mode: MODES.TEXT, textQuery: '' })).toBe(false)
+    expect(canRetrieve({ mode: MODES.TEXT, textQuery: '   ' })).toBe(false)
+    expect(canRetrieve({ mode: MODES.TEXT, textQuery: 'a dog' })).toBe(true)
   })
 
   it('requires the input each mode actually sends', () => {
-    expect(canSearch({ mode: MODES.UPLOAD, imageFile: null })).toBe(false)
-    expect(canSearch({ mode: MODES.UPLOAD, imageFile: new File([''], 'a.jpg') })).toBe(true)
-    expect(canSearch({ mode: MODES.URL, imageUrl: null })).toBe(false)
-    expect(canSearch({ mode: MODES.SIMILAR, similarToId: null })).toBe(false)
-    expect(canSearch({ mode: MODES.SIMILAR, similarToId: 'img1' })).toBe(true)
+    expect(canRetrieve({ mode: MODES.UPLOAD, imageFile: null })).toBe(false)
+    expect(canRetrieve({ mode: MODES.UPLOAD, imageFile: new File([''], 'a.jpg') })).toBe(true)
+    expect(canRetrieve({ mode: MODES.URL, imageUrl: null })).toBe(false)
+    expect(canRetrieve({ mode: MODES.SIMILAR, similarToId: null })).toBe(false)
+    expect(canRetrieve({ mode: MODES.SIMILAR, similarToId: 'img1' })).toBe(true)
   })
 
   it('does not let one mode be satisfied by another mode\'s input', () => {
-    expect(canSearch({ mode: MODES.SIMILAR, textQuery: 'a dog', similarToId: null })).toBe(false)
-    expect(canSearch({ mode: MODES.UPLOAD, imageUrl: 'https://x/y.jpg', imageFile: null })).toBe(false)
+    expect(canRetrieve({ mode: MODES.SIMILAR, textQuery: 'a dog', similarToId: null })).toBe(false)
+    expect(canRetrieve({ mode: MODES.UPLOAD, imageUrl: 'https://x/y.jpg', imageFile: null })).toBe(false)
   })
 })
 

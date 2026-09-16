@@ -7,10 +7,10 @@ from config import settings
 
 
 def test_the_schema_ceiling_equals_the_behavioural_ceiling():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
     assert MAX_TOP_K == settings.RETRIEVAL_TOP_K
-    assert SearchEngine._effective_top_k(MAX_TOP_K) == MAX_TOP_K
+    assert RetrievalEngine._effective_top_k(MAX_TOP_K) == MAX_TOP_K
 
 
 def test_a_request_at_the_ceiling_is_not_silently_truncated(client, counting_engine):
@@ -40,14 +40,14 @@ def test_a_top_k_above_the_pool_is_refused_not_truncated(
 
 @pytest.fixture
 def counting_engine(engine):
-    from search_types import SearchResponse, SearchResult
+    from retrieval_types import RetrievalResponse, RetrievalResult
 
     calls = []
     pools = []
 
     def _response(n):
         results = [
-            SearchResult(
+            RetrievalResult(
                 image_id=f"img{i}",
                 filename=f"img{i}.jpg",
                 filepath="",
@@ -57,7 +57,7 @@ def counting_engine(engine):
             )
             for i in range(n)
         ]
-        return SearchResponse(
+        return RetrievalResponse(
             results=results,
             total_candidates=50,
             retrieval_ms=10,
@@ -65,18 +65,18 @@ def counting_engine(engine):
             total_ms=11,
         )
 
-    async def search_text(query, top_k=None, pool=None):
+    async def retrieve_text(query, top_k=None, pool=None):
         calls.append(("text", top_k))
         pools.append(("text", pool))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
-    async def search_image(image, top_k=None, pool=None):
+    async def retrieve_image(image, top_k=None, pool=None):
         calls.append(("image", top_k))
         pools.append(("image", pool))
         return _response(top_k if top_k is not None else settings.RERANK_TOP_K)
 
-    engine.search_text = search_text
-    engine.search_image = search_image
+    engine.retrieve_text = retrieve_text
+    engine.retrieve_image = retrieve_image
     engine.calls = calls
     engine.pools = pools
     return engine
@@ -187,9 +187,9 @@ def _fake_raw(n):
 
 
 def test_retrieval_order_truncates_to_the_requested_count():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    engine = SearchEngine.__new__(SearchEngine)
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     results = engine._retrieval_order(_fake_raw(50), top_k=24)
 
     assert len(results) == 24
@@ -197,42 +197,42 @@ def test_retrieval_order_truncates_to_the_requested_count():
 
 
 def test_retrieval_order_cannot_exceed_the_candidates_it_was_given():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    engine = SearchEngine.__new__(SearchEngine)
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     results = engine._retrieval_order(_fake_raw(12), top_k=50)
 
     assert len(results) == 12
 
 
 def test_retrieval_order_takes_the_top_k_its_caller_resolved():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    engine = SearchEngine.__new__(SearchEngine)
-    results = engine._retrieval_order(_fake_raw(50), SearchEngine._effective_top_k(None))
+    engine = RetrievalEngine.__new__(RetrievalEngine)
+    results = engine._retrieval_order(_fake_raw(50), RetrievalEngine._effective_top_k(None))
 
     assert len(results) == settings.RERANK_TOP_K
 
 
 def test_the_default_pool_is_the_configured_one():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    assert SearchEngine._effective_pool(None) == settings.RETRIEVAL_TOP_K
+    assert RetrievalEngine._effective_pool(None) == settings.RETRIEVAL_TOP_K
 
 
 def test_the_pool_is_capped_at_the_point_the_ceiling_stops_moving():
-    from search_engine import MAX_POOL, SearchEngine
+    from retrieval_engine import MAX_POOL, RetrievalEngine
 
     assert MAX_POOL == 200
-    assert SearchEngine._effective_pool(10_000) == MAX_POOL
-    assert SearchEngine._effective_pool(0) == 1
+    assert RetrievalEngine._effective_pool(10_000) == MAX_POOL
+    assert RetrievalEngine._effective_pool(0) == 1
 
 
 def test_a_wider_pool_raises_the_top_k_ceiling_with_it():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    assert SearchEngine._effective_top_k(100, pool=200) == 100
-    assert SearchEngine._effective_top_k(100, pool=None) == settings.RETRIEVAL_TOP_K
+    assert RetrievalEngine._effective_top_k(100, pool=200) == 100
+    assert RetrievalEngine._effective_top_k(100, pool=None) == settings.RETRIEVAL_TOP_K
 
 
 def test_the_api_accepts_a_wider_pool_and_passes_it_down(client, counting_engine):
@@ -256,10 +256,10 @@ def test_the_pool_has_its_own_upper_bound_in_the_schema(client, counting_engine)
 
 
 def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_engine):
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    assert SearchEngine._effective_top_k(80, pool=200) == 80, "the entry point must not clamp"
-    assert SearchEngine._effective_top_k(None) == settings.RERANK_TOP_K
+    assert RetrievalEngine._effective_top_k(80, pool=200) == 80, "the entry point must not clamp"
+    assert RetrievalEngine._effective_top_k(None) == settings.RERANK_TOP_K
 
     resp = client.post("/api/search/text", json={"query": "a dog", "top_k": 80, "pool": 200})
 
@@ -268,9 +268,9 @@ def test_a_wide_pool_actually_returns_the_results_it_promised(client, counting_e
 
 
 def test_the_inner_helpers_never_return_more_than_the_candidates_they_hold():
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
-    engine = SearchEngine.__new__(SearchEngine)
+    engine = RetrievalEngine.__new__(RetrievalEngine)
 
     assert len(engine._retrieval_order(_fake_raw(12), top_k=80)) == 12
 

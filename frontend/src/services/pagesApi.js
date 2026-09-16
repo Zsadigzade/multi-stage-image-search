@@ -230,10 +230,10 @@ const api = createBrowserApi({
 encoder().catch(() => {})
 
 export const {
-  searchText,
-  searchImage,
-  searchImageUrl,
-  searchSimilar,
+  retrieveText,
+  retrieveImage,
+  retrieveImageUrl,
+  retrieveSimilar,
   getHeatmap,
   getStats,
   getHealth,

@@ -20,7 +20,7 @@ class ImageSpaceUnavailable(RuntimeError):
 
 
 @dataclass
-class SearchResult:
+class RetrievalResult:
     image_id: str
     filename: str
     filepath: str
@@ -30,8 +30,8 @@ class SearchResult:
 
 
 @dataclass
-class SearchResponse:
-    results: list[SearchResult] = field(default_factory=list)
+class RetrievalResponse:
+    results: list[RetrievalResult] = field(default_factory=list)
     total_candidates: int = 0
     retrieval_ms: float = 0.0
     rerank_ms: float = 0.0

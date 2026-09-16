@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from metrics import SearchMetrics
 from query_refs import QueryRefs
-from search_engine import SearchEngine
-from search_types import ImageSpaceUnavailable, UnknownImage
+from retrieval_engine import RetrievalEngine
+from retrieval_types import ImageSpaceUnavailable, UnknownImage
 
 CLIP_DIM, DINO_DIM = 2, 3
 
@@ -54,7 +54,7 @@ class PassthroughReranker:
 
 
 def _engine(with_dino):
-    engine = SearchEngine.__new__(SearchEngine)
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     engine.collection = FakeCollection(CLIP_DIM, tag="clip")
     engine.dino_collection = FakeCollection(DINO_DIM, tag="dino") if with_dino else None
     engine.dino_encoder = FakeDino() if with_dino else None
@@ -76,7 +76,7 @@ def test_without_dinov2_the_image_paths_refuse_rather_than_answer_from_clip():
     engine = _engine(with_dino=False)
 
     with pytest.raises(ImageSpaceUnavailable) as excinfo:
-        asyncio.run(engine.search_similar("img0", top_k=3))
+        asyncio.run(engine.retrieve_similar("img0", top_k=3))
 
     assert engine.image_space() is None
     assert engine.active_image_model_name() is None
@@ -88,7 +88,7 @@ def test_an_uploaded_image_is_refused_too_when_there_is_no_image_space():
     engine = _engine(with_dino=False)
 
     with pytest.raises(ImageSpaceUnavailable):
-        asyncio.run(engine.search_image(object(), top_k=3))
+        asyncio.run(engine.retrieve_image(object(), top_k=3))
 
     assert engine.retrieval_encoder.encoded == 0
 
@@ -101,7 +101,7 @@ def test_with_dinov2_loaded_the_image_paths_query_the_second_space():
     """
     engine = _engine(with_dino=True)
 
-    resp = asyncio.run(engine.search_similar("img0", top_k=3))
+    resp = asyncio.run(engine.retrieve_similar("img0", top_k=3))
 
     assert engine.dino_collection.queried_with is not None, "DINOv2 space was not queried"
     assert engine.collection.queried_with is None, "the CLIP space should not be touched"
@@ -110,13 +110,13 @@ def test_with_dinov2_loaded_the_image_paths_query_the_second_space():
 
 def test_the_stored_query_vector_comes_from_the_space_being_searched():
     """
-    search_similar reads an existing embedding rather than re-encoding. It has to
+    retrieve_similar reads an existing embedding rather than re-encoding. It has to
     read it from the collection it is about to query: a 512-D CLIP vector against
     a 768-D DINOv2 index is a dimension error at best and nonsense at worst.
     """
     engine = _engine(with_dino=True)
 
-    asyncio.run(engine.search_similar("img0", top_k=3))
+    asyncio.run(engine.retrieve_similar("img0", top_k=3))
 
     assert len(engine.dino_collection.queried_with) == DINO_DIM
 
@@ -124,7 +124,7 @@ def test_the_stored_query_vector_comes_from_the_space_being_searched():
 def test_an_uploaded_image_is_encoded_by_dinov2_not_clip():
     engine = _engine(with_dino=True)
 
-    asyncio.run(engine.search_image(object(), top_k=3))
+    asyncio.run(engine.retrieve_image(object(), top_k=3))
 
     assert engine.dino_encoder.encoded == 1
     assert engine.retrieval_encoder.encoded == 0
@@ -136,7 +136,7 @@ def test_an_unknown_id_still_raises_when_the_second_space_is_active():
     engine.dino_collection.get = lambda ids, include=None: {"ids": [], "embeddings": []}
 
     with pytest.raises(UnknownImage):
-        asyncio.run(engine.search_similar("no-such-image"))
+        asyncio.run(engine.retrieve_similar("no-such-image"))
 
 
 def test_a_partial_second_space_is_refused_rather_than_half_used():

@@ -112,14 +112,14 @@ def _run_over_api(base: str) -> int:
 
 async def main() -> int:
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
     os.makedirs(MEDIA_DIR, exist_ok=True)
-    engine = SearchEngine()
+    engine = RetrievalEngine()
 
     rows = []
     for query, contrast in PAIRS:
-        response = await engine.search_text(query)
+        response = await engine.retrieve_text(query)
         if not response.results:
             print(f"no results for {query!r}, skipping")
             continue

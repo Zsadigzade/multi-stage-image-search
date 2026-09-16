@@ -9,7 +9,7 @@ import {
   Images,
   ExternalLink,
 } from "lucide-react";
-import { retryUnlessRejected } from "../lib/search";
+import { retryUnlessRejected } from "../lib/retrieval";
 import { getHeatmap } from "../services/api";
 import HeatmapNote from "./HeatmapNote";
 import { useState } from "react";

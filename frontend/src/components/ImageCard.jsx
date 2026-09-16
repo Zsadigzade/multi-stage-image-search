@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Eye, Maximize2, Search } from "lucide-react";
 import clsx from "clsx";
-import { scoreStrength } from "../lib/search";
+import { scoreStrength } from "../lib/retrieval";
 
 const STRONG_MATCH = 0.75;
 

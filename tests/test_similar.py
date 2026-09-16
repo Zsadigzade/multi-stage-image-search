@@ -9,8 +9,8 @@ import ratelimit as ratelimit
 from config import settings
 from metrics import SearchMetrics
 from query_refs import QueryRefs
-from search_engine import SearchEngine
-from search_types import UnknownImage
+from retrieval_engine import RetrievalEngine
+from retrieval_types import UnknownImage
 
 RETRIEVAL_TOP_K = 50
 
@@ -81,7 +81,7 @@ class FakeDino:
 
 
 def _engine(collection):
-    engine = SearchEngine.__new__(SearchEngine)
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     engine.collection = collection
     engine.dino_encoder = FakeDino()
     engine.dino_collection = collection
@@ -97,13 +97,13 @@ def test_unknown_id_raises_rather_than_returning_nothing():
     engine = _engine(FakeCollection(known=False))
 
     with pytest.raises(UnknownImage):
-        asyncio.run(engine.search_similar("no-such-image"))
+        asyncio.run(engine.retrieve_similar("no-such-image"))
 
 
 def test_the_query_image_is_not_among_its_own_results():
     engine = _engine(FakeCollection())
 
-    resp = asyncio.run(engine.search_similar("query-image", top_k=10))
+    resp = asyncio.run(engine.retrieve_similar("query-image", top_k=10))
 
     assert "query-image" not in [r.image_id for r in resp.results]
 
@@ -112,7 +112,7 @@ def test_the_full_requested_count_survives_the_self_exclusion():
     collection = FakeCollection()
     engine = _engine(collection)
 
-    resp = asyncio.run(engine.search_similar("query-image", top_k=50))
+    resp = asyncio.run(engine.retrieve_similar("query-image", top_k=50))
 
     assert collection.requested_n == RETRIEVAL_TOP_K + 1
     assert len(resp.results) == 50
@@ -121,7 +121,7 @@ def test_the_full_requested_count_survives_the_self_exclusion():
 def test_similar_search_records_its_own_mode():
     engine = _engine(FakeCollection())
 
-    asyncio.run(engine.search_similar("query-image", top_k=5))
+    asyncio.run(engine.retrieve_similar("query-image", top_k=5))
 
     assert engine.metrics.modes["similar"] == 1
     assert len(engine.metrics.total_ms) == 1
@@ -131,25 +131,25 @@ def test_similar_search_runs_no_clip_inference():
     engine = _engine(FakeCollection())
     assert not hasattr(engine, "retrieval_encoder")
 
-    resp = asyncio.run(engine.search_similar("query-image", top_k=3))
+    resp = asyncio.run(engine.retrieve_similar("query-image", top_k=3))
 
     assert len(resp.results) == 3
 
 
 @pytest.fixture
 def similar_engine(engine):
-    from search_types import SearchResponse, SearchResult
+    from retrieval_types import RetrievalResponse, RetrievalResult
 
     calls = []
 
-    async def search_similar(image_id, top_k=None, pool=None):
+    async def retrieve_similar(image_id, top_k=None, pool=None):
         calls.append((image_id, top_k))
         if image_id == "missing":
             raise UnknownImage(image_id)
         n = top_k if top_k is not None else 24
-        return SearchResponse(
+        return RetrievalResponse(
             results=[
-                SearchResult(
+                RetrievalResult(
                     image_id=f"other{i}",
                     filename=f"other{i}.jpg",
                     filepath="",
@@ -165,7 +165,7 @@ def similar_engine(engine):
             total_ms=1.5,
         )
 
-    engine.search_similar = search_similar
+    engine.retrieve_similar = retrieve_similar
     engine.calls = calls
     return engine
 
@@ -218,12 +218,12 @@ def test_similar_is_rate_limited_as_a_search_not_as_heavy_work():
     assert ratelimit.classify_path("/api/similar/abc123") == "search"
 
 
-def test_there_is_only_one_search_engine_module():
-    import search_types
+def test_there_is_only_one_retrieval_engine_module():
+    import retrieval_types
 
-    assert search_types.UnknownImage is UnknownImage
+    assert retrieval_types.UnknownImage is UnknownImage
     assert issubclass(UnknownImage, LookupError)
-    assert "backend.search_engine" not in sys.modules
+    assert "backend.retrieval_engine" not in sys.modules
     assert "backend.app" not in sys.modules
 
 
@@ -260,6 +260,6 @@ def test_similar_engine_embedding_is_read_from_the_index(monkeypatch):
 
     monkeypatch.setattr(image_index, "query", spy)
 
-    asyncio.run(engine.search_similar("query-image", top_k=3))
+    asyncio.run(engine.retrieve_similar("query-image", top_k=3))
 
     assert seen["embedding"] == [1.0, 0.0]

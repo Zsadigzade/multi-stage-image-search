@@ -4,11 +4,11 @@ import app as appmod
 import pytest
 from api_schemas import result_to_out
 from config import settings
-from search_engine import SearchResult
+from retrieval_engine import RetrievalResult
 
 
 def _result(filename="dummy.jpg"):
-    return SearchResult(
+    return RetrievalResult(
         image_id="dummy",
         filename=filename,
         filepath="",

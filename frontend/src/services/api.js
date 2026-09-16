@@ -4,12 +4,12 @@ const BASE = '/api'
 
 const client = axios.create({ baseURL: BASE })
 
-export async function searchText(query, topK, pool) {
+export async function retrieveText(query, topK, pool) {
   const { data } = await client.post('/search/text', { query, top_k: topK, pool })
   return data
 }
 
-export async function searchImage(file, topK, pool) {
+export async function retrieveImage(file, topK, pool) {
   const form = new FormData()
   form.append('file', file)
   const { data } = await client.post('/search/image', form, {
@@ -19,12 +19,12 @@ export async function searchImage(file, topK, pool) {
   return data
 }
 
-export async function searchImageUrl(url, topK, pool) {
+export async function retrieveImageUrl(url, topK, pool) {
   const { data } = await client.post('/search/image_url', { url, top_k: topK, pool })
   return data
 }
 
-export async function searchSimilar(imageId, topK, pool) {
+export async function retrieveSimilar(imageId, topK, pool) {
   const { data } = await client.get(`/similar/${encodeURIComponent(imageId)}`, {
     params: { ...(topK ? { top_k: topK } : {}), ...(pool ? { pool } : {}) },
   })

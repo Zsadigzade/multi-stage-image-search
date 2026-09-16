@@ -3,8 +3,8 @@ import os
 from config import settings
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
-from search_engine import MAX_POOL, SearchEngine
-from search_types import SearchResponse, SearchResult
+from retrieval_engine import MAX_POOL, RetrievalEngine
+from retrieval_types import RetrievalResponse, RetrievalResult
 
 MAX_TOP_K = settings.RETRIEVAL_TOP_K
 
@@ -31,7 +31,7 @@ Pool = Field(
 
 
 def check_top_k(top_k: int | None, pool: int | None = None) -> None:
-    ceiling = SearchEngine._effective_pool(pool)
+    ceiling = RetrievalEngine._effective_pool(pool)
     if top_k is not None and top_k > ceiling:
         raise HTTPException(
             422,
@@ -52,7 +52,7 @@ class ImageURLQuery(BaseModel):
     pool: int | None = Pool
 
 
-class SearchResultOut(BaseModel):
+class RetrievalResultOut(BaseModel):
     image_id: str
     filename: str
     retrieval_score: float
@@ -61,8 +61,8 @@ class SearchResultOut(BaseModel):
     full_url: str
 
 
-class SearchResponseOut(BaseModel):
-    results: list[SearchResultOut]
+class RetrievalResponseOut(BaseModel):
+    results: list[RetrievalResultOut]
     total_candidates: int
     retrieval_ms: float
     rerank_ms: float
@@ -71,14 +71,14 @@ class SearchResponseOut(BaseModel):
     query_ref: str | None = None
 
 
-def result_to_out(result: SearchResult) -> SearchResultOut:
+def result_to_out(result: RetrievalResult) -> RetrievalResultOut:
     has_thumb = os.path.isfile(os.path.join(settings.THUMBNAILS_DIR, result.filename))
     has_full = os.path.isfile(os.path.join(settings.IMAGES_DIR, result.filename))
 
     thumb_url = f"/media/thumbnails/{result.filename}"
     full_url = f"/media/images/{result.filename}"
 
-    return SearchResultOut(
+    return RetrievalResultOut(
         image_id=result.image_id,
         filename=result.filename,
         retrieval_score=result.retrieval_score,
@@ -88,8 +88,8 @@ def result_to_out(result: SearchResult) -> SearchResultOut:
     )
 
 
-def response_to_out(response: SearchResponse, query: str) -> SearchResponseOut:
-    return SearchResponseOut(
+def response_to_out(response: RetrievalResponse, query: str) -> RetrievalResponseOut:
+    return RetrievalResponseOut(
         results=[result_to_out(r) for r in response.results],
         total_candidates=response.total_candidates,
         retrieval_ms=response.retrieval_ms,

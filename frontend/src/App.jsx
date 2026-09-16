@@ -13,8 +13,8 @@ import {
   heatmapQueryFor,
   scaleModeFor,
   splitQueryTerms,
-} from "./lib/search";
-import useImageSearch from "./hooks/useImageSearch";
+} from "./lib/retrieval";
+import useImageRetrieval from "./hooks/useImageRetrieval";
 import { RESULT_COUNTS, POOL_SIZES } from "./constants";
 import SearchBar from "./components/SearchBar";
 import ResultsGrid from "./components/ResultsGrid";
@@ -36,7 +36,7 @@ function retrievalModelFor(mode, stats) {
 }
 
 export default function App() {
-  const search = useImageSearch();
+  const search = useImageRetrieval();
   const [previewTarget, setPreviewTarget] = useState(null);
 
   const { data: stats } = useQuery({
@@ -45,7 +45,7 @@ export default function App() {
     refetchInterval: 30_000,
   });
 
-  const { searchMode, textQuery, results, isLoading, isError } = search;
+  const { retrievalMode, textQuery, results, isLoading, isError } = search;
 
   const openPreview = useCallback(
     (result, index) => {
@@ -58,11 +58,11 @@ export default function App() {
         total: results?.results?.length,
         retrievalScore: result.retrieval_score,
         rerankScore: result.rerank_score,
-        query: heatmapQueryFor({ mode: searchMode, textQuery }),
+        query: heatmapQueryFor({ mode: retrievalMode, textQuery }),
         queryRef: results?.query_ref ?? null,
       });
     },
-    [searchMode, textQuery, results],
+    [retrievalMode, textQuery, results],
   );
 
   const similarFromPreview = useCallback(
@@ -70,7 +70,7 @@ export default function App() {
       const result = results?.results?.find((r) => r.image_id === imageId);
       if (!result) return;
       setPreviewTarget(null);
-      search.searchBySimilarity(result);
+      search.retrieveBySimilarity(result);
     },
     [results, search],
   );
@@ -80,15 +80,15 @@ export default function App() {
 
   const scoreScale = {
     anchors: stats?.score_anchors ?? null,
-    mode: searchMode,
+    mode: retrievalMode,
   };
-  const scoreBand = stats?.score_anchors?.[scaleModeFor(searchMode)] ?? null;
+  const scoreBand = stats?.score_anchors?.[scaleModeFor(retrievalMode)] ?? null;
   const imageSpaceLabel =
     IMAGE_SPACE_LABELS[stats?.image_query_space] ?? "the image";
 
   const breakdownTerms =
-    searchMode === MODES.TEXT ? splitQueryTerms(textQuery) : [];
-  const described = describeQuery(search.searchState);
+    retrievalMode === MODES.TEXT ? splitQueryTerms(textQuery) : [];
+  const described = describeQuery(search.retrievalState);
   const failure = isError ? describeError(search.error) : null;
 
   return (
@@ -102,8 +102,8 @@ export default function App() {
           <div className="min-w-0 flex-1 max-w-2xl">
             <SearchBar
               value={textQuery}
-              onTextSearch={search.searchByText}
-              onImageSearch={search.searchByUpload}
+              onTextSearch={search.retrieveByText}
+              onImageSearch={search.retrieveByUpload}
               onClear={search.clear}
               imagePreviewUrl={search.previewUrl}
               isLoading={isLoading}
@@ -126,10 +126,10 @@ export default function App() {
       <main className="flex-1 max-w-6xl mx-auto w-full px-4 py-6">
         {search.triggered && (
           <ModeChip
-            mode={searchMode}
+            mode={retrievalMode}
             described={described}
             autoSwitchedFrom={search.autoSwitchedFrom}
-            onSearchAsText={search.searchAsTextInstead}
+            onSearchAsText={search.retrieveAsTextInstead}
           />
         )}
 
@@ -157,7 +157,7 @@ export default function App() {
         {results && !isLoading && (
           <PipelineStats
             results={results}
-            retrievalModel={retrievalModelFor(searchMode, stats)}
+            retrievalModel={retrievalModelFor(retrievalMode, stats)}
             topK={search.topK}
             counts={RESULT_COUNTS}
             onTopKChange={search.setTopK}
@@ -167,7 +167,7 @@ export default function App() {
           >
             {scoreBand && (
               <ScoreNote
-                mode={searchMode}
+                mode={retrievalMode}
                 band={scoreBand}
                 imageSpaceLabel={imageSpaceLabel}
               />
@@ -215,17 +215,17 @@ export default function App() {
         )}
 
         {!search.triggered && (
-          <EmptyState onPickExample={search.searchByText} />
+          <EmptyState onPickExample={search.retrieveByText} />
         )}
 
         {hasResults && !isLoading && (
           <ResultsGrid
             results={results.results}
-            query={heatmapQueryFor({ mode: searchMode, textQuery })}
+            query={heatmapQueryFor({ mode: retrievalMode, textQuery })}
             scoreScale={scoreScale}
             onOpenPreview={openPreview}
             onOpenHeatmap={openPreview}
-            onSimilarSearch={search.searchBySimilarity}
+            onSimilarSearch={search.retrieveBySimilarity}
           />
         )}
       </main>

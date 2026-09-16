@@ -1,15 +1,15 @@
 from fastapi import HTTPException
-from search_engine import SearchEngine
+from retrieval_engine import RetrievalEngine
 
-engine: SearchEngine | None = None
+engine: RetrievalEngine | None = None
 
 
-def set_engine(new_engine: SearchEngine | None) -> None:
+def set_engine(new_engine: RetrievalEngine | None) -> None:
     global engine
     engine = new_engine
 
 
-def require_engine() -> SearchEngine:
+def require_engine() -> RetrievalEngine:
     if engine is None:
         raise HTTPException(status_code=503, detail="Search engine not ready yet.")
     if engine.get_index_size() == 0:

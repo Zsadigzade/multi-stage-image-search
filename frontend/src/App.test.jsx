@@ -4,13 +4,13 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import App from "./App";
-import { searchText, getStats } from "./services/api";
+import { retrieveText, getStats } from "./services/api";
 
 vi.mock("./services/api", () => ({
-  searchText: vi.fn(),
-  searchImage: vi.fn(),
-  searchImageUrl: vi.fn(),
-  searchSimilar: vi.fn(),
+  retrieveText: vi.fn(),
+  retrieveImage: vi.fn(),
+  retrieveImageUrl: vi.fn(),
+  retrieveSimilar: vi.fn(),
   getHeatmap: vi.fn(),
   getStats: vi.fn(),
   subscribeModelStatus: () => () => {},
@@ -62,7 +62,7 @@ function renderApp() {
 beforeEach(() => {
   vi.clearAllMocks();
   getStats.mockResolvedValue(STATS);
-  searchText.mockResolvedValue(RESULTS);
+  retrieveText.mockResolvedValue(RESULTS);
 });
 
 describe("App composes the extracted pieces", () => {
@@ -100,7 +100,7 @@ describe("App composes the extracted pieces", () => {
     expect(
       screen.getByRole("heading", { name: "1 matches for giraffe" }),
     ).toBeInTheDocument();
-    expect(searchText).toHaveBeenCalledWith("giraffe", 24, null);
+    expect(retrieveText).toHaveBeenCalledWith("giraffe", 24, null);
   });
 
   it("names CLIP as stage 1 for a text query", async () => {
@@ -127,7 +127,7 @@ describe("App composes the extracted pieces", () => {
   });
 
   it("reports an error rather than an empty grid when the search fails", async () => {
-    searchText.mockRejectedValue(
+    retrieveText.mockRejectedValue(
       Object.assign(new Error("boom"), { response: { status: 500 } }),
     );
     const user = userEvent.setup();

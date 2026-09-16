@@ -123,7 +123,7 @@ export function createBrowserApi({
     return { results, total_candidates: candidates, rerank_ms: 0, query_ref: null, ...extra }
   }
 
-  async function searchText(query, topK, pool) {
+  async function retrieveText(query, topK, pool) {
     const started = now()
     const loaded = await unavailable('search index', ready)
     const { candidates, shown } = limits(topK, pool, loaded.ids.length)
@@ -169,7 +169,7 @@ export function createBrowserApi({
     })
   }
 
-  async function searchSimilar(imageId, topK, pool) {
+  async function retrieveSimilar(imageId, topK, pool) {
     const started = now()
     const loaded = await imageSpace()
     const row = loaded.ids.indexOf(imageId)
@@ -185,7 +185,7 @@ export function createBrowserApi({
     }
   }
 
-  async function searchImage(file, topK, pool) {
+  async function retrieveImage(file, topK, pool) {
     requireImageEncoder()
     const started = now()
     const loaded = await imageSpace()
@@ -193,7 +193,7 @@ export function createBrowserApi({
     return searchByEmbedding(loaded, embedding, topK, pool, -1, started, 'image-query')
   }
 
-  async function searchImageUrl(url, topK, pool) {
+  async function retrieveImageUrl(url, topK, pool) {
     requireImageEncoder()
     let parsed
     try {
@@ -326,10 +326,10 @@ export function createBrowserApi({
   }
 
   return {
-    searchText,
-    searchImage,
-    searchImageUrl,
-    searchSimilar,
+    retrieveText,
+    retrieveImage,
+    retrieveImageUrl,
+    retrieveSimilar,
     getHeatmap,
     getStats,
     getHealth,

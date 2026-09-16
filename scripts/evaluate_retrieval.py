@@ -184,7 +184,7 @@ def print_by_stratum(rows_by_stratum: dict[str, list[dict]], keys, relevant_size
 def run_parity(queries, embeddings, pool, n, template) -> int:
     import asyncio
 
-    from search_engine import SearchEngine
+    from retrieval_engine import RetrievalEngine
 
     if settings.PROMPT_TEMPLATE_MODE != template:
         raise SystemExit(
@@ -193,8 +193,8 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
             f"{settings.PROMPT_TEMPLATE_MODE!r}"
         )
 
-    print(f"\nparity check: {n} queries through SearchEngine.search_text\n")
-    engine = SearchEngine()
+    print(f"\nparity check: {n} queries through RetrievalEngine.retrieve_text\n")
+    engine = RetrievalEngine()
 
     # The evaluator emulates exact cosine over the pool, which is what stage 2 does
     # in its default mode. If the engine is reranking with a different model, the two
@@ -217,7 +217,7 @@ def run_parity(queries, embeddings, pool, n, template) -> int:
         # stage 2.
         mine = rescore(raw, embeddings[i])[:10]
 
-        response = asyncio.run(engine.search_text(queries[i]["text"], top_k=10))
+        response = asyncio.run(engine.retrieve_text(queries[i]["text"], top_k=10))
         theirs = [r.image_id for r in response.results]
 
         if mine != theirs:
@@ -299,7 +299,7 @@ def parse_args(argv=None):
         "--parity",
         type=int,
         default=0,
-        help="also run N queries through SearchEngine and compare top 10",
+        help="also run N queries through RetrievalEngine and compare top 10",
     )
     parser.add_argument("--pool", type=int, default=CANDIDATE_POOL)
     parser.add_argument(

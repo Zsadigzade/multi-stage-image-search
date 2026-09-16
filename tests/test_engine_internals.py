@@ -6,11 +6,11 @@ import pytest
 from heatmap_service import HEATMAP_SWEEP_INTERVAL, HeatmapService, cache_key
 from metrics import METRIC_SAMPLES, SearchMetrics
 from query_refs import QueryRefs
-from search_engine import SearchEngine
+from retrieval_engine import RetrievalEngine
 
 
-def _engine() -> SearchEngine:
-    engine = SearchEngine.__new__(SearchEngine)
+def _engine() -> RetrievalEngine:
+    engine = RetrievalEngine.__new__(RetrievalEngine)
     engine.metrics = SearchMetrics()
     engine.query_refs = QueryRefs()
     return engine
@@ -37,7 +37,7 @@ class _FakeChroma:
 def test_each_stage_lands_in_its_own_bucket():
     metrics = SearchMetrics()
 
-    metrics.record_search("text", retrieval_ms=40.0, rerank_ms=0.2, total_ms=40.5)
+    metrics.record_retrieval("text", retrieval_ms=40.0, rerank_ms=0.2, total_ms=40.5)
 
     assert list(metrics.retrieval_ms) == [40.0]
     assert list(metrics.rerank_ms) == [0.2]
@@ -47,9 +47,9 @@ def test_each_stage_lands_in_its_own_bucket():
 def test_mode_counter_tracks_how_samples_were_produced():
     metrics = SearchMetrics()
 
-    metrics.record_search("text", 40.0, 0.2, 40.5)
-    metrics.record_search("text", 39.0, 0.2, 39.5)
-    metrics.record_search("similar", 1.0, 0.2, 1.5)
+    metrics.record_retrieval("text", 40.0, 0.2, 40.5)
+    metrics.record_retrieval("text", 39.0, 0.2, 39.5)
+    metrics.record_retrieval("similar", 1.0, 0.2, 1.5)
 
     assert metrics.modes == {"text": 2, "image": 0, "similar": 1}
 
@@ -58,7 +58,7 @@ def test_buckets_keep_only_the_recent_window():
     metrics = SearchMetrics()
 
     for i in range(METRIC_SAMPLES + 25):
-        metrics.record_search("text", float(i), 0.1, float(i))
+        metrics.record_retrieval("text", float(i), 0.1, float(i))
 
     assert len(metrics.retrieval_ms) == METRIC_SAMPLES
     assert metrics.retrieval_ms[0] == 25.0
@@ -68,7 +68,7 @@ def test_buckets_keep_only_the_recent_window():
 def test_an_unknown_mode_is_still_timed():
     metrics = SearchMetrics()
 
-    metrics.record_search("brand-new-mode", 5.0, 0.1, 5.2)
+    metrics.record_retrieval("brand-new-mode", 5.0, 0.1, 5.2)
 
     assert list(metrics.total_ms) == [5.2]
     assert "brand-new-mode" not in metrics.modes
@@ -90,18 +90,18 @@ def test_broken_metrics_do_not_break_a_search():
 
 def test_a_real_constructor_sets_up_the_metrics(monkeypatch):
     import image_index
-    import search_engine as se
+    import retrieval_engine as se
 
     monkeypatch.setattr(se, "CLIPEncoder", lambda **kwargs: _FakeEncoder())
     monkeypatch.setattr(image_index, "open_client", lambda: _FakeChroma())
     monkeypatch.setattr(se.settings, "SKIP_RERANK_ON_CPU", False)
 
-    engine = se.SearchEngine()
+    engine = se.RetrievalEngine()
 
     assert isinstance(engine.metrics, SearchMetrics), "the constructor never created the buckets"
     assert engine.heatmaps.writes == 0
 
-    engine.metrics.record_search("text", 40.0, 0.2, 40.5)
+    engine.metrics.record_retrieval("text", 40.0, 0.2, 40.5)
     assert list(engine.metrics.total_ms) == [40.5]
     assert engine.metrics.modes["text"] == 1
 

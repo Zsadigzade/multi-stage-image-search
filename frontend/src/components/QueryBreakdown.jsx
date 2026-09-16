@@ -1,8 +1,8 @@
 import { useQueries } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 
-import { searchText } from '../services/api'
-import { overlappingIds } from '../lib/search'
+import { retrieveText } from '../services/api'
+import { overlappingIds } from '../lib/retrieval'
 
 const PER_TERM = 10
 
@@ -44,7 +44,7 @@ export default function QueryBreakdown({ terms, onClose }) {
   const queries = useQueries({
     queries: terms.map((term) => ({
       queryKey: ['breakdown', term, PER_TERM],
-      queryFn: () => searchText(term, PER_TERM),
+      queryFn: () => retrieveText(term, PER_TERM),
       staleTime: 1000 * 60 * 5,
       // The panel fires one search per term at once, on top of the main search, into
       // a 60/min bucket. main.jsx sets a global retry of 1, which would double every

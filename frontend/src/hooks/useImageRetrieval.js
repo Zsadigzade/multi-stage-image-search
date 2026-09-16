@@ -1,38 +1,38 @@
 import { useState, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { searchText, searchImage, searchImageUrl, searchSimilar } from '../services/api'
-import { MODES, buildSearchQueryKey, canSearch, looksLikeImageUrl } from '../lib/search'
+import { retrieveText, retrieveImage, retrieveImageUrl, retrieveSimilar } from '../services/api'
+import { MODES, buildRetrievalQueryKey, canRetrieve, looksLikeImageUrl } from '../lib/retrieval'
 
-export default function useImageSearch() {
+export default function useImageRetrieval() {
   const [textQuery, setTextQuery] = useState('')
   const [imageFile, setImageFile] = useState(null)
   const [imageUrl, setImageUrl] = useState(null)
   const [similarToId, setSimilarToId] = useState(null)
   const [previewUrl, setPreviewUrl] = useState(null)
-  const [searchMode, setSearchMode] = useState(MODES.TEXT)
+  const [retrievalMode, setRetrievalMode] = useState(MODES.TEXT)
   const [pool, setPool] = useState(null)
   const [topK, setTopK] = useState(24)
   const [triggered, setTriggered] = useState(false)
   const [autoSwitchedFrom, setAutoSwitchedFrom] = useState(null)
   const [showBreakdown, setShowBreakdown] = useState(false)
 
-  const searchState = { mode: searchMode, textQuery, imageFile, imageUrl, similarToId, topK, pool }
+  const retrievalState = { mode: retrievalMode, textQuery, imageFile, imageUrl, similarToId, topK, pool }
 
   const query = useQuery({
-    queryKey: buildSearchQueryKey(searchState),
+    queryKey: buildRetrievalQueryKey(retrievalState),
     queryFn: () => {
-      switch (searchMode) {
+      switch (retrievalMode) {
         case MODES.SIMILAR:
-          return searchSimilar(similarToId, topK, pool)
+          return retrieveSimilar(similarToId, topK, pool)
         case MODES.URL:
-          return searchImageUrl(imageUrl, topK, pool)
+          return retrieveImageUrl(imageUrl, topK, pool)
         case MODES.UPLOAD:
-          return searchImage(imageFile, topK, pool)
+          return retrieveImage(imageFile, topK, pool)
         default:
-          return searchText(textQuery, topK, pool)
+          return retrieveText(textQuery, topK, pool)
       }
     },
-    enabled: triggered && canSearch(searchState),
+    enabled: triggered && canRetrieve(retrievalState),
     staleTime: 1000 * 60,
     retry: false,
   })
@@ -45,7 +45,7 @@ export default function useImageSearch() {
     setShowBreakdown(false)
   }, [])
 
-  const searchByText = useCallback((raw) => {
+  const retrieveByText = useCallback((raw) => {
     const trimmed = raw.trim()
 
     if (looksLikeImageUrl(trimmed)) {
@@ -53,7 +53,7 @@ export default function useImageSearch() {
       setImageUrl(trimmed)
       setPreviewUrl(trimmed)
       setAutoSwitchedFrom(trimmed)
-      setSearchMode(MODES.URL)
+      setRetrievalMode(MODES.URL)
       setTextQuery('')
       setTriggered(true)
       return
@@ -62,33 +62,33 @@ export default function useImageSearch() {
     resetQueryInputs()
     setPreviewUrl(null)
     setTextQuery(trimmed)
-    setSearchMode(MODES.TEXT)
+    setRetrievalMode(MODES.TEXT)
     setTriggered(true)
   }, [resetQueryInputs])
 
-  const searchAsTextInstead = useCallback(() => {
+  const retrieveAsTextInstead = useCallback(() => {
     const pending = autoSwitchedFrom
     resetQueryInputs()
     setPreviewUrl(null)
     setTextQuery(pending)
-    setSearchMode(MODES.TEXT)
+    setRetrievalMode(MODES.TEXT)
     setTriggered(true)
   }, [autoSwitchedFrom, resetQueryInputs])
 
-  const searchByUpload = useCallback((file, objectUrl) => {
+  const retrieveByUpload = useCallback((file, objectUrl) => {
     resetQueryInputs()
     setImageFile(file)
     setPreviewUrl(objectUrl)
-    setSearchMode(MODES.UPLOAD)
+    setRetrievalMode(MODES.UPLOAD)
     setTextQuery('')
     setTriggered(true)
   }, [resetQueryInputs])
 
-  const searchBySimilarity = useCallback((result) => {
+  const retrieveBySimilarity = useCallback((result) => {
     resetQueryInputs()
     setSimilarToId(result.image_id)
     setPreviewUrl(result.thumbnail_url)
-    setSearchMode(MODES.SIMILAR)
+    setRetrievalMode(MODES.SIMILAR)
     setTextQuery('')
     setTriggered(true)
   }, [resetQueryInputs])
@@ -97,13 +97,13 @@ export default function useImageSearch() {
     resetQueryInputs()
     setTextQuery('')
     setPreviewUrl(null)
-    setSearchMode(MODES.TEXT)
+    setRetrievalMode(MODES.TEXT)
     setTriggered(false)
   }, [resetQueryInputs])
 
   return {
-    searchState,
-    searchMode,
+    retrievalState,
+    retrievalMode,
     textQuery,
     previewUrl,
     autoSwitchedFrom,
@@ -118,10 +118,10 @@ export default function useImageSearch() {
     isLoading: query.isLoading,
     isError: query.isError,
     error: query.error,
-    searchByText,
-    searchByUpload,
-    searchBySimilarity,
-    searchAsTextInstead,
+    retrieveByText,
+    retrieveByUpload,
+    retrieveBySimilarity,
+    retrieveAsTextInstead,
     clear,
   }
 }

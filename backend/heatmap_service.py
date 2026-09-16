@@ -15,7 +15,7 @@ from models.attention_viz import (
     is_informative,
 )
 from PIL import Image
-from search_types import (
+from retrieval_types import (
     CLIP_PATCH_SIMILARITY,
     CLIP_QUERY_CONDITIONAL,
     CLIP_UNCONDITIONAL,

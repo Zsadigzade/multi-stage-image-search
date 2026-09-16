@@ -1,5 +1,5 @@
 import { Type, Upload, Link2, Images } from 'lucide-react'
-import { MODES } from './lib/search'
+import { MODES } from './lib/retrieval'
 
 export const RESULT_COUNTS = [10, 24, 50]
 

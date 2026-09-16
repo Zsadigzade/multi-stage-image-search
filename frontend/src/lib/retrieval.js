@@ -10,7 +10,7 @@ export function looksLikeImageUrl(value) {
   return /^https?:\/\/.+\.(jpg|jpeg|png|webp|bmp|gif)(\?.*)?$/i.test(value.trim())
 }
 
-export function buildSearchQueryKey({
+export function buildRetrievalQueryKey({
   mode,
   textQuery = '',
   imageFile = null,
@@ -38,7 +38,7 @@ export function buildSearchQueryKey({
   }
 }
 
-export function canSearch({ mode, textQuery = '', imageFile = null, imageUrl = null, similarToId = null }) {
+export function canRetrieve({ mode, textQuery = '', imageFile = null, imageUrl = null, similarToId = null }) {
   switch (mode) {
     case MODES.SIMILAR:
       return Boolean(similarToId)

@@ -11,8 +11,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 import engine_state
 import ratelimit
 from config import ENV_FILES, settings
-from routes import images_router, search_router, system_router
-from search_engine import SearchEngine
+from retrieval_engine import RetrievalEngine
+from routes import images_router, retrieval_router, system_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
         ", ".join(ENV_FILES) if ENV_FILES else "defaults only (no .env found)",
     )
     logger.info("Loading search engine ...")
-    engine = SearchEngine()
+    engine = RetrievalEngine()
     engine_state.set_engine(engine)
     logger.info(f"Server ready. Index contains {engine.get_index_size()} images.")
     yield
@@ -74,7 +74,7 @@ def _mount_media(url_path: str, directory: str, name: str) -> None:
 _mount_media("/media/images", settings.IMAGES_DIR, "images")
 _mount_media("/media/thumbnails", settings.THUMBNAILS_DIR, "thumbnails")
 
-app.include_router(search_router)
+app.include_router(retrieval_router)
 app.include_router(images_router)
 app.include_router(system_router)
 

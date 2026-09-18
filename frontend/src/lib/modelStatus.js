@@ -9,6 +9,14 @@ const LABELS = {
   'Xenova/dinov2-base': 'image retrieval model',
 }
 
+export function modelLabel(repo) {
+  return LABELS[repo] ?? repo
+}
+
+export function megabytes(bytes) {
+  return `${Math.round(bytes / 1e6)} MB`
+}
+
 export function createModelStatus() {
   const models = new Map()
   const listeners = new Set()
@@ -21,7 +29,7 @@ export function createModelStatus() {
       if (active.length === 0) continue
       cached.push({
         model,
-        label: LABELS[model] ?? model,
+        label: modelLabel(model),
         loaded: [...files.values()].reduce((sum, f) => sum + f.loaded, 0),
         total: [...files.values()].reduce((sum, f) => sum + f.total, 0),
       })

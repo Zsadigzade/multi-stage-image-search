@@ -1,6 +1,6 @@
 import { preprocess } from '../lib/dinoPreprocess'
 import { decodeFloat16 } from '../lib/float16'
-import { createModelStatus } from '../lib/modelStatus'
+import { createModelStatus, modelLabel } from '../lib/modelStatus'
 import { createBrowserApi } from './browserApi'
 
 const BASE = import.meta.env.BASE_URL
@@ -92,25 +92,22 @@ function manifest() {
 }
 
 async function loadIndex() {
-  const [meta, buffer] = await Promise.all([
-    manifest(),
-    fetch(`${BASE}index/clip.f32`).then((response) => {
-      if (!response.ok) throw new Error(`index/clip.f32: HTTP ${response.status}`)
-      return response.arrayBuffer()
-    }),
-  ])
+  const [meta, buffer] = await Promise.all([manifest(), fetchBinary('index/clip.f32')])
   const vectors = new Float32Array(buffer)
   if (vectors.length !== meta.ids.length * meta.dim) {
     throw new Error(`index/clip.f32 holds ${vectors.length} values, expected ${meta.ids.length} x ${meta.dim}`)
   }
-  let imageVectors = null
-  if (meta.image_dim) {
-    imageVectors = new Float32Array(await fetchBinary('index/dinov2.f32'))
-    if (imageVectors.length !== meta.ids.length * meta.image_dim) {
-      throw new Error(`index/dinov2.f32 holds ${imageVectors.length} values, expected ${meta.ids.length} x ${meta.image_dim}`)
-    }
+  return { ...meta, vectors }
+}
+
+async function loadImageIndex() {
+  const meta = await manifest()
+  if (!meta.image_dim) return null
+  const imageVectors = new Float32Array(await fetchBinary('index/dinov2.f32'))
+  if (imageVectors.length !== meta.ids.length * meta.image_dim) {
+    throw new Error(`index/dinov2.f32 holds ${imageVectors.length} values, expected ${meta.ids.length} x ${meta.image_dim}`)
   }
-  return { ...meta, vectors, imageVectors, imageDim: meta.image_dim }
+  return { imageVectors, imageDim: meta.image_dim }
 }
 
 // The dtype comes from the manifest, which takes it from the measured run. The
@@ -142,6 +139,7 @@ function refused(detail) {
 }
 
 let imageEncoderPromise = null
+let imageEncoderLoaded = false
 
 // Loaded only when the manifest names an image encoder, which export_pages.py writes
 // only when reports/metrics/runs/browser-image-encoder.json adopted one.
@@ -154,6 +152,7 @@ function imageEncoder() {
     const { AutoModel, Tensor } = await import('@huggingface/transformers')
     const { repo, dtype } = meta.image_encoder
     const model = await AutoModel.from_pretrained(repo, { dtype, device: 'wasm', progress_callback })
+    imageEncoderLoaded = true
     return { model, Tensor, heatmap: Boolean(meta.image_encoder.heatmap) }
   })()
   imageEncoderPromise.catch((error) => {
@@ -216,8 +215,39 @@ async function encodeText(query) {
   return values.map((v) => v / norm)
 }
 
+// Where transformers.js 3.8.1 fetches the image model from, and the key it caches it
+// under: env.remoteHost, the default revision, and 'model' plus the dtype suffix.
+function imageModelUrl({ repo, dtype }) {
+  return `https://huggingface.co/${repo}/resolve/main/onnx/model_${dtype}.onnx`
+}
+
+// The image-query map runs DINOv2 on the result. After a similar search nothing else on
+// the page has needed that model, so a preview asks before downloading it, and says how
+// big it is. null means drawing the map downloads nothing.
+export async function heatmapDownload(queryRef) {
+  if (!queryRef || imageEncoderLoaded) return null
+  const { image_encoder: encoder } = await manifest()
+  if (!encoder?.heatmap) return null
+  const url = imageModelUrl(encoder)
+  try {
+    if (await (await caches.open('transformers-cache')).match(url)) return null
+  } catch {
+    // No Cache Storage (a private window): the model cannot be held, so it downloads.
+  }
+  let bytes = null
+  try {
+    const response = await fetch(url, { method: 'HEAD' })
+    bytes = Number(response.headers.get('content-length')) || null
+  } catch {
+    // The size is a courtesy; the question is asked either way.
+  }
+  return { label: modelLabel(encoder.repo), bytes }
+}
+
 const api = createBrowserApi({
+  loadManifest: manifest,
   loadIndex,
+  loadImageIndex,
   encodeText,
   loadSaliencyBasis,
   loadPixels,
@@ -226,8 +256,6 @@ const api = createBrowserApi({
   loadPatchTokens,
   baseUrl: BASE,
 })
-
-encoder().catch(() => {})
 
 export const {
   retrieveText,

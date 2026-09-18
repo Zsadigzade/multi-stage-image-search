@@ -304,6 +304,20 @@ the visitor's browser with transformers.js 3.8.1:
   failed because transformers.js resizes images differently from the backend, so
   `frontend/src/lib/dinoPreprocess.js` ports torchvision's resize exactly.
 
+What a first visit downloads, and when (measured in a fresh Chrome profile):
+
+| Action | Downloads |
+|---|---|
+| Open the page | about 0.1 MB |
+| First text search | CLIP text model 127 MB, text vectors 9 MB, ONNX runtime 4 MB |
+| First *Find similar* | DINOv2 vectors 14 MB |
+| First upload query, or *Show heatmap* on an image-query result | DINOv2 model 173 MB |
+
+The browser keeps both models, so each downloads once. The image heatmap asks
+before it starts the 173 MB download, since nothing else after a similar search
+needs that model. Until 2026-09-18 opening the page fetched 156 MB before anything
+was typed.
+
 Build and publish:
 
 ```powershell

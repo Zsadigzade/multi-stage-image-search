@@ -24,8 +24,13 @@ function fixture() {
   }
 }
 
+function manifestOf({ ids, filenames, dim, stats }) {
+  return { ids, filenames, dim, stats }
+}
+
 function api(overrides = {}) {
   return createBrowserApi({
+    loadManifest: async () => manifestOf(fixture()),
     loadIndex: async () => fixture(),
     encodeText: async () => Float32Array.from(unit([1, 0.1, 0])),
     baseUrl: '/demo/',
@@ -253,7 +258,6 @@ describe('browser text heatmap', () => {
 function imageFixture() {
   const rows = { a: [1, 0], b: [0.8, 0.6], c: [0.6, 0.8], d: [0, 1], e: [-1, 0] }
   return {
-    ...fixture(),
     imageDim: 2,
     imageVectors: new Float32Array(fixture().ids.flatMap((id) => rows[id])),
   }
@@ -272,7 +276,7 @@ function tokensPeakingAt(peak) {
 function imageApi(overrides = {}) {
   const encoded = []
   const instance = api({
-    loadIndex: async () => imageFixture(),
+    loadImageIndex: async () => imageFixture(),
     encodeImage: async (source) => {
       encoded.push(source)
       return Float32Array.from(unit([0.7, 0.72]))
@@ -412,7 +416,70 @@ describe('stats and health', () => {
     expect(stats.indexed_images).toBe(5)
   })
 
-  it('reports health from the index it actually loaded', async () => {
+  it('reports health from the manifest the vectors are checked against', async () => {
     expect(await api().getHealth()).toMatchObject({ indexed_images: 5 })
+  })
+})
+
+// The static demo downloads what a visitor's action needs, when it needs it. Opening the
+// page used to fetch 25 MB of vectors and a 127 MB model before anything was typed.
+describe('what the browser demo downloads, and when', () => {
+  function counting() {
+    const loads = { index: 0, imageIndex: 0 }
+    const instance = api({
+      loadIndex: async () => {
+        loads.index += 1
+        return fixture()
+      },
+      loadImageIndex: async () => {
+        loads.imageIndex += 1
+        return imageFixture()
+      },
+    })
+    return { instance, loads }
+  }
+
+  it('answers stats and health without downloading any vectors', async () => {
+    const { instance, loads } = counting()
+
+    await instance.getStats()
+    await instance.getHealth()
+
+    expect(loads).toEqual({ index: 0, imageIndex: 0 })
+  })
+
+  it('downloads the image vectors for a similar search and not for a text search', async () => {
+    const { instance, loads } = counting()
+
+    await instance.retrieveText('a dog')
+    expect(loads).toEqual({ index: 1, imageIndex: 0 })
+
+    await instance.retrieveSimilar('a', 2, 4)
+    expect(loads).toEqual({ index: 1, imageIndex: 1 })
+  })
+
+  it('starts encoding the first query while the index is still downloading', async () => {
+    let finishIndex
+    const encoded = []
+    const instance = api({
+      loadIndex: () => new Promise((resolve) => (finishIndex = () => resolve(fixture()))),
+      encodeText: async (query) => {
+        encoded.push(query)
+        return Float32Array.from(unit([1, 0.1, 0]))
+      },
+    })
+
+    const pending = instance.retrieveText('a dog')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(encoded).toEqual(['a dog'])
+    finishIndex()
+    expect((await pending).results).toHaveLength(3)
+  })
+
+  it('answers 503 when the site was built without the image vectors', async () => {
+    const error = await rejection(api({ loadImageIndex: async () => null }).retrieveSimilar('a'))
+
+    expect(error.response.status).toBe(503)
   })
 })

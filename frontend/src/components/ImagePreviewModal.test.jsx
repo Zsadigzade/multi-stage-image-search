@@ -4,9 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 import ImagePreviewModal from './ImagePreviewModal'
-import { getHeatmap } from '../services/api'
+import { getHeatmap, heatmapDownload } from '../services/api'
 
-vi.mock('../services/api', () => ({ getHeatmap: vi.fn() }))
+vi.mock('../services/api', () => ({ getHeatmap: vi.fn(), heatmapDownload: vi.fn() }))
 
 const FAKE_B64 = '/9j/4AAQSkZJRg=='
 
@@ -52,6 +52,7 @@ const STATS = {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  heatmapDownload.mockResolvedValue(null)
   getHeatmap.mockResolvedValue({
     heatmap_base64: FAKE_B64,
     image_id: 'img7',
@@ -129,6 +130,51 @@ describe('ImagePreviewModal method caption', () => {
     const caption = await screen.findByTestId('heatmap-method')
     expect(caption).toHaveTextContent(/warmer colours/i)
     expect(caption).not.toHaveTextContent('Grad-CAM')
+  })
+})
+
+// In the static demo an image-query map runs DINOv2 in the browser. After a similar
+// search nothing else has needed that model, and opening a preview used to start a
+// 174 MB download nobody asked for.
+describe('a heatmap that needs a model download waits to be asked', () => {
+  const IMAGE_TARGET = { ...TARGET, query: null, queryRef: 'ref00001' }
+
+  it('shows the photo and the download size instead of starting the download', async () => {
+    heatmapDownload.mockResolvedValue({ label: 'image retrieval model', bytes: 173475319 })
+
+    renderModal(IMAGE_TARGET, STATS)
+
+    expect(await screen.findByRole('button', { name: /show heatmap/i })).toBeInTheDocument()
+    expect(screen.getByText(/image retrieval model/i)).toHaveTextContent('173 MB')
+    expect(getHeatmap).not.toHaveBeenCalled()
+  })
+
+  it('draws the map once the visitor asks for it', async () => {
+    heatmapDownload.mockResolvedValue({ label: 'image retrieval model', bytes: 173475319 })
+    renderModal(IMAGE_TARGET, STATS)
+
+    await userEvent.click(await screen.findByRole('button', { name: /show heatmap/i }))
+
+    await waitFor(() => expect(getHeatmap).toHaveBeenCalledWith('img7', '', 'ref00001'))
+    expect(screen.queryByRole('button', { name: /show heatmap/i })).not.toBeInTheDocument()
+  })
+
+  it('says a download is needed even when its size is unknown', async () => {
+    heatmapDownload.mockResolvedValue({ label: 'image retrieval model', bytes: null })
+
+    renderModal(IMAGE_TARGET, STATS)
+
+    await screen.findByRole('button', { name: /show heatmap/i })
+    const note = screen.getByText(/image retrieval model/i)
+    expect(note).toHaveTextContent(/one-time download/i)
+    expect(note).not.toHaveTextContent('MB')
+  })
+
+  it('draws at once when the map needs no download', async () => {
+    renderModal(IMAGE_TARGET, STATS)
+
+    await waitFor(() => expect(getHeatmap).toHaveBeenCalledWith('img7', '', 'ref00001'))
+    expect(screen.queryByRole('button', { name: /show heatmap/i })).not.toBeInTheDocument()
   })
 })
 

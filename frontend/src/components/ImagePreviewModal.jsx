@@ -9,8 +9,9 @@ import {
   Images,
   ExternalLink,
 } from "lucide-react";
+import { megabytes } from "../lib/modelStatus";
 import { retryUnlessRejected } from "../lib/retrieval";
-import { getHeatmap } from "../services/api";
+import { getHeatmap, heatmapDownload } from "../services/api";
 import HeatmapNote from "./HeatmapNote";
 import { useState } from "react";
 import clsx from "clsx";
@@ -43,7 +44,19 @@ export default function ImagePreviewModal({
   const closeButtonRef = useRef(null);
   const previousFocusRef = useRef(null);
 
+  const [downloadAccepted, setDownloadAccepted] = useState(false);
+
   const canFetchHeatmap = Boolean(target.query || target.queryRef);
+
+  // A map that needs a model the browser does not hold yet is drawn only when asked.
+  // Not cached past the preview: once the model is in, the next one draws at once.
+  const { data: download, isPending: checkingDownload } = useQuery({
+    queryKey: ["heatmap-download", target.queryRef ?? null],
+    queryFn: () => heatmapDownload(target.queryRef ?? null),
+    enabled: canFetchHeatmap,
+    gcTime: 0,
+  });
+  const awaitingConsent = Boolean(download) && !downloadAccepted;
 
   const {
     data: heatmapData,
@@ -54,7 +67,7 @@ export default function ImagePreviewModal({
     queryKey: ["heatmap", target.imageId, target.query, target.queryRef],
     queryFn: () =>
       getHeatmap(target.imageId, target.query ?? "", target.queryRef),
-    enabled: canFetchHeatmap,
+    enabled: canFetchHeatmap && !checkingDownload && !awaitingConsent,
     staleTime: 1000 * 60 * 10,
     retry: retryUnlessRejected,
   });
@@ -198,6 +211,22 @@ export default function ImagePreviewModal({
             {!canFetchHeatmap && (
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs text-graphite-500 bg-ink-900 px-3 py-1.5 rounded-lg z-10">
                 No query to explain this result against
+              </div>
+            )}
+
+            {awaitingConsent && (
+              <div className="absolute bottom-4 inset-x-4 mx-auto w-fit max-w-md flex flex-col items-center gap-2 text-center text-xs bg-ink-900 border border-ink-800 px-3 py-2.5 rounded-lg z-10">
+                <p className="text-graphite-400">
+                  The heatmap needs the {download.label}: a one-time
+                  {download.bytes ? ` ${megabytes(download.bytes)} ` : " "}
+                  download. The browser keeps it afterwards.
+                </p>
+                <button
+                  onClick={() => setDownloadAccepted(true)}
+                  className="btn btn-primary text-xs"
+                >
+                  Show heatmap
+                </button>
               </div>
             )}
 

@@ -1,12 +1,9 @@
 import { useSyncExternalStore } from 'react'
+import { megabytes } from '../lib/modelStatus'
 
 // Below this the download is a config or tokenizer file, not the weights, and a line
 // reading "100% of 0 MB" says nothing true about the wait ahead.
 const WORTH_QUOTING = 1e6
-
-function megabytes(bytes) {
-  return `${Math.round(bytes / 1e6)} MB`
-}
 
 export default function ModelStatus({ subscribe, getSnapshot }) {
   const downloads = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)

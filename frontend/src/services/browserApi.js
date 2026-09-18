@@ -30,8 +30,26 @@ function remember(map, key, value, limit) {
   if (map.size > limit) map.delete(map.keys().next().value)
 }
 
+// One download however many requests wait on it. A failed download is not remembered,
+// so the next request tries again.
+function once(load) {
+  let pending = null
+  return () => {
+    pending ??= load().catch((error) => {
+      pending = null
+      throw error
+    })
+    return pending
+  }
+}
+
+// Each download waits for the first action that needs it: the manifest answers stats and
+// health, the text vectors wait for a text search, the image vectors for an image-space
+// search. Opening the page used to fetch all of them.
 export function createBrowserApi({
+  loadManifest,
   loadIndex,
+  loadImageIndex = null,
   encodeText,
   loadSaliencyBasis,
   loadPixels,
@@ -42,7 +60,9 @@ export function createBrowserApi({
   defaultTopK = 24,
   defaultPool = 50,
 }) {
-  let index = null
+  const manifest = once(loadManifest)
+  const ready = once(loadIndex)
+  const imageReady = once(async () => (loadImageIndex ? loadImageIndex() : null))
   const textEmbeddings = new Map()
   const queryRefs = new Map()
   let refCounter = 0
@@ -54,16 +74,6 @@ export function createBrowserApi({
       pending.catch(() => textEmbeddings.delete(query))
     }
     return textEmbeddings.get(query)
-  }
-
-  function ready() {
-    if (!index) {
-      index = loadIndex().catch((error) => {
-        index = null
-        throw error
-      })
-    }
-    return index
   }
 
   // Nothing here has a server to be unreachable. Without a response attached, the UI
@@ -123,18 +133,19 @@ export function createBrowserApi({
     return { results, total_candidates: candidates, rerank_ms: 0, query_ref: null, ...extra }
   }
 
+  // On a first search the model and the vectors download together, not one after the other.
   async function retrieveText(query, topK, pool) {
     const started = now()
-    const loaded = await unavailable('search index', ready)
+    const [loaded, embedding] = await Promise.all([
+      unavailable('search index', ready),
+      unavailable('in-browser model', () => embed(query)),
+    ])
     const { candidates, shown } = limits(topK, pool, loaded.ids.length)
-
-    const encoded = now()
-    const embedding = await unavailable('in-browser model', () => embed(query))
     const ranked = rank(loaded.vectors, loaded.dim, embedding)
     const done = now()
 
     return respond(loaded, ranked, shown, candidates, {
-      retrieval_ms: ms(done - encoded),
+      retrieval_ms: ms(done - started),
       total_ms: ms(done - started),
       query,
     })
@@ -148,11 +159,14 @@ export function createBrowserApi({
   }
 
   async function imageSpace() {
-    const loaded = await unavailable('search index', ready)
-    if (!loaded.imageVectors) {
+    const [meta, image] = await Promise.all([
+      unavailable('search index', manifest),
+      unavailable('image index', imageReady),
+    ])
+    if (!image) {
       throw httpError(503, `This site was built without the image index. ${FULL_SYSTEM}`)
     }
-    return loaded
+    return { ...meta, ...image }
   }
 
   async function searchByEmbedding(loaded, embedding, topK, pool, excludeRow, started, query) {
@@ -317,11 +331,11 @@ export function createBrowserApi({
   }
 
   async function getStats() {
-    return (await ready()).stats
+    return (await manifest()).stats
   }
 
   async function getHealth() {
-    const { ids } = await ready()
+    const { ids } = await manifest()
     return { status: 'ok', indexed_images: ids.length }
   }
 

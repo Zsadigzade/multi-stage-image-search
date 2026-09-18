@@ -12,6 +12,7 @@ vi.mock("./services/api", () => ({
   retrieveImageUrl: vi.fn(),
   retrieveSimilar: vi.fn(),
   getHeatmap: vi.fn(),
+  heatmapDownload: vi.fn(async () => null),
   getStats: vi.fn(),
   subscribeModelStatus: () => () => {},
   modelStatusSnapshot: () => NO_DOWNLOADS,

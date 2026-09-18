@@ -38,6 +38,12 @@ export async function getHeatmap(imageId, query, queryRef) {
   return data
 }
 
+// The backend draws every map with models it already holds, so no heatmap waits on a
+// download. services/pagesApi.js answers for the static demo.
+export async function heatmapDownload() {
+  return null
+}
+
 export async function getStats() {
   const { data } = await client.get('/stats')
   return data
